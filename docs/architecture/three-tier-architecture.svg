@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -60 1460 880" font-family="Segoe UI, Arial, sans-serif" font-size="18">
+<defs><marker id="m" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1e1e1e"/></marker></defs>
+<rect x="-20" y="-60" width="1460" height="880" fill="#fff"/>
+<text x="720" y="-20" font-size="28" font-weight="bold" text-anchor="middle">SYSTEM ARCHITECTURE - THREE-TIER (Internship Transcript V2)</text>
+<g stroke-width="1.5">
+<rect x="0" y="30" width="1100" height="220" fill="#dbe4ff" stroke="#4a9eed"/>
+<rect x="0" y="300" width="1100" height="240" fill="#e5dbff" stroke="#8b5cf6"/>
+<rect x="0" y="590" width="1100" height="210" fill="#d3f9d8" stroke="#22c55e"/>
+</g>
+<g font-size="20" font-weight="bold"><text x="16" y="60" fill="#1d4ed8">TIER 1 - PRESENTATION</text><text x="16" y="330" fill="#6d28d9">TIER 2 - APPLICATION (Modular Monolith)</text><text x="16" y="620" fill="#15803d">TIER 3 - DATA</text></g>
+<g stroke="#1e1e1e" stroke-width="2">
+<rect x="40" y="110" width="280" height="110" rx="12" fill="#a5d8ff"/>
+<rect x="420" y="110" width="360" height="110" rx="12" fill="#a5d8ff"/>
+<rect x="40" y="360" width="480" height="150" rx="12" fill="#d0bfff"/>
+<rect x="600" y="360" width="460" height="150" rx="12" fill="#d0bfff"/>
+<rect x="40" y="680" width="300" height="90" rx="12" fill="#c3fae8"/>
+<rect x="400" y="680" width="300" height="90" rx="12" fill="#c3fae8"/>
+<rect x="760" y="680" width="300" height="90" rx="12" fill="#c3fae8"/>
+<rect x="1160" y="110" width="240" height="110" rx="12" fill="#ffd8a8"/>
+<rect x="1160" y="390" width="240" height="90" rx="12" fill="#ffd8a8"/>
+</g>
+<g text-anchor="middle">
+<text x="180" y="160">Users (Browser)</text><text x="180" y="186">Student / Admin / Evaluator</text>
+<text x="600" y="160">Nuxt 4 Web (Vue 3, TS)</text><text x="600" y="186">SSR, Nuxt UI, Pinia, I18n, thin BFF</text>
+<text x="280" y="415">NestJS API  /api/v2</text><text x="280" y="441">Controllers &gt; Use cases &gt; Repositories</text><text x="280" y="467">RBAC, Audit log, Validation, OpenAPI</text>
+<text x="830" y="415">Worker (Node.js)</text><text x="830" y="441">Email, Import/Export, PDF jobs</text><text x="830" y="467">Idempotent + retry-safe</text>
+<text x="190" y="722">MongoDB (Mongoose)</text><text x="190" y="748">Indexes, audit, versions</text>
+<text x="550" y="722">Redis + BullMQ</text><text x="550" y="748">Job queues</text>
+<text x="910" y="722">S3 Object Storage</text><text x="910" y="748">PDF, files, signed URLs</text>
+<text x="1280" y="160">MFU SSO / OIDC</text><text x="1280" y="186">(external)</text>
+<text x="1280" y="430">SMTP / Email</text><text x="1280" y="456">(sandbox in dev)</text>
+</g>
+<g stroke="#1e1e1e" stroke-width="2" fill="none" marker-end="url(#m)">
+<path d="M320,165 H418"/><path d="M480,220 V358"/><path d="M190,510 V678"/><path d="M450,510 V678"/><path d="M650,678 V512"/><path d="M910,510 V678"/>
+<path d="M780,165 H1158" stroke-dasharray="8 6"/><path d="M1060,435 H1158" stroke-dasharray="8 6"/>
+</g>
+<g font-size="16" fill="#333">
+<text x="340" y="155">HTTPS</text><text x="490" y="295">REST + JWT</text><text x="200" y="600">read/write</text><text x="460" y="600">enqueue</text><text x="660" y="600">consume</text><text x="920" y="600">upload PDF</text><text x="860" y="155">login / token exchange</text>
+</g>
+</svg>
