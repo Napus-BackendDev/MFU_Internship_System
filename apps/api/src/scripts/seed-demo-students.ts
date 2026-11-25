@@ -129,30 +129,17 @@ async function resolveReferences(
       academicTermId: template.academicTermId
     }
   }
+  // Production has no programs/terms yet, so reuse the references that its
+  // existing students of the Applied Digital Technology school already carry.
   const school = await findByName(connection, 'schools', {
-    $or: [
-      { 'name.th': /ดิจิทัล/u },
-      { 'name.en': /Applied Digital Technology/iu }
-    ]
+    'name.en': /Applied Digital Technology/iu
   })
-  const program = await findByName(connection, 'programs', {
-    $or: [
-      { 'name.th': /วิศวกรรมซอฟต์แวร์/u },
-      { 'name.en': /Software Engineering/iu }
-    ]
-  })
-  const term = await findByName(connection, 'academicTerms', {
-    academicYear: 2026,
-    semester: '1'
-  })
-  if (!school || !program || !term) {
-    throw new Error('PRODUCTION_ACADEMIC_REFERENCES_NOT_FOUND')
-  }
-  return {
-    schoolId: String(school._id),
-    programId: String(program._id),
-    academicTermId: String(term._id)
-  }
+  if (!school) throw new Error('PRODUCTION_ACADEMIC_REFERENCES_NOT_FOUND')
+  const sample = await connection
+    .collection('students')
+    .findOne({ schoolId: String(school._id), programId: { $exists: true } })
+  if (!sample) throw new Error('PRODUCTION_ACADEMIC_REFERENCES_NOT_FOUND')
+  return { schoolId: sample.schoolId, programId: sample.programId }
 }
 
 main().catch((error: unknown) => {
