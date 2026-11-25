@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "build": "pnpm --filter @internship/shared-types build && pnpm --filter @internship/api-client build && nuxt build",
     "dev": "nuxt dev --host 0.0.0.0 --port 8080",
