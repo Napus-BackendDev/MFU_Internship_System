@@ -8,3 +8,4 @@ node_modules
 node_modules.x64-backup
 pnpm-lock.yaml
 docs/api/openapi.yaml
+docs/ERROR_CATALOGUE.md

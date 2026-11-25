@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { toSafeInvitationPath } from '../app/utils/safe-invitation-path'
+import {
+  isSafeAppRedirect,
+  toSafeInvitationPath
+} from '../app/utils/safe-invitation-path'
 
 describe('toSafeInvitationPath', () => {
   it('keeps a valid invitation and strips an external origin', () => {
@@ -41,5 +44,22 @@ describe('toSafeInvitationPath', () => {
     '/evaluate?token=query&assignment=y#token=fragment&assignment=y'
   ])('rejects unsafe or malformed URL %s', (value) => {
     expect(toSafeInvitationPath(value)).toBeNull()
+  })
+})
+
+describe('isSafeAppRedirect', () => {
+  it('accepts Thai and English /app deep links', () => {
+    expect(isSafeAppRedirect('/app/document-open/doc123?download=1')).toBe(true)
+    expect(isSafeAppRedirect('/en/app/document-open/doc123')).toBe(true)
+  })
+
+  it.each([
+    '//attacker.example/app/x',
+    '/app\\..\\evil',
+    'https://attacker.example/app/x',
+    '/login',
+    null
+  ])('rejects unsafe redirect %s', (value) => {
+    expect(isSafeAppRedirect(value)).toBe(false)
   })
 })

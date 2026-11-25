@@ -30,6 +30,25 @@ describe('friendlyApiMessage', () => {
     expect(friendlyApiMessage({ status: 404 })).toBe('ไม่พบข้อมูลที่ต้องการ')
   })
 
+  it('returns English text when the UI language is English', () => {
+    expect(
+      friendlyApiMessage(
+        { status: 409, data: { error: { code: 'USER_EMAIL_EXISTS' } } },
+        'en'
+      )
+    ).toBe('This email already belongs to a user. Please use another email.')
+    expect(friendlyApiMessage({ status: 404 }, 'en')).toBe(
+      'The item was not found.'
+    )
+    // A Thai server message is not shown to an English reader.
+    expect(
+      friendlyApiMessage(
+        { status: 429, data: { error: { message: 'กรุณารออีก 5 นาที' } } },
+        'en'
+      )
+    ).toBe('Too many requests. Please wait a moment and try again.')
+  })
+
   it('leaves non-HTTP failures alone', () => {
     expect(friendlyApiMessage(new Error('network down'))).toBeUndefined()
     expect(friendlyApiMessage(undefined)).toBeUndefined()

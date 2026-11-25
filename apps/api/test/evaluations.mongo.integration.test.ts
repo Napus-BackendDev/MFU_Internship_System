@@ -110,7 +110,7 @@ const questions: SectionRecord[] = [
         id: 'situation-1',
         label: { th: 'เล่าเหตุการณ์', en: 'Describe an event' },
         type: 'text',
-        required: false
+        required: true
       }
     ]
   }
@@ -1513,7 +1513,8 @@ describe('evaluation workflow on an isolated MongoDB replica set', () => {
     const tenantVersion = (await service.createCompetencyVersion(
       tenantStaff,
       tenantSet.id,
-      [questions[1]!]
+      // A publishable form scores both Hard and Soft Skills.
+      [questions[0]!, questions[1]!]
     )) as { id: string }
     await expect(
       service.publishCompetencyVersion(tenantVersion.id, tenantStaff)
@@ -2719,7 +2720,7 @@ describe('evaluation workflow on an isolated MongoDB replica set', () => {
   it('returns one final result to concurrent identical submits', async () => {
     const { assignment, actor } = await seedWorkflow('student-1002')
     const input = {
-      answers: { 'hard-1': 5, 'soft-1': 2 },
+      answers: { 'hard-1': 5, 'soft-1': 2, 'situation-1': 'Reliable' },
       idempotencyKey: 'concurrent-submit'
     }
 
@@ -2820,7 +2821,7 @@ describe('evaluation workflow on an isolated MongoDB replica set', () => {
     try {
       await expect(
         service.submit(actor, assignment.id, {
-          answers: { 'hard-1': 3, 'soft-1': 4 },
+          answers: { 'hard-1': 3, 'soft-1': 4, 'situation-1': 'Reliable' },
           idempotencyKey: 'rollback-check'
         })
       ).rejects.toThrow('simulated draft cleanup failure')
@@ -2855,7 +2856,7 @@ describe('evaluation workflow on an isolated MongoDB replica set', () => {
           actor,
           assignment.id,
           {
-            answers: { 'hard-1': 3, 'soft-1': 4 },
+            answers: { 'hard-1': 3, 'soft-1': 4, 'situation-1': 'Reliable' },
             idempotencyKey: 'audit-failure'
           },
           'request-evaluation-audit-failure'
@@ -3139,4 +3140,109 @@ describe('evaluation workflow on an isolated MongoDB replica set', () => {
       }
     }
   }
+
+  it('returns getEvaluation sections ordered general -> special -> suggestion and computes cohortMean across CE/BE years', async () => {
+    const admin: AuthenticatedActor = {
+      id: 'cohort-admin',
+      email: 'admin@mfu.ac.th',
+      displayName: 'Admin',
+      roles: ['systemAdmin'],
+      scope: { tenant: true, schoolIds: [], programIds: [] }
+    }
+
+    const invertedSections = [
+      questions[0]!,
+      questions[2]!,
+      { ...questions[1]!, schoolId: testSchoolId }
+    ]
+    const seeded = await seedWorkflow('6631509001', 'cycle-order-1')
+    await assignments.updateOne(
+      { _id: seeded.assignment.id },
+      { $set: { questionSnapshot: invertedSections } }
+    )
+    const evalView = (await service.getEvaluation(
+      seeded.actor,
+      seeded.assignment.id
+    )) as { assignment: { questionSnapshot: Array<{ category?: string }> } }
+    expect(evalView.assignment.questionSnapshot.map((s) => s.category)).toEqual(
+      ['general', 'special', 'suggestion']
+    )
+
+    // Seed 3 students with mixed CE (2025) / BE (2568) years in same program
+    const yearMixed = [2568, 2025, 2568]
+    for (let i = 0; i < yearMixed.length; i++) {
+      const sid = `663150910${i}`
+      await students.create({
+        studentId: sid,
+        name: `Student ${i}`,
+        email: `${sid}@lamduan.mfu.ac.th`,
+        schoolId: testSchoolId,
+        programId: testProgramId,
+        academicYear: yearMixed[i],
+        status: 'active'
+      })
+      const a = await assignments.create({
+        cycleId: seeded.assignment.cycleId,
+        placementId: `p-cohort-${i}`,
+        evaluatorId: `e-cohort-${i}`,
+        studentId: sid,
+        schoolId: testSchoolId,
+        programId: testProgramId,
+        competencySetVersionId: 'cv-cohort',
+        deadlineAt: new Date(Date.now() + 60_000),
+        status: 'submitted',
+        evaluationVersion: 1,
+        questionSnapshot: questions
+      })
+      await evaluations.create({
+        assignmentId: a.id,
+        evaluatorId: `e-cohort-${i}`,
+        version: 1,
+        idempotencyKey: `cohort-idem-${i}`,
+        questionSnapshot: questions,
+        answers: {},
+        categoryScores: {
+          hardSkill: {
+            average: 4 + i * 0.5,
+            answeredCount: 1,
+            scaleMin: 1,
+            scaleMax: 5
+          },
+          softSkill: {
+            average: 3 + i * 0.5,
+            answeredCount: 1,
+            scaleMin: 1,
+            scaleMax: 5
+          },
+          scoringPolicyVersion: 'mfu-category-mean-v1'
+        },
+        submittedAt: new Date()
+      })
+    }
+
+    const benchmark = await service.cohortMean(admin, '6631509100')
+    expect(benchmark).toEqual({
+      available: true,
+      cohortSize: 3,
+      hardSkillMean: 4.5,
+      softSkillMean: 3.5,
+      scaleMax: 5
+    })
+
+    await evaluations.updateOne(
+      { idempotencyKey: 'cohort-idem-0' },
+      { $unset: { 'categoryScores.hardSkill': 1 } }
+    )
+    const partialHardSkillBenchmark = await service.cohortMean(
+      admin,
+      '6631509100'
+    )
+    expect(partialHardSkillBenchmark).toEqual({
+      available: true,
+      cohortSize: 3,
+      hardSkillMean: null,
+      softSkillMean: 3.5,
+      scaleMax: 5
+    })
+  })
 })

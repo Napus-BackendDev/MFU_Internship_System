@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { RoleKey } from '@internship/shared-types'
 
+const { t } = useI18n()
+
 definePageMeta({ layout: 'public' })
 
 const config = useRuntimeConfig()
@@ -37,48 +39,44 @@ const devPersonas: DevPersona[] = [
   {
     id: 'admin',
     role: 'systemAdmin',
-    title: 'ผู้ดูแลระบบ (Admin)',
+    title: t('login.systemAdministrator'),
     roleLabel: 'Admin',
     displayName: 'ผู้ดูแลระบบ (Admin)',
     email: 'admin@mfu.ac.th',
-    description:
-      'จัดการทั้งระบบ สำนักวิชา หลักสูตร ผู้ใช้งาน และการตั้งค่า SMTP',
+    description: t('login.manageTheWholeSystemSchoolsPrograms'),
     icon: 'i-lucide-shield-check',
     badgeColor: 'error'
   },
   {
     id: 'staff',
     role: 'internshipStaff',
-    title: 'เจ้าหน้าที่ฝึกงาน (Internship Staff)',
+    title: t('login.internshipStaff'),
     roleLabel: 'Staff',
     displayName: 'เจ้าหน้าที่ฝึกงาน (Internship Staff)',
     email: 'staff@mfu.ac.th',
-    description:
-      'ดูแลกระบวนการฝึกงาน รายชื่อนักศึกษา สถานประกอบการ และหนังสือส่งตัว',
+    description: t('login.runTheInternshipProcessStudentsOrganizations'),
     icon: 'i-lucide-briefcase',
     badgeColor: 'warning'
   },
   {
     id: 'advisor',
     role: 'coordinator',
-    title: 'อาจารย์ที่ปรึกษา (Advisor)',
+    title: t('login.advisor'),
     roleLabel: 'Advisor',
     displayName: 'ดร.อาจารย์ที่ปรึกษา (Advisor)',
     email: 'advisor@mfu.ac.th',
-    description:
-      'อาจารย์ที่ปรึกษา ติดตามและตรวจประเมินผลการฝึกงานของนักศึกษาในหลักสูตร',
+    description: t('login.followAndReviewTheInternshipResults'),
     icon: 'i-lucide-users',
     badgeColor: 'info'
   },
   {
     id: 'student',
     role: 'student',
-    title: 'นักศึกษา (Student)',
+    title: t('login.student'),
     roleLabel: 'Student',
     displayName: 'นักศึกษา',
-    email: 'เลือกนักศึกษาจากรายชื่อในระบบ',
-    description:
-      'เลือกนักศึกษาจริงในระบบ เพื่อดูสถานะการฝึกงาน ผลการประเมิน และดาวน์โหลดเอกสาร',
+    email: t('login.chooseAStudentFromTheSystem'),
+    description: t('login.chooseARealStudentToSee'),
     icon: 'i-lucide-graduation-cap',
     badgeColor: 'success'
   }
@@ -113,7 +111,9 @@ async function loadStudentOptions(): Promise<void> {
   } catch (err: unknown) {
     if (version === studentSearchVersion) {
       studentsError.value =
-        err instanceof Error ? err.message : 'โหลดรายชื่อนักศึกษาไม่สำเร็จ'
+        err instanceof Error
+          ? err.message
+          : t('login.couldNotLoadTheStudentList')
     }
   } finally {
     if (version === studentSearchVersion) studentsLoading.value = false
@@ -151,7 +151,7 @@ async function loginAs(persona: DevPersona): Promise<void> {
     })
     await navigateTo(persona.redirectTo || '/app')
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบได้'
+    const msg = err instanceof Error ? err.message : t('login.couldNotSignIn')
     errorMessage.value = msg
   } finally {
     pendingRole.value = null
@@ -166,7 +166,7 @@ async function loginSSO(): Promise<void> {
       external: true
     })
   } catch {
-    errorMessage.value = 'ไม่สามารถเชื่อมต่อไปยัง MFU SSO ได้'
+    errorMessage.value = t('login.couldNotConnectToMfuSso')
   } finally {
     pendingRole.value = null
   }
@@ -187,14 +187,13 @@ async function loginSSO(): Promise<void> {
           <p
             class="mt-8 text-xs font-semibold uppercase tracking-[0.05em] text-secondary"
           >
-            Secure university portal
+            {{ $t('login.secureUniversityPortal') }}
           </p>
           <h1 class="font-heading mt-3 text-3xl font-bold text-highlighted">
             Internship Transcript
           </h1>
           <p class="mt-4 max-w-sm text-sm leading-7 text-muted">
-            เข้าถึงข้อมูลการฝึกงาน การประเมิน และเอกสารตามบทบาทของคุณ
-            ทุกกิจกรรมสำคัญตรวจสอบย้อนหลังได้
+            {{ $t('login.accessInternshipDataEvaluationsAndDocuments') }}
           </p>
         </div>
 
@@ -205,7 +204,7 @@ async function loginSSO(): Promise<void> {
               class="size-4 text-secondary"
               name="i-lucide-check"
             />
-            รองรับ 5 บทบาทหลักของระบบการฝึกงาน
+            {{ $t('login.supportsThe5MainInternshipRoles') }}
           </li>
           <li class="flex items-center gap-3">
             <UIcon
@@ -213,7 +212,7 @@ async function loginSSO(): Promise<void> {
               class="size-4 text-secondary"
               name="i-lucide-check"
             />
-            สิทธิ์จำกัดตาม School และ Program
+            {{ $t('login.accessLimitedBySchoolAndProgram') }}
           </li>
           <li class="flex items-center gap-3">
             <UIcon
@@ -221,7 +220,7 @@ async function loginSSO(): Promise<void> {
               class="size-4 text-secondary"
               name="i-lucide-check"
             />
-            Session ปลอดภัยและยกเลิกได้
+            {{ $t('login.secureSessionsThatCanBeRevoked') }}
           </li>
         </ul>
       </section>
@@ -230,15 +229,15 @@ async function loginSSO(): Promise<void> {
       <section
         class="flex flex-col justify-center bg-default p-6 sm:p-8 lg:p-10"
       >
-        <p class="mfu-eyebrow">Identity verification</p>
+        <p class="mfu-eyebrow">{{ $t('login.identityVerification') }}</p>
         <h2 class="font-heading mt-2 text-2xl font-bold text-highlighted">
-          เข้าสู่ระบบ
+          {{ $t('login.signIn') }}
         </h2>
         <p class="mt-1.5 text-xs text-muted leading-relaxed">
           {{
             isDevelopment
-              ? 'เลือกล็อกอินตามบทบาท เพื่อทดสอบการทำงานตามสิทธิ์ที่ได้รับ หรือเข้าประเมินด้วยรหัส PIN:'
-              : 'ดำเนินการต่อด้วยบัญชี MFU SSO ที่ได้รับอนุมัติ'
+              ? $t('login.signInByRoleToTest')
+              : $t('login.continueWithAnApprovedMfuSso')
           }}
         </p>
 
@@ -317,8 +316,12 @@ async function loginSSO(): Promise<void> {
                 <span
                   class="inline-flex items-center gap-1 text-xs font-medium text-primary group-hover:translate-x-0.5 transition-transform"
                 >
-                  <span v-if="pendingRole === p.id">เข้าสู่ระบบ...</span>
-                  <span v-else class="hidden sm:inline">เข้าสู่ระบบ</span>
+                  <span v-if="pendingRole === p.id">{{
+                    $t('login.signingIn')
+                  }}</span>
+                  <span v-else class="hidden sm:inline">{{
+                    $t('login.signIn')
+                  }}</span>
                   <UIcon
                     :name="
                       pendingRole === p.id
@@ -352,18 +355,17 @@ async function loginSSO(): Promise<void> {
                     <p
                       class="font-semibold text-sm text-highlighted group-hover:text-primary transition-colors"
                     >
-                      สำหรับผู้ทำแบบฟอร์ม (ผู้ประเมินสถานประกอบการ)
+                      {{ $t('login.forEvaluatorsOrganizationSupervisors') }}
                     </p>
                     <UBadge
                       color="primary"
-                      label="PIN ACCESS"
+                      :label="$t('login.pinAccess')"
                       size="xs"
                       variant="subtle"
                     />
                   </div>
                   <p class="text-[11px] text-muted mt-0.5">
-                    คลิกที่นี่เพื่อกรอกรหัส PIN 16 หลัก
-                    เข้าทำแบบฟอร์มประเมินนักศึกษา
+                    {{ $t('login.enterYour16DigitPinTo') }}
                   </p>
                 </div>
               </div>
@@ -371,7 +373,7 @@ async function loginSSO(): Promise<void> {
                 <span
                   class="inline-flex items-center gap-1 text-xs font-semibold text-primary group-hover:translate-x-1 transition-transform"
                 >
-                  <span>กรอกรหัส PIN</span>
+                  <span>{{ $t('login.enterPin') }}</span>
                   <UIcon name="i-lucide-arrow-right" class="size-4" />
                 </span>
               </div>
@@ -384,7 +386,7 @@ async function loginSSO(): Promise<void> {
               class="text-xs text-muted hover:text-highlighted underline cursor-pointer transition-colors"
               @click="loginSSO"
             >
-              หรือเข้าสู่ระบบด้วย MFU SSO
+              {{ $t('login.orSignInWithMfuSso') }}
             </button>
           </div>
         </div>
@@ -395,7 +397,7 @@ async function loginSSO(): Promise<void> {
             block
             class="justify-center"
             icon="i-lucide-log-in"
-            label="เข้าสู่ระบบด้วย MFU SSO"
+            :label="$t('login.signInWithMfuSso')"
             :loading="pendingRole === 'sso'"
             size="xl"
             @click="loginSSO"
@@ -411,8 +413,8 @@ async function loginSSO(): Promise<void> {
           <p class="text-xs leading-5 text-muted">
             {{
               isDevelopment
-                ? 'คลิกเลือกบทบาทเพื่อเข้าใช้งานในฐานะผู้ใช้นั้นได้ทันทีในโหมดจำลอง'
-                : 'ระบบจะไม่ขอรหัสผ่าน MFU ภายในหน้านี้ และไม่บันทึกข้อมูลเข้าสู่ระบบลงใน Browser'
+                ? $t('login.chooseARoleToSignIn')
+                : $t('login.thisPageNeverAsksForYour')
             }}
           </p>
         </div>
@@ -421,39 +423,41 @@ async function loginSSO(): Promise<void> {
     <AppModal
       v-if="studentPickerOpen"
       :open="true"
-      title="เลือกนักศึกษาที่ต้องการเข้าใช้งาน"
+      :title="$t('login.chooseAStudentToSignIn')"
       @update:open="(open) => (studentPickerOpen = open)"
     >
       <div class="space-y-3 p-5">
         <h2 class="text-base font-semibold">
-          เลือกนักศึกษาที่ต้องการเข้าใช้งาน
+          {{ $t('login.chooseAStudentToSignIn') }}
         </h2>
         <p class="text-xs text-muted">
-          โหมดทดสอบ: เข้าสู่ระบบในฐานะนักศึกษาที่มีอยู่จริงในระบบ
+          {{ $t('login.testModeSignInAsA') }}
         </p>
         <UInput
           v-model="studentSearch"
           autofocus
           class="w-full"
           icon="i-lucide-search"
-          placeholder="ค้นหารหัส ชื่อ หรืออีเมลนักศึกษา"
+          :placeholder="$t('login.searchByStudentIdNameOr')"
         />
         <UAlert
           v-if="studentsError"
           color="error"
           icon="i-lucide-circle-alert"
           :title="studentsError"
-          :actions="[{ label: 'ลองใหม่', onClick: () => loadStudentOptions() }]"
+          :actions="[
+            { label: $t('login.tryAgain'), onClick: () => loadStudentOptions() }
+          ]"
         />
         <div class="max-h-80 space-y-1 overflow-y-auto">
           <p v-if="studentsLoading" class="py-6 text-center text-sm text-muted">
-            กำลังโหลดรายชื่อ...
+            {{ $t('login.loadingList') }}
           </p>
           <p
             v-else-if="!studentsError && studentOptions.length === 0"
             class="py-6 text-center text-sm text-muted"
           >
-            ไม่พบนักศึกษา ลองค้นหาด้วยคำอื่น หรือนำเข้ารายชื่อนักศึกษาก่อน
+            {{ $t('login.noStudentsFoundTryAnotherSearch') }}
           </p>
           <template v-else>
             <button

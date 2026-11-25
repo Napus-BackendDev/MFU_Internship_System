@@ -368,9 +368,9 @@ test('student directory never renders or searches legacy invitation credentials'
   await page.getByRole('button', { name: 'รีเฟรช' }).click()
   const studentRow = page.getByRole('row').filter({ hasText: '6531501001' })
   await expect(studentRow).toBeVisible()
-  await expect(studentRow).toContainText('Hard Skill:')
+  await expect(studentRow).toContainText('ทักษะวิชาชีพ:')
   await expect(studentRow).toContainText('4.3')
-  await expect(studentRow).toContainText('Soft Skill:')
+  await expect(studentRow).toContainText('ทักษะการทำงาน:')
   expect(aggregateRelationLoads).toEqual([])
   expect(masterReferenceLoads).toEqual([])
 

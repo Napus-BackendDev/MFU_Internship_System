@@ -85,8 +85,10 @@ test('existing competency form keeps its code and saves both localized names', a
   await expect(page).toHaveURL(
     /\/app\/evaluations\/forms\/create\?id=metadata-form/
   )
-  const codeInput = page.getByLabel('รหัสแบบฟอร์ม', { exact: true })
-  await expect(codeInput).toBeDisabled()
+  // Owner decision (2026-11-24): the form code is internal and not shown.
+  // The PATCH body check above keeps it from being changed on save.
+  await expect(page.getByLabel('รหัสแบบฟอร์ม', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('FIXED-CODE')).toHaveCount(0)
   await page.getByLabel('ชื่อแบบฟอร์มภาษาไทย', { exact: true }).fill('ชื่อใหม่')
   await page
     .getByLabel('ชื่อแบบฟอร์มภาษาอังกฤษ', { exact: true })
@@ -95,6 +97,12 @@ test('existing competency form keeps its code and saves both localized names', a
     .getByRole('button', { name: 'บันทึกการแก้ไข', exact: true })
     .first()
     .click()
+  // Saving keeps the editor open on the saved Draft so it can be published.
+  await expect.poll(() => nameWrites).toBe(1)
+  await expect(page).toHaveURL(
+    /\/app\/evaluations\/forms\/create\?id=metadata-form/
+  )
+  await page.getByRole('link', { name: 'แบบฟอร์มประเมิน', exact: true }).click()
   await expect(page).toHaveURL('/app/evaluations/forms')
   expect(nameWrites).toBe(1)
   await expect(page.getByText('ชื่อใหม่', { exact: true })).toBeVisible()
@@ -109,7 +117,4 @@ test('existing competency form keeps its code and saves both localized names', a
   await expect(
     page.getByLabel('ชื่อแบบฟอร์มภาษาอังกฤษ', { exact: true })
   ).toHaveValue('Renamed form')
-  await expect(page.getByLabel('รหัสแบบฟอร์ม', { exact: true })).toHaveValue(
-    'FIXED-CODE'
-  )
 })

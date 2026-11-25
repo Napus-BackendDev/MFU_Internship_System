@@ -865,7 +865,7 @@ paths:
       parameters:
         - in: query
           name: mode
-          schema: { type: string, enum: [students, contacts], default: students }
+          schema: { type: string, enum: [students, contacts] }
         - in: query
           name: academicTermId
           description: Required in contacts mode. The student must already belong to this non-archived academic term.
@@ -1433,6 +1433,12 @@ paths:
       tags: [Competencies]
       operationId: publishCompetencySetVersion
       summary: Validate and publish an immutable competency version
+      description: >-
+        Returns 422 `COMPETENCY_HARD_SKILL_REQUIRED` or
+        `COMPETENCY_SOFT_SKILL_REQUIRED` unless the version has at least one
+        rated question in a `special` (Hard Skill) and a `general` (Soft Skill)
+        section, and `COMPETENCY_QUESTION_NOT_REQUIRED` if any question is
+        optional.
       x-permissions: [competencies.publish]
       responses:
         '200':
@@ -1960,6 +1966,7 @@ paths:
         Worker is the sole sender in every environment, including Development capture.
         The response does not return a plaintext PIN; the evaluator receives it in email.
         Requires exactly one active placement and applicable active cycle, a published competency version, and an active evaluator. Ambiguous placement/cycle and missing master data are rejected; no defaults are created.
+        The student's scoped question snapshot must contain at least one rated Hard Skill question; otherwise 422 `COMPETENCY_HARD_SKILL_NOT_APPLICABLE`.
       x-permissions: [campaigns.send]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -2237,133 +2244,6 @@ paths:
       responses:
         '200': { description: General settings updated }
         '422': { $ref: '#/components/responses/ValidationError' }
-
-  /system-settings/ai:
-    get:
-      tags: [System Settings]
-      operationId: getAiSettings
-      summary: Get AI feedback-summary settings without returning the API key
-      x-permissions: [system.config.manage]
-      responses:
-        '200':
-          description: AI settings
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AiSettings'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-    put:
-      tags: [System Settings]
-      operationId: updateAiSettings
-      summary: Replace AI feedback-summary settings using optimistic versioning
-      description: The API key is write-only. Omitting apiKey preserves the stored key; clearApiKey removes it.
-      x-permissions: [system.config.manage]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [enabled, model, prompt, version]
-              properties:
-                enabled: { type: boolean }
-                model: { type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9.-]{0,63}$' }
-                prompt: { type: string, minLength: 10, maxLength: 2000 }
-                apiKey: { type: string, minLength: 1, maxLength: 512 }
-                clearApiKey: { type: boolean, default: false }
-                version: { type: integer, minimum: 0 }
-      responses:
-        '200':
-          description: AI settings saved; no API key is returned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AiSettings'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-  /system-settings/ai/test:
-    post:
-      tags: [System Settings]
-      operationId: testAiSettings
-      summary: Verify the stored Gemini configuration with a minimal request
-      x-permissions: [system.config.manage]
-      responses:
-        '201':
-          description: Provider answered
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [ok, model]
-                properties:
-                  ok: { type: boolean }
-                  model: { type: string }
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /evaluation-assignments/{assignmentId}/feedback-summary:
-    parameters:
-      - name: assignmentId
-        in: path
-        required: true
-        schema:
-          $ref: '#/components/schemas/ObjectId'
-    get:
-      tags: [Evaluations]
-      operationId: getFeedbackSummary
-      summary: Read the evaluator's feedback text and any stored AI summary
-      x-permissions: [cycles.manage]
-      responses:
-        '200':
-          description: Feedback text and stored summary
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FeedbackSummary'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      tags: [Evaluations]
-      operationId: generateFeedbackSummary
-      summary: Generate or replace the AI summary of the evaluator's feedback
-      description: Sends only question wording and free-text answers to the configured provider. The final evaluation itself is not changed.
-      x-permissions: [cycles.manage]
-      responses:
-        '201':
-          description: Summary stored
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FeedbackSummary'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
 
   /system-settings/smtp:
     get:
@@ -3800,6 +3680,8 @@ components:
         siteVisitAdvisorEmail: { type: string, maxLength: 320, anyOf: [{ type: string, format: email }, { type: string, maxLength: 0 }] }
         admissionYear: { type: integer, minimum: 2000 }
         academicYear: { type: integer, minimum: 2000 }
+        internshipStartsAt: { type: string, format: date-time }
+        internshipEndsAt: { type: string, format: date-time }
         status: { type: string, enum: [active, archived], default: active }
     StudentPatch:
       type: object
@@ -3837,6 +3719,8 @@ components:
         siteVisitAdvisorEmail: { type: string, maxLength: 320, anyOf: [{ type: string, format: email }, { type: string, maxLength: 0 }] }
         admissionYear: { type: integer, minimum: 2000 }
         academicYear: { type: integer, minimum: 2000 }
+        internshipStartsAt: { type: string, format: date-time }
+        internshipEndsAt: { type: string, format: date-time }
         status: { type: string, enum: [active, archived] }
     Student:
       allOf:
@@ -4611,6 +4495,10 @@ components:
           enum: [rating, text, boolean]
         required:
           type: boolean
+          description: >-
+            Every question is mandatory. The API stores `true` regardless of
+            the submitted value, and publishing rejects a stored `false` with
+            `COMPETENCY_QUESTION_NOT_REQUIRED`.
         weight:
           type: number
           minimum: 0
@@ -5196,26 +5084,6 @@ components:
     DocumentType:
       type: string
       enum: [transcript, certificate]
-    AiSettings:
-      type: object
-      required: [enabled, provider, model, prompt, apiKeyConfigured, version]
-      properties:
-        enabled: { type: boolean }
-        provider: { type: string, enum: [gemini] }
-        model: { type: string }
-        prompt: { type: string }
-        apiKeyConfigured: { type: boolean }
-        version: { type: integer, minimum: 0 }
-        updatedAt: { type: [string, 'null'], format: date-time }
-        updatedBy: { type: [string, 'null'] }
-    FeedbackSummary:
-      type: object
-      required: [feedback, summary, model, generatedAt]
-      properties:
-        feedback: { type: string }
-        summary: { type: [string, 'null'] }
-        model: { type: [string, 'null'] }
-        generatedAt: { type: [string, 'null'], format: date-time }
     DocumentTemplateStatus:
       type: string
       enum: [active, inactive, archived]

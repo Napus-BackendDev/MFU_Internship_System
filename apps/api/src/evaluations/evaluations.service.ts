@@ -1,7 +1,8 @@
-import type {
-  AuthenticatedActor,
-  Paginated,
-  RoleKey
+import {
+  sortEvaluationSections,
+  type AuthenticatedActor,
+  type Paginated,
+  type RoleKey
 } from '@internship/shared-types'
 import {
   ConflictException,
@@ -53,6 +54,7 @@ import { studentReferenceFilter } from '../members/student-reference.js'
 import { assignmentIdWithinScope } from './evaluation-assignment.scope.js'
 import { calculateCategoryScores } from './evaluation.scoring.js'
 import {
+  assertHardSkillCoverage,
   validateAnswers,
   validateCompetencySections,
   validateDraftAnswers
@@ -62,14 +64,16 @@ function competencySectionsForScope(
   sections: readonly SectionRecord[],
   scope: { readonly schoolId?: string; readonly programId?: string }
 ): SectionRecord[] {
-  return sections.filter(
-    (section) =>
-      (!section.schoolId ||
-        !scope.schoolId ||
-        section.schoolId === scope.schoolId) &&
-      (!section.programId ||
-        !scope.programId ||
-        section.programId === scope.programId)
+  return sortEvaluationSections(
+    sections.filter(
+      (section) =>
+        (!section.schoolId ||
+          !scope.schoolId ||
+          section.schoolId === scope.schoolId) &&
+        (!section.programId ||
+          !scope.programId ||
+          section.programId === scope.programId)
+    )
   )
 }
 
@@ -1982,6 +1986,7 @@ export class EvaluationsService {
             code: 'COMPETENCY_SET_NOT_APPLICABLE'
           })
         }
+        assertHardSkillCoverage(questionSnapshot)
 
         const existingAssignment = await this.assignments
           .findOne({
@@ -2108,17 +2113,36 @@ export class EvaluationsService {
         throw new NotFoundException({ code: 'RESOURCE_NOT_FOUND' })
       }
     }
+    const MIN_COHORT = 3
+    if (student.academicYear === undefined || student.academicYear <= 0) {
+      return { available: false, cohortSize: 0, minimum: MIN_COHORT }
+    }
+    const pairedAcademicYear =
+      student.academicYear >= 2400
+        ? student.academicYear - 543
+        : student.academicYear + 543
     const cohort = await this.students
       .find({
+        ...(student.schoolId ? { schoolId: student.schoolId } : {}),
         programId: student.programId,
-        ...(student.academicYear !== undefined
-          ? { academicYear: student.academicYear }
-          : {}),
+        academicYear: {
+          $in:
+            pairedAcademicYear > 0
+              ? [student.academicYear, pairedAcademicYear]
+              : [student.academicYear]
+        },
         status: 'active'
       })
       .select('_id studentId')
       .lean()
       .exec()
+    const canonicalStudentByRef = new Map<string, string>()
+    for (const member of cohort) {
+      const canonical = String(member._id)
+      canonicalStudentByRef.set(canonical, canonical)
+      if (member.studentId)
+        canonicalStudentByRef.set(member.studentId, canonical)
+    }
     const assignments = await this.assignments
       .find({
         studentId: {
@@ -2141,7 +2165,10 @@ export class EvaluationsService {
       .lean()
       .exec()
     const studentByAssignment = new Map(
-      assignments.map((item) => [String(item._id), item.studentId])
+      assignments.map((item) => [
+        String(item._id),
+        canonicalStudentByRef.get(item.studentId) ?? item.studentId
+      ])
     )
     const scores = {
       hardSkill: [] as number[],
@@ -2149,16 +2176,25 @@ export class EvaluationsService {
       scaleMax: undefined as number | undefined
     }
     const students = new Set<string>()
+    const categoryStudents = {
+      hardSkill: new Set<string>(),
+      softSkill: new Set<string>()
+    }
     for (const evaluation of finals) {
+      const owner = studentByAssignment.get(evaluation.assignmentId)
+      let hasNumericScore = false
       for (const category of ['hardSkill', 'softSkill'] as const) {
         const score = evaluation.categoryScores?.[category]
         if (typeof score?.average === 'number') {
           scores[category].push(score.average)
           scores.scaleMax ??= score.scaleMax ?? undefined
+          hasNumericScore = true
+          if (owner) categoryStudents[category].add(owner)
         }
       }
-      const owner = studentByAssignment.get(evaluation.assignmentId)
-      if (owner) students.add(owner)
+      if (hasNumericScore && owner) {
+        students.add(owner)
+      }
     }
     const mean = (values: readonly number[]): number | null =>
       values.length
@@ -2167,13 +2203,21 @@ export class EvaluationsService {
               100
           ) / 100
         : null
-    const MIN_COHORT = 3
-    return students.size >= MIN_COHORT
+    const hardSkillMean =
+      categoryStudents.hardSkill.size >= MIN_COHORT
+        ? mean(scores.hardSkill)
+        : null
+    const softSkillMean =
+      categoryStudents.softSkill.size >= MIN_COHORT
+        ? mean(scores.softSkill)
+        : null
+    return students.size >= MIN_COHORT &&
+      (hardSkillMean !== null || softSkillMean !== null)
       ? {
           available: true,
           cohortSize: students.size,
-          hardSkillMean: mean(scores.hardSkill),
-          softSkillMean: mean(scores.softSkill),
+          hardSkillMean,
+          softSkillMean,
           scaleMax: scores.scaleMax ?? null
         }
       : { available: false, cohortSize: students.size, minimum: MIN_COHORT }
@@ -2192,8 +2236,14 @@ export class EvaluationsService {
       this.evaluations.find({ assignmentId }).sort({ version: -1 }).exec(),
       this.resolveStudentReference(assignment.studentId)
     ])
+    const assignmentJson = assignment.toJSON()
     return {
-      assignment: assignment.toJSON(),
+      assignment: {
+        ...assignmentJson,
+        questionSnapshot: sortEvaluationSections(
+          assignmentJson.questionSnapshot || []
+        )
+      },
       draft: draft?.toJSON() ?? null,
       evaluations: finals.map((evaluation) => evaluation.toJSON()),
       student: student

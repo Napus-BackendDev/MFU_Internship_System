@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useI18n()
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface LocalizedText {
@@ -119,14 +120,14 @@ async function confirmDeleteForm() {
       method: 'DELETE'
     })
     toast.add({
-      title: 'ลบแบบประเมินสำเร็จ',
-      description: `ลบแบบประเมิน ${targetForm.name.th} เรียบร้อยแล้ว`,
+      title: t('formsList.formDeleted'),
+      description: t('formsList.deletedTheFormP0', { p0: targetForm.name.th }),
       color: 'success'
     })
     formToDelete.value = null
     await refreshForms()
   } catch (err: unknown) {
-    let msg = 'ไม่สามารถลบแบบประเมินได้'
+    let msg = t('formsList.couldNotDeleteTheForm')
     if (err && typeof err === 'object') {
       const code =
         (
@@ -138,14 +139,13 @@ async function confirmDeleteForm() {
         (err as { response?: { _data?: { code?: string } } }).response?._data
           ?.code
       if (code === 'COMPETENCY_SET_IN_USE') {
-        msg =
-          'แบบประเมินนี้กำลังถูกใช้งานอยู่ในรอบการประเมินที่เปิดอยู่ จึงไม่สามารถลบหรือเก็บถาวรได้'
+        msg = t('formsList.thisFormIsUsedByAn')
       } else if (err instanceof Error) {
         msg = err.message
       }
     }
     toast.add({
-      title: 'ไม่สามารถลบแบบประเมินได้',
+      title: t('formsList.couldNotDeleteTheForm'),
       description: msg,
       color: 'error'
     })
@@ -165,17 +165,20 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
       body: { status: newStatus }
     })
     toast.add({
-      title: activate ? 'เปิดใช้งานแบบฟอร์มสำเร็จ' : 'ปิดใช้งานแบบฟอร์มสำเร็จ',
+      title: activate
+        ? t('formsList.formActivated')
+        : t('formsList.formDeactivated'),
       description: activate
-        ? `แบบฟอร์ม ${form.name.th} ได้รับการตั้งเป็นแบบฟอร์มหลักที่เปิดใช้งานแล้ว (แบบฟอร์มอื่นจะถูกปิดการใช้งานอัตโนมัติ)`
-        : `ปิดใช้งานแบบฟอร์ม ${form.name.th} เรียบร้อยแล้ว`,
+        ? t('formsList.p0IsNowTheActiveMain', { p0: form.name.th })
+        : t('formsList.deactivatedTheFormP0', { p0: form.name.th }),
       color: 'success'
     })
     await refreshForms()
   } catch (err: unknown) {
     toast.add({
-      title: 'ไม่สามารถเปลี่ยนสถานะแบบฟอร์มได้',
-      description: err instanceof Error ? err.message : 'เกิดข้อผิดพลาด',
+      title: t('formsList.couldNotChangeTheFormStatus'),
+      description:
+        err instanceof Error ? err.message : t('formsList.somethingWentWrong'),
       color: 'error'
     })
   } finally {
@@ -192,11 +195,10 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
     >
       <div>
         <h1 class="text-xl sm:text-2xl font-bold text-highlighted">
-          แบบฟอร์มประเมินสมรรถนะ (Evaluation Forms)
+          {{ $t('formsList.evaluationForms') }}
         </h1>
         <p class="mt-1 text-xs sm:text-sm text-muted">
-          ออกแบบเกณฑ์ประเมินสมรรถนะ กำหนดสัดส่วนคะแนน
-          และจับคู่แบบประเมินเฉพาะทางตามสำนักวิชาและหลักสูตร
+          {{ $t('formsList.designCompetencyCriteriaSetScoreWeights') }}
         </p>
       </div>
 
@@ -204,7 +206,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
         <UButton
           color="neutral"
           icon="i-lucide-refresh-cw"
-          label="รีเฟรช"
+          :label="$t('formsList.refresh')"
           :loading="formsPending"
           variant="outline"
           @click="() => refreshForms()"
@@ -213,7 +215,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
           v-if="canManage"
           color="primary"
           icon="i-lucide-plus"
-          label="สร้างแบบฟอร์มใหม่"
+          :label="$t('formsList.createForm')"
           @click="navigateToCreate"
         />
       </div>
@@ -231,12 +233,10 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
         </span>
         <div>
           <h3 class="text-sm font-bold text-highlighted">
-            หมวดทั่วไป (General Core)
+            {{ $t('formsList.generalSection') }}
           </h3>
           <p class="mt-1 text-xs text-muted leading-relaxed">
-            ทุกคนในทุกสำนักวิชาจะได้รับโจทย์และเกณฑ์การประเมินในหมวดนี้เหมือนกันทั้งหมด
-            เช่น ทักษะทางสังคม (Soft Skills), ความตรงต่อเวลา, การสื่อสาร
-            และการทำงานเป็นทีม
+            {{ $t('formsList.everyStudentInEverySchoolGets') }}
           </p>
         </div>
       </div>
@@ -251,12 +251,10 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
         </span>
         <div>
           <h3 class="text-sm font-bold text-highlighted">
-            หมวดพิเศษเฉพาะสำนักวิชา (Specialized)
+            {{ $t('formsList.schoolSpecificSection') }}
           </h3>
           <p class="mt-1 text-xs text-muted leading-relaxed">
-            ข้อคำถามและเกณฑ์ประเมินจะแสดงผลเฉพาะนักศึกษาที่สังกัดสำนักวิชาหรือสาขาวิชานั้นๆ
-            เช่น ทักษะการเขียนโปรแกรม (IT), ทักษะการพยาบาล (NUR), ทักษะกฎหมาย
-            (LAW)
+            {{ $t('formsList.questionsShownOnlyToStudentsOf') }}
           </p>
         </div>
       </div>
@@ -271,11 +269,10 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
         </span>
         <div>
           <h3 class="text-sm font-bold text-highlighted">
-            หมวดคำแนะนำ (Suggestion)
+            {{ $t('formsList.suggestionSection') }}
           </h3>
           <p class="mt-1 text-xs text-muted leading-relaxed">
-            ข้อคำถามและแบบประเมินสำหรับให้ผู้ประเมินบันทึกข้อเสนอแนะ จุดเด่น
-            สิ่งที่ควรพัฒนา และคำแนะนำเพิ่มเติมแก่นักศึกษาฝึกงาน
+            {{ $t('formsList.questionsWhereEvaluatorsRecordStrengthsAreas') }}
           </p>
         </div>
       </div>
@@ -286,8 +283,8 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
       v-if="formsError"
       color="error"
       icon="i-lucide-circle-alert"
-      title="โหลดแบบฟอร์มการประเมินไม่สำเร็จ"
-      description="กรุณาตรวจสอบการเชื่อมต่อ API หรือสิทธิ์การใช้งาน (competencies.read)"
+      :title="$t('formsList.couldNotLoadEvaluationForms')"
+      :description="$t('formsList.pleaseCheckTheApiConnectionOr')"
       variant="soft"
     />
 
@@ -302,7 +299,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
             v-model="searchQuery"
             class="w-full"
             icon="i-lucide-search"
-            placeholder="ค้นหาชื่อหรือรหัสแบบฟอร์มประเมิน (ไทย / English)..."
+            :placeholder="$t('formsList.searchFormNameThaiEnglish')"
             size="md"
           >
             <template #trailing>
@@ -310,7 +307,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                 v-if="searchQuery"
                 type="button"
                 class="text-muted hover:text-highlighted cursor-pointer p-0.5"
-                title="ล้างคำค้นหา"
+                :title="$t('formsList.clearSearch')"
                 @click="searchQuery = ''"
               >
                 <UIcon name="i-lucide-x" class="size-4" />
@@ -324,16 +321,16 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
           <label
             for="form-status-filter"
             class="text-xs font-semibold text-muted whitespace-nowrap"
-            >สถานะ:</label
+            >{{ $t('formsList.status') }}</label
           >
           <select
             id="form-status-filter"
             v-model="statusFilter"
             class="rounded-lg border border-default bg-default px-3 py-2 text-xs text-highlighted focus:outline-none focus:ring-1 focus:ring-primary font-medium"
           >
-            <option value="all">ทุกสถานะ</option>
-            <option value="active">เปิดใช้งาน (Active)</option>
-            <option value="inactive">ปิดใช้งาน (Inactive)</option>
+            <option value="all">{{ $t('formsList.allStatuses') }}</option>
+            <option value="active">{{ $t('formsList.active') }}</option>
+            <option value="inactive">{{ $t('formsList.inactive') }}</option>
           </select>
         </div>
       </div>
@@ -347,17 +344,18 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
             class="inline-flex items-center gap-1.5 font-medium text-highlighted"
           >
             <UIcon name="i-lucide-filter" class="size-3.5 text-primary" />
-            <span>ผลการกรอง:</span>
+            <span>{{ $t('formsList.results') }}</span>
             <span class="font-bold text-primary">{{
               filteredForms.length
             }}</span>
-            แบบฟอร์ม
+            {{ $t('formsList.forms') }}
           </span>
           <span
             v-if="(formsData?.items.length ?? 0) > filteredForms.length"
             class="text-muted"
           >
-            (จากทั้งหมด {{ formsData?.items.length ?? 0 }} แบบฟอร์ม)
+            {{ $t('formsList.of') }} {{ formsData?.items.length ?? 0 }}
+            {{ $t('formsList.forms2') }}
           </span>
         </div>
 
@@ -368,7 +366,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
           @click="resetFilters"
         >
           <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
-          <span>ล้างตัวกรองทั้งหมด</span>
+          <span>{{ $t('formsList.clearAllFilters') }}</span>
         </button>
       </div>
     </div>
@@ -379,31 +377,28 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
         <table class="data-table">
           <thead>
             <tr>
-              <th class="w-36">รหัสแบบฟอร์ม</th>
-              <th>ชื่อแบบฟอร์ม (ภาษาไทย)</th>
-              <th>ชื่อภาษาอังกฤษ</th>
-              <th class="w-28 text-center">สถานะ</th>
-              <th class="w-24 text-right">การจัดการ</th>
+              <th>{{ $t('formsList.thaiName') }}</th>
+              <th>{{ $t('formsList.englishName') }}</th>
+              <th class="w-28 text-center">{{ $t('formsList.status2') }}</th>
+              <th class="w-24 text-right">{{ $t('formsList.actions') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="filteredForms.length === 0">
-              <td colspan="5" class="py-12 text-center text-muted">
+              <td colspan="4" class="py-12 text-center text-muted">
                 <UIcon
                   name="i-lucide-clipboard-check"
                   class="mx-auto mb-2 size-8 text-muted"
                 />
-                <p class="font-medium">ยังไม่มีแบบฟอร์มการประเมินในระบบ</p>
+                <p class="font-medium">
+                  {{ $t('formsList.thereAreNoEvaluationFormsYet') }}
+                </p>
                 <p class="text-xs">
-                  คลิกปุ่ม &quot;สร้างแบบฟอร์มใหม่&quot;
-                  เพื่อเริ่มต้นออกแบบเกณฑ์ประเมิน
+                  {{ $t('formsList.clickCreateFormToStartDesigning') }}
                 </p>
               </td>
             </tr>
             <tr v-for="form in paginatedForms" :key="form.id">
-              <td class="font-mono font-bold text-highlighted">
-                {{ form.code }}
-              </td>
               <td class="font-medium text-highlighted">
                 {{ form.name.th }}
               </td>
@@ -418,7 +413,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                     :loading="updatingFormId === form.id"
                     :disabled="updatingFormId === form.id"
                     size="xs"
-                    title="เปิด/ปิด การใช้งานแบบฟอร์ม"
+                    :title="$t('formsList.turnTheFormOnOrOff')"
                     @update:model-value="(val) => toggleFormStatus(form, val)"
                   />
                   <UBadge
@@ -431,10 +426,10 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                     "
                     :label="
                       form.status === 'active'
-                        ? 'เปิดใช้งาน'
+                        ? $t('formsList.active')
                         : form.status === 'inactive'
-                          ? 'ปิดใช้งาน'
-                          : 'เก็บถาวร'
+                          ? $t('formsList.inactive')
+                          : $t('formsList.archived')
                     "
                     size="sm"
                     variant="subtle"
@@ -447,7 +442,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                     color="neutral"
                     icon="i-lucide-pencil"
                     size="xs"
-                    title="แก้ไข / ออกแบบฟอร์ม"
+                    :title="$t('formsList.editDesignForm')"
                     variant="ghost"
                     class="hidden sm:inline-flex cursor-pointer"
                     @click="navigateToEdit(form.id)"
@@ -456,7 +451,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                     color="error"
                     icon="i-lucide-trash-2"
                     size="xs"
-                    title="ลบแบบประเมิน"
+                    :title="$t('formsList.deleteForm')"
                     variant="ghost"
                     class="hidden sm:inline-flex cursor-pointer hover:bg-red-500/10 text-red-600 dark:text-red-400"
                     @click="openDeleteFormModal(form)"
@@ -467,8 +462,8 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                         {
                           label:
                             form.status === 'active'
-                              ? 'ปิดใช้งานแบบฟอร์ม'
-                              : 'เปิดใช้งานเป็นฟอร์มหลัก',
+                              ? $t('formsList.deactivateForm')
+                              : $t('formsList.activateAsMainForm'),
                           icon:
                             form.status === 'active'
                               ? 'i-lucide-power-off'
@@ -477,19 +472,19 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                             toggleFormStatus(form, form.status !== 'active')
                         },
                         {
-                          label: 'แก้ไข / ออกแบบฟอร์ม',
+                          label: $t('formsList.editDesignForm'),
                           icon: 'i-lucide-pencil',
                           onSelect: () => navigateToEdit(form.id)
                         },
                         {
-                          label: 'ทดสอบดูตัวอย่างแบบฟอร์ม',
+                          label: $t('formsList.previewForm'),
                           icon: 'i-lucide-eye',
                           onSelect: () => navigateToPreview(form.id)
                         }
                       ],
                       [
                         {
-                          label: 'ลบแบบประเมิน...',
+                          label: $t('formsList.deleteForm2'),
                           icon: 'i-lucide-trash-2',
                           color: 'error',
                           onSelect: () => openDeleteFormModal(form)
@@ -499,7 +494,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
                     :content="{ align: 'end' }"
                   >
                     <UButton
-                      aria-label="การจัดการแบบฟอร์ม"
+                      :aria-label="$t('formsList.formActions')"
                       color="neutral"
                       icon="i-lucide-ellipsis-vertical"
                       size="sm"
@@ -518,7 +513,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
         v-model:page="page"
         v-model:page-size="pageSize"
         :total="filteredForms.length"
-        items-name="แบบฟอร์ม"
+        :items-name="$t('formsList.forms')"
       />
     </UCard>
 
@@ -526,7 +521,7 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
     <AppModal
       v-if="formToDelete"
       :open="true"
-      title="ยืนยันการลบแบบประเมิน"
+      :title="$t('formsList.confirmFormDeletion')"
       @update:open="
         (open) => {
           if (!open) formToDelete = null
@@ -545,31 +540,30 @@ async function toggleFormStatus(form: CompetencySet, activate: boolean) {
           </div>
           <div>
             <h2 class="text-lg font-semibold text-foreground">
-              ยืนยันการลบแบบประเมิน
+              {{ $t('formsList.confirmFormDeletion') }}
             </h2>
             <p class="text-xs text-muted">
-              แบบประเมินจะถูกเปลี่ยนสถานะเป็นเก็บถาวร (Archived)
+              {{ $t('formsList.theFormWillBeArchived') }}
             </p>
           </div>
         </div>
         <p class="text-sm text-foreground">
-          คุณต้องการลบแบบประเมิน
+          {{ $t('formsList.doYouWantToDeleteThe') }}
           <strong class="font-medium text-red-600 dark:text-red-400">{{
             formToDelete.name.th
           }}</strong>
-          <span class="text-xs text-muted"> ({{ formToDelete.code }})</span>
-          ใช่หรือไม่?
+          {{ $t('formsList.text') }}
         </p>
         <div class="flex justify-end gap-2 pt-2 border-t border-default">
           <UButton
-            label="ยกเลิก"
+            :label="$t('formsList.cancel')"
             color="neutral"
             variant="outline"
             :disabled="isDeletingForm"
             @click="formToDelete = null"
           />
           <UButton
-            label="ยืนยันการลบ"
+            :label="$t('formsList.delete')"
             color="error"
             icon="i-lucide-trash-2"
             :loading="isDeletingForm"

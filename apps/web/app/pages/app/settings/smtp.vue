@@ -2,6 +2,8 @@
 import type { FormSubmitEvent } from '@nuxt/ui'
 import { z } from 'zod'
 
+const { t, locale } = useI18n()
+
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface SmtpSettings {
@@ -43,24 +45,32 @@ const formSchema = z.object({
   host: z
     .string()
     .trim()
-    .min(1, 'กรุณาระบุ SMTP host')
+    .min(1, t('settingssmtp.pleaseEnterTheSmtpHost'))
     .max(253)
-    .regex(/^[a-zA-Z0-9.-]+$/, 'ระบุ hostname หรือ IP address เท่านั้น'),
+    .regex(/^[a-zA-Z0-9.-]+$/, t('settingssmtp.enterAHostnameOrIpAddress')),
   port: z.coerce
     .number()
-    .int('พอร์ตต้องเป็นจำนวนเต็ม')
-    .min(1, 'พอร์ตต้องอยู่ระหว่าง 1–65535')
-    .max(65_535, 'พอร์ตต้องอยู่ระหว่าง 1–65535'),
+    .int(t('settingssmtp.thePortMustBeAWhole'))
+    .min(1, t('settingssmtp.thePortMustBeBetween1'))
+    .max(65_535, t('settingssmtp.thePortMustBeBetween1')),
   secure: z.boolean(),
   username: z.string().trim().max(320),
   password: z.string().max(1024),
   clearPassword: z.boolean(),
-  sender: z.string().trim().min(3, 'กรุณาระบุอีเมลผู้ส่ง').max(320),
+  sender: z
+    .string()
+    .trim()
+    .min(3, t('settingssmtp.pleaseEnterTheSenderEmail'))
+    .max(320),
   version: z.number().int().min(0)
 })
 
 const testSchema = z.object({
-  recipientEmail: z.string().trim().email('รูปแบบอีเมลไม่ถูกต้อง').max(320)
+  recipientEmail: z
+    .string()
+    .trim()
+    .email(t('settingssmtp.theEmailFormatIsInvalid'))
+    .max(320)
 })
 
 type SmtpForm = z.infer<typeof formSchema>
@@ -133,8 +143,8 @@ watch(
 
 const sourceLabel = computed(() =>
   settings.value?.source === 'database'
-    ? 'ค่าที่บันทึกในระบบ'
-    : 'Environment ของเซิร์ฟเวอร์'
+    ? t('settingssmtp.savedSettings')
+    : t('settingssmtp.serverEnvironment')
 )
 
 const sourceColor = computed(() =>
@@ -155,36 +165,42 @@ const connectionLabel = computed(() =>
 
 const securityLabel = computed(() =>
   effectiveConnection.value?.secure
-    ? 'TLS ตั้งแต่เริ่มเชื่อมต่อ'
-    : 'TLS ตามความสามารถของเซิร์ฟเวอร์'
+    ? t('settingssmtp.tlsFromTheStart')
+    : t('settingssmtp.tlsWhenTheServerSupportsIt')
 )
 
 const credentialLabel = computed(() => {
   if (settings.value?.effectivePasswordConfigured) {
-    return 'ใช้ข้อมูลรับรองที่เข้ารหัส'
+    return t('settingssmtp.encryptedCredentials')
   }
   if (
     settings.value?.effectiveConnection?.usernameConfigured ??
     Boolean(settings.value?.username)
   )
-    return 'ระบุ Username โดยไม่มีรหัสผ่าน'
-  return 'ไม่ต้องยืนยันตัวตน'
+    return t('settingssmtp.usernameWithoutAPassword')
+  return t('settingssmtp.noAuthentication')
 })
 
 const lastUpdatedLabel = computed(() => {
-  if (!settings.value?.updatedAt) return 'ยังไม่เคยบันทึก'
-  return new Intl.DateTimeFormat('th-TH-u-ca-gregory', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Bangkok'
-  }).format(new Date(settings.value.updatedAt))
+  if (!settings.value?.updatedAt) return t('settingssmtp.neverSaved')
+  return new Intl.DateTimeFormat(
+    locale.value === 'en' ? 'en-GB' : 'th-TH-u-ca-gregory',
+    {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Bangkok'
+    }
+  ).format(new Date(settings.value.updatedAt))
 })
 
 const testStatusLabel = computed(() => {
-  if (testResult.value?.status === 'queued') return 'อยู่ในคิวรอส่ง'
-  if (testResult.value?.status === 'sending') return 'กำลังเชื่อมต่อ SMTP'
-  if (testResult.value?.status === 'sent') return 'ส่งอีเมลทดสอบแล้ว'
-  if (testResult.value?.status === 'failed') return 'ส่งอีเมลทดสอบไม่สำเร็จ'
+  if (testResult.value?.status === 'queued') return t('settingssmtp.queued')
+  if (testResult.value?.status === 'sending')
+    return t('settingssmtp.connectingToSmtp')
+  if (testResult.value?.status === 'sent')
+    return t('settingssmtp.testEmailSent')
+  if (testResult.value?.status === 'failed')
+    return t('settingssmtp.testEmailFailed')
   return ''
 })
 
@@ -238,9 +254,8 @@ function applyPreset(preset: 'gmail' | 'office365' | 'mailpit'): void {
         : 'Internship Transcript <no-reply@gmail.com>'
     }
     toast.add({
-      title: 'ใช้แม่แบบ Gmail แล้ว',
-      description:
-        'โฮสต์: smtp.gmail.com:587 (อย่าลืมกรอก App Password 16 หลักจาก Google และกดบันทึก)',
+      title: t('settingssmtp.gmailPresetApplied'),
+      description: t('settingssmtp.hostSmtpGmailCom587Enter'),
       color: 'info',
       icon: 'i-lucide-mail'
     })
@@ -250,8 +265,8 @@ function applyPreset(preset: 'gmail' | 'office365' | 'mailpit'): void {
     form.secure = false
     form.enabled = true
     toast.add({
-      title: 'ใช้แม่แบบ Microsoft 365 แล้ว',
-      description: 'โฮสต์: smtp.office365.com:587',
+      title: t('settingssmtp.microsoft365PresetApplied'),
+      description: t('settingssmtp.hostSmtpOffice365Com587'),
       color: 'info',
       icon: 'i-lucide-mail'
     })
@@ -261,8 +276,8 @@ function applyPreset(preset: 'gmail' | 'office365' | 'mailpit'): void {
     form.secure = false
     form.enabled = true
     toast.add({
-      title: 'ใช้แม่แบบ Local Mailpit แล้ว',
-      description: 'โฮสต์: localhost:1025',
+      title: t('settingssmtp.localMailpitPresetApplied'),
+      description: t('settingssmtp.hostLocalhost1025'),
       color: 'info',
       icon: 'i-lucide-mail'
     })
@@ -292,11 +307,11 @@ async function save(event: FormSubmitEvent<SmtpForm>): Promise<void> {
     })
     settings.value = saved
     toast.add({
-      title: 'บันทึกการตั้งค่า SMTP แล้ว',
+      title: t('settingssmtp.smtpSettingsSaved'),
       description:
         saved.source === 'database'
-          ? 'Worker จะใช้ค่าที่บันทึกกับอีเมลชุดถัดไป'
-          : 'Worker จะใช้ค่าจาก Environment ต่อไป',
+          ? t('settingssmtp.theWorkerWillUseTheseSettings')
+          : t('settingssmtp.theWorkerWillKeepUsingThe'),
       color: 'success',
       icon: 'i-lucide-circle-check'
     })
@@ -334,10 +349,10 @@ async function pollTest(testId: string): Promise<void> {
 
     if (result.status === 'sent') {
       toast.add({
-        title: 'ส่งอีเมลทดสอบสำเร็จ',
+        title: t('settingssmtp.testEmailSent2'),
         description: isCaptureMode.value
-          ? 'ตรวจสอบอีเมลในระบบรับอีเมลทดสอบที่ตั้งค่าไว้'
-          : 'ตรวจสอบกล่องจดหมายผู้รับ',
+          ? t('settingssmtp.checkTheConfiguredTestMailInbox')
+          : t('settingssmtp.checkTheRecipientSInbox'),
         color: 'success',
         icon: 'i-lucide-send'
       })
@@ -363,7 +378,7 @@ function readApiError(error: unknown): string {
   ) {
     return error.data.error.message
   }
-  return 'ดำเนินการไม่สำเร็จ กรุณาลองใหม่'
+  return t('settingssmtp.thatDidNotWorkPleaseTry')
 }
 </script>
 
@@ -382,22 +397,27 @@ function readApiError(error: unknown): string {
             <UIcon aria-hidden="true" class="size-6" name="i-lucide-mail" />
           </div>
           <div class="min-w-0">
-            <p class="mfu-eyebrow">System integration</p>
+            <p class="mfu-eyebrow">
+              {{ $t('settingssmtp.systemIntegration') }}
+            </p>
             <h1
               class="mt-1 text-2xl font-bold text-highlighted sm:text-3xl sm:leading-10"
             >
-              ตั้งค่าการส่งอีเมล
+              {{ $t('settingssmtp.emailDeliverySettings') }}
             </h1>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-muted sm:text-base">
-              เชื่อมต่อ SMTP สำหรับอีเมลแจ้งเตือนของระบบ
-              ข้อมูลรับรองถูกเข้ารหัสและไม่แสดงกลับบนหน้าจอ
+              {{
+                $t('settingssmtp.connectSmtpForSystemNotificationsCredentials')
+              }}
             </p>
           </div>
         </div>
 
         <div v-if="canManage" class="flex shrink-0 items-center gap-3">
           <div class="text-left sm:text-right">
-            <p class="text-xs font-medium text-muted">แหล่งที่ใช้งาน</p>
+            <p class="text-xs font-medium text-muted">
+              {{ $t('settingssmtp.activeSource') }}
+            </p>
             <p class="mt-1 text-sm font-semibold text-highlighted">
               {{ sourceLabel }}
             </p>
@@ -431,7 +451,9 @@ function readApiError(error: unknown): string {
             name="i-lucide-server"
           />
           <div class="min-w-0">
-            <p class="text-xs font-medium text-muted">SMTP endpoint</p>
+            <p class="text-xs font-medium text-muted">
+              {{ $t('settingssmtp.smtpEndpoint') }}
+            </p>
             <p class="truncate text-sm font-semibold text-highlighted">
               {{ connectionLabel }}
             </p>
@@ -446,7 +468,9 @@ function readApiError(error: unknown): string {
             name="i-lucide-shield-check"
           />
           <div class="min-w-0">
-            <p class="text-xs font-medium text-muted">Connection security</p>
+            <p class="text-xs font-medium text-muted">
+              {{ $t('settingssmtp.connectionSecurity') }}
+            </p>
             <p class="text-sm font-semibold text-highlighted">
               {{ securityLabel }}
             </p>
@@ -459,7 +483,9 @@ function readApiError(error: unknown): string {
             name="i-lucide-lock-keyhole"
           />
           <div class="min-w-0">
-            <p class="text-xs font-medium text-muted">Credentials</p>
+            <p class="text-xs font-medium text-muted">
+              {{ $t('settingssmtp.credentials') }}
+            </p>
             <p class="text-sm font-semibold text-highlighted">
               {{ credentialLabel }}
             </p>
@@ -471,9 +497,9 @@ function readApiError(error: unknown): string {
     <UAlert
       v-if="!canManage"
       color="error"
-      description="หน้านี้เปิดให้เฉพาะผู้ดูแลระบบที่มีสิทธิ์ system.config.manage"
+      :description="$t('settingssmtp.onlyAdministratorsWithSystemConfigManage')"
       icon="i-lucide-shield-alert"
-      title="ไม่มีสิทธิ์จัดการการตั้งค่า"
+      :title="$t('settingssmtp.noAccessToSettings')"
       variant="soft"
     />
 
@@ -482,14 +508,14 @@ function readApiError(error: unknown): string {
         :color="isCaptureMode ? 'info' : 'warning'"
         :description="
           isCaptureMode
-            ? 'อีเมลจะส่งเข้าระบบรับอีเมลทดสอบบนเครือข่ายภายในตามการตั้งค่าเซิร์ฟเวอร์'
-            : 'การส่งอีเมลทดสอบจะส่งไปยังผู้รับจริงผ่าน SMTP ที่กำหนด ตรวจสอบผู้รับและค่าการเชื่อมต่อก่อนกดส่ง'
+            ? $t('settingssmtp.emailsGoToTheTestMail')
+            : $t('settingssmtp.theTestEmailGoesToA')
         "
         :icon="isCaptureMode ? 'i-lucide-flask-conical' : 'i-lucide-send'"
         :title="
           isCaptureMode
-            ? 'โหมดรับอีเมลทดสอบ (Capture)'
-            : 'ระบบส่งอีเมล SMTP (ส่งออกจริง)'
+            ? $t('settingssmtp.testMailCaptureMode')
+            : $t('settingssmtp.smtpDeliveryRealSending')
         "
         variant="soft"
       />
@@ -498,14 +524,16 @@ function readApiError(error: unknown): string {
         v-if="loadError || actionError"
         color="error"
         :description="
-          actionError ?? 'โหลดการตั้งค่าไม่สำเร็จ กรุณารีเฟรชหน้าอีกครั้ง'
+          actionError ?? $t('settingssmtp.couldNotLoadTheSettingsPlease')
         "
         icon="i-lucide-circle-alert"
-        title="ดำเนินการไม่สำเร็จ"
+        :title="$t('settingssmtp.actionFailed')"
         variant="soft"
       >
         <template v-if="loadError" #actions
-          ><UButton label="ลองโหลด SMTP ใหม่" @click="refreshSettings()"
+          ><UButton
+            :label="$t('settingssmtp.reloadSmtpSettings')"
+            @click="refreshSettings()"
         /></template>
       </UAlert>
 
@@ -526,10 +554,10 @@ function readApiError(error: unknown): string {
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-lg font-semibold text-highlighted">
-                  การตั้งค่าการส่ง
+                  {{ $t('settingssmtp.deliverySettings') }}
                 </h2>
                 <p class="mt-1 text-sm leading-5 text-muted">
-                  กำหนดปลายทาง ผู้ส่ง และข้อมูลยืนยันตัวตน
+                  {{ $t('settingssmtp.setTheServerSenderAndCredentials') }}
                 </p>
               </div>
               <UBadge
@@ -537,7 +565,11 @@ function readApiError(error: unknown): string {
                 :icon="
                   isDirty ? 'i-lucide-pencil-line' : 'i-lucide-circle-check'
                 "
-                :label="isDirty ? 'มีการเปลี่ยนแปลง' : 'บันทึกแล้ว'"
+                :label="
+                  isDirty
+                    ? $t('settingssmtp.changed')
+                    : $t('settingssmtp.saved')
+                "
                 variant="soft"
               />
             </div>
@@ -578,22 +610,22 @@ function readApiError(error: unknown): string {
                     >
                       {{
                         form.enabled
-                          ? 'ใช้ค่าที่บันทึกในระบบ'
-                          : 'ใช้ค่า Environment ของเซิร์ฟเวอร์'
+                          ? $t('settingssmtp.useSavedSettings')
+                          : $t('settingssmtp.useTheServerEnvironment')
                       }}
                     </h3>
                     <p class="mt-1 text-sm leading-5 text-muted">
                       {{
                         form.enabled
-                          ? 'Worker จะอ่านค่าชุดนี้กับอีเมลชุดถัดไป'
-                          : 'ค่าด้านล่างบันทึกได้ แต่ยังไม่ถูกนำไปใช้งาน'
+                          ? $t('settingssmtp.theWorkerReadsTheseSettingsFor')
+                          : $t('settingssmtp.theSettingsBelowCanBeSaved')
                       }}
                     </p>
                   </div>
                 </div>
                 <USwitch
                   v-model="form.enabled"
-                  label="เปิดใช้ค่าจากหน้านี้"
+                  :label="$t('settingssmtp.useTheSettingsOnThisPage')"
                   size="lg"
                 />
               </div>
@@ -615,16 +647,18 @@ function readApiError(error: unknown): string {
                     id="smtp-endpoint-heading"
                     class="font-semibold text-highlighted"
                   >
-                    SMTP endpoint
+                    {{ $t('settingssmtp.smtpEndpoint') }}
                   </h3>
                   <p class="mt-1 text-sm leading-5 text-muted">
-                    ระบุเซิร์ฟเวอร์และรูปแบบการเชื่อมต่อ
+                    {{ $t('settingssmtp.setTheServerAndConnectionType') }}
                   </p>
                 </div>
               </div>
 
               <div class="mb-4 flex flex-wrap items-center gap-2">
-                <span class="text-xs font-medium text-muted">แม่แบบด่วน:</span>
+                <span class="text-xs font-medium text-muted">{{
+                  $t('settingssmtp.presets')
+                }}</span>
                 <UButton
                   color="neutral"
                   icon="i-lucide-mail"
@@ -661,15 +695,15 @@ function readApiError(error: unknown): string {
                 "
                 class="mb-4"
                 color="warning"
-                description="ตรวจพบว่าใช้บัญชี Gmail แต่ SMTP Host ยังเป็น localhost แนะนำให้คลิกเปลี่ยนเป็น smtp.gmail.com (พอร์ต 587) ด้านล่าง"
+                :description="$t('settingssmtp.aGmailAccountIsSetBut')"
                 icon="i-lucide-alert-triangle"
-                title="แนะนำการตั้งค่า Gmail"
+                :title="$t('settingssmtp.gmailSetupTip')"
                 variant="soft"
               >
                 <template #actions>
                   <UButton
                     color="warning"
-                    label="เปลี่ยนเป็น smtp.gmail.com ทันที"
+                    :label="$t('settingssmtp.switchToSmtpGmailCom')"
                     size="xs"
                     type="button"
                     @click="applyPreset('gmail')"
@@ -678,11 +712,13 @@ function readApiError(error: unknown): string {
               </UAlert>
 
               <fieldset class="space-y-5">
-                <legend class="sr-only">ข้อมูล SMTP server</legend>
+                <legend class="sr-only">
+                  {{ $t('settingssmtp.smtpServer') }}
+                </legend>
                 <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_9rem]">
                   <UFormField
-                    description="ตัวอย่าง smtp.example.com หรือ localhost"
-                    label="SMTP host"
+                    :description="$t('settingssmtp.eGSmtpExampleComOr')"
+                    :label="$t('settingssmtp.smtpHost')"
                     name="host"
                     required
                   >
@@ -697,7 +733,7 @@ function readApiError(error: unknown): string {
                   </UFormField>
                   <UFormField
                     description="1–65535"
-                    label="Port"
+                    :label="$t('settingssmtp.port')"
                     name="port"
                     required
                   >
@@ -717,8 +753,8 @@ function readApiError(error: unknown): string {
                 <div class="rounded-lg border border-default bg-muted/40 p-4">
                   <USwitch
                     v-model="form.secure"
-                    description="เปิด TLS ตั้งแต่เริ่มเชื่อมต่อ เหมาะกับพอร์ต 465"
-                    label="Secure connection (SSL/TLS)"
+                    :description="$t('settingssmtp.useTlsFromTheStartSuits')"
+                    :label="$t('settingssmtp.secureConnectionSslTls')"
                     size="lg"
                   />
                 </div>
@@ -741,19 +777,21 @@ function readApiError(error: unknown): string {
                     id="smtp-identity-heading"
                     class="font-semibold text-highlighted"
                   >
-                    ผู้ส่งและการยืนยันตัวตน
+                    {{ $t('settingssmtp.senderAndAuthentication') }}
                   </h3>
                   <p class="mt-1 text-sm leading-5 text-muted">
-                    กำหนดชื่อผู้ส่งและบัญชีที่ใช้เชื่อมต่อ SMTP
+                    {{ $t('settingssmtp.setTheSenderAndTheAccount') }}
                   </p>
                 </div>
               </div>
 
               <fieldset class="space-y-5">
-                <legend class="sr-only">ข้อมูลผู้ส่งและบัญชี SMTP</legend>
+                <legend class="sr-only">
+                  {{ $t('settingssmtp.senderAndSmtpAccount') }}
+                </legend>
                 <UFormField
-                  description="รองรับ no-reply@example.com หรือ Internship <no-reply@example.com>"
-                  label="อีเมลผู้ส่ง"
+                  :description="$t('settingssmtp.acceptsNoReplyExampleComOr')"
+                  :label="$t('settingssmtp.senderEmail')"
                   name="sender"
                   required
                 >
@@ -770,8 +808,8 @@ function readApiError(error: unknown): string {
 
                 <div class="grid gap-5 md:grid-cols-2">
                   <UFormField
-                    description="เว้นว่างได้ เมื่อเซิร์ฟเวอร์ไม่ต้องใช้บัญชี"
-                    label="Username"
+                    :description="$t('settingssmtp.leaveBlankIfTheServerNeeds')"
+                    :label="$t('settingssmtp.username')"
                     name="username"
                   >
                     <UInput
@@ -787,10 +825,10 @@ function readApiError(error: unknown): string {
                   <UFormField
                     :description="
                       settings?.passwordConfigured
-                        ? 'เว้นว่างเพื่อใช้รหัสผ่านเดิม'
-                        : 'กรอกเมื่อเซิร์ฟเวอร์ต้องยืนยันตัวตน'
+                        ? $t('settingssmtp.leaveBlankToKeepTheCurrent')
+                        : $t('settingssmtp.enterIfTheServerNeedsAuthentication')
                     "
-                    label="Password"
+                    :label="$t('settingssmtp.password')"
                     name="password"
                   >
                     <UInput
@@ -810,7 +848,9 @@ function readApiError(error: unknown): string {
                       <template #trailing>
                         <UButton
                           :aria-label="
-                            showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'
+                            showPassword
+                              ? $t('settingssmtp.hidePassword')
+                              : $t('settingssmtp.showPassword')
                           "
                           :icon="
                             showPassword ? 'i-lucide-eye-off' : 'i-lucide-eye'
@@ -835,8 +875,7 @@ function readApiError(error: unknown): string {
                     name="i-lucide-lock-keyhole"
                   />
                   <p class="text-sm leading-5 text-muted">
-                    Password เป็นข้อมูลแบบ write-only ระบบเข้ารหัสก่อนจัดเก็บ
-                    และจะไม่ส่งค่ากลับมาแสดงอีก
+                    {{ $t('settingssmtp.thePasswordIsWriteOnlyIt') }}
                   </p>
                 </div>
 
@@ -844,8 +883,8 @@ function readApiError(error: unknown): string {
                   v-if="settings?.passwordConfigured"
                   v-model="form.clearPassword"
                   color="error"
-                  description="ใช้เมื่อเปลี่ยนเป็น SMTP ที่ไม่ต้องมีรหัสผ่าน"
-                  label="ลบรหัสผ่านที่บันทึกไว้เมื่อกดบันทึก"
+                  :description="$t('settingssmtp.useWhenSwitchingToAnSmtp')"
+                  :label="$t('settingssmtp.deleteTheSavedPasswordOnSave')"
                 />
               </fieldset>
             </section>
@@ -865,8 +904,8 @@ function readApiError(error: unknown): string {
                 <p class="text-sm text-muted">
                   {{
                     isDirty
-                      ? 'มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก'
-                      : `บันทึกล่าสุด ${lastUpdatedLabel}`
+                      ? $t('settingssmtp.unsavedChanges')
+                      : $t('settingssmtp.lastSavedP0', { p0: lastUpdatedLabel })
                   }}
                 </p>
               </div>
@@ -876,7 +915,7 @@ function readApiError(error: unknown): string {
                   color="neutral"
                   :disabled="!isDirty"
                   icon="i-lucide-rotate-ccw"
-                  label="คืนค่าเดิม"
+                  :label="$t('settingssmtp.reset')"
                   size="xl"
                   type="button"
                   variant="ghost"
@@ -888,7 +927,9 @@ function readApiError(error: unknown): string {
                   :disabled="!isDirty"
                   icon="i-lucide-save"
                   :label="
-                    form.enabled ? 'บันทึกและเปิดใช้งาน' : 'บันทึกการตั้งค่า'
+                    form.enabled
+                      ? $t('settingssmtp.saveAndTurnOn')
+                      : $t('settingssmtp.saveSettings')
                   "
                   size="xl"
                   type="submit"
@@ -914,9 +955,11 @@ function readApiError(error: unknown): string {
                   </div>
                   <div>
                     <h2 class="font-semibold text-highlighted">
-                      สถานะการตั้งค่า
+                      {{ $t('settingssmtp.settingsStatus') }}
                     </h2>
-                    <p class="text-xs text-muted">ค่าที่ Worker จะใช้งาน</p>
+                    <p class="text-xs text-muted">
+                      {{ $t('settingssmtp.whatTheWorkerWillUse') }}
+                    </p>
                   </div>
                 </div>
                 <UBadge
@@ -929,7 +972,9 @@ function readApiError(error: unknown): string {
 
             <dl class="divide-y divide-default text-sm">
               <div class="py-3 first:pt-0">
-                <dt class="text-xs font-medium text-muted">แหล่งการตั้งค่า</dt>
+                <dt class="text-xs font-medium text-muted">
+                  {{ $t('settingssmtp.settingsSource') }}
+                </dt>
                 <dd class="mt-1.5">
                   <UBadge
                     :color="sourceColor"
@@ -939,7 +984,9 @@ function readApiError(error: unknown): string {
                 </dd>
               </div>
               <div class="py-3">
-                <dt class="text-xs font-medium text-muted">Server</dt>
+                <dt class="text-xs font-medium text-muted">
+                  {{ $t('settingssmtp.server') }}
+                </dt>
                 <dd
                   class="mt-1 font-mono text-sm font-semibold text-highlighted"
                 >
@@ -947,7 +994,9 @@ function readApiError(error: unknown): string {
                 </dd>
               </div>
               <div class="py-3">
-                <dt class="text-xs font-medium text-muted">ผู้ส่งที่ใช้งาน</dt>
+                <dt class="text-xs font-medium text-muted">
+                  {{ $t('settingssmtp.senderInUse') }}
+                </dt>
                 <dd
                   class="mt-1 [overflow-wrap:anywhere] font-medium text-highlighted"
                 >
@@ -956,24 +1005,30 @@ function readApiError(error: unknown): string {
               </div>
               <div class="grid grid-cols-2 gap-4 py-3">
                 <div>
-                  <dt class="text-xs font-medium text-muted">Version</dt>
+                  <dt class="text-xs font-medium text-muted">
+                    {{ $t('settingssmtp.version') }}
+                  </dt>
                   <dd class="mt-1 font-mono font-semibold text-highlighted">
                     {{ effectiveConnection?.version ?? 0 }}
                   </dd>
                 </div>
                 <div>
-                  <dt class="text-xs font-medium text-muted">Password</dt>
+                  <dt class="text-xs font-medium text-muted">
+                    {{ $t('settingssmtp.password') }}
+                  </dt>
                   <dd class="mt-1 font-medium text-highlighted">
                     {{
                       settings?.effectivePasswordConfigured
-                        ? 'ตั้งค่าแล้ว'
-                        : 'ไม่ใช้'
+                        ? $t('settingssmtp.set')
+                        : $t('settingssmtp.notUsed')
                     }}
                   </dd>
                 </div>
               </div>
               <div class="pt-3">
-                <dt class="text-xs font-medium text-muted">อัปเดตล่าสุด</dt>
+                <dt class="text-xs font-medium text-muted">
+                  {{ $t('settingssmtp.lastUpdated') }}
+                </dt>
                 <dd class="mt-1 font-medium text-highlighted">
                   {{ lastUpdatedLabel }}
                 </dd>
@@ -994,9 +1049,11 @@ function readApiError(error: unknown): string {
                   />
                 </div>
                 <div>
-                  <h2 class="font-semibold text-highlighted">ส่งอีเมลทดสอบ</h2>
+                  <h2 class="font-semibold text-highlighted">
+                    {{ $t('settingssmtp.sendTestEmail') }}
+                  </h2>
                   <p class="mt-1 text-xs leading-5 text-muted">
-                    ใช้ค่าที่มีผลอยู่ตอนนี้ ไม่รวมค่าที่ยังไม่บันทึก
+                    {{ $t('settingssmtp.showsTheSettingsInEffectNow') }}
                   </p>
                 </div>
               </div>
@@ -1012,10 +1069,14 @@ function readApiError(error: unknown): string {
               <UFormField
                 :description="
                   isCaptureMode
-                    ? `ส่งเข้าระบบรับอีเมลทดสอบผ่าน ${connectionLabel}`
-                    : `ส่งออกไปยังผู้รับจริงผ่าน ${connectionLabel}`
+                    ? $t('settingssmtp.sendsToTheTestInboxThrough', {
+                        p0: connectionLabel
+                      })
+                    : $t('settingssmtp.sendsToARealRecipientThrough', {
+                        p0: connectionLabel
+                      })
                 "
-                label="อีเมลผู้รับ"
+                :label="$t('settingssmtp.recipientEmail')"
                 name="recipientEmail"
                 required
               >
@@ -1033,7 +1094,7 @@ function readApiError(error: unknown): string {
                 block
                 color="neutral"
                 icon="i-lucide-send"
-                label="ส่งอีเมลทดสอบ"
+                :label="$t('settingssmtp.sendTestEmail')"
                 :loading="testing"
                 size="xl"
                 type="submit"
@@ -1051,7 +1112,7 @@ function readApiError(error: unknown): string {
                   : testStatusLabel
               "
               :icon="testStatusIcon"
-              title="ผลการทดสอบ"
+              :title="$t('settingssmtp.testResult')"
               variant="soft"
             />
           </UCard>

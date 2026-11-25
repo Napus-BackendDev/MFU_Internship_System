@@ -65,11 +65,11 @@ for (const deliveryMode of ['capture', 'smtp'] as const) {
     ).toBeVisible()
     if (deliveryMode === 'capture')
       await expect(
-        page.getByText('โหมดรับอีเมลทดสอบ (Capture)', { exact: true })
+        page.getByText('โหมดรับอีเมลทดสอบ', { exact: true })
       ).toBeVisible()
     else
       await expect(
-        page.getByText('ระบบส่งอีเมล SMTP (ส่งออกจริง)', { exact: true })
+        page.getByText('ส่งอีเมลผ่าน SMTP (ส่งออกจริง)', { exact: true })
       ).toBeVisible()
   })
 }

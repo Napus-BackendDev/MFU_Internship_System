@@ -647,14 +647,6 @@ Singleton configuration for the optional database override. When `enabled` is `f
 
 ## 9. Document templates and files
 
-### 8.6 `aiSettings`
-
-One document (`key: ai`) with `enabled`, `modelId`, `prompt`, optimistic `version`, `updatedBy` and the Gemini API key encrypted with `SMTP_SETTINGS_ENCRYPTION_KEY` (`apiKeyCiphertext`, `apiKeyIv`, `apiKeyAuthTag`, all `select: false`). The key is write-only over HTTP.
-
-### 8.7 `feedbackSummaries`
-
-One document per final evaluation (unique `evaluationId`, indexed `assignmentId`) with `summary`, `modelId` and `generatedBy`. Generated text lives here because final evaluations are immutable; it is not used in scoring or issued documents.
-
 ### 9.1 `documentTemplates`
 
 ```js

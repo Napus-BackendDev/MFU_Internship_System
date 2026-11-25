@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import * as XLSX from 'xlsx'
 import type { components } from '@internship/api-client'
+import {
+  formatAcademicTerm,
+  formatInternshipPeriod
+} from '@internship/shared-types'
+import { friendlyApiMessage } from '~/utils/api-error'
 import { createSandboxedEmailPreviewDocument } from '~/utils/email-preview'
 import { toSafeInvitationPath } from '~/utils/safe-invitation-path'
 import {
   formatBangkokDateTimeInput,
   bangkokDateTimeInputToIso
 } from '~/utils/cycle-datetime'
+
+const { t, locale } = useI18n()
+const { localized, dateLocale, messageLocale } = useLocalizedText()
 
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
@@ -28,6 +36,8 @@ interface Student extends Pick<
   readonly academicTermId?: string
   readonly semester?: string
   readonly academicYear?: number
+  readonly internshipStartsAt?: string
+  readonly internshipEndsAt?: string
   readonly company?: string
   readonly companyAddress?: string
   readonly province?: string
@@ -328,7 +338,7 @@ function isProvinceInMaster(name: string) {
 
 const provinceSelectOptions = computed(() => {
   const opts: Array<{ value: string; label: string; group?: string }> = [
-    { value: '', label: '-- ไม่ระบุ / เลือกจังหวัด --' }
+    { value: '', label: t('students.noneChooseAProvince') }
   ]
   for (const reg of provinceRegions.value) {
     for (const prov of getProvincesByRegion(reg)) {
@@ -349,17 +359,17 @@ const provinceSelectOptions = computed(() => {
 })
 
 const evaluationStatusFilterOptions = [
-  { value: 'all', label: 'ทุกสถานะ (All Statuses)' },
-  { value: 'ready_to_send', label: '🔵 พร้อมส่งแบบประเมิน' },
-  { value: 'missing_advisor', label: '⚪ ขาดอาจารย์ที่ปรึกษา' },
-  { value: 'missing_evaluator_email', label: '⚪ ขาดอีเมลผู้ประเมิน' },
-  { value: 'missing_workplace', label: '⚪ ขาดสถานประกอบการ' },
-  { value: 'missing_student_id', label: '⚪ ขาดรหัสนักศึกษา' },
-  { value: 'awaiting_response', label: '🟡 ส่งคำขอประเมินแล้ว' },
-  { value: 'in_progress', label: '🟠 กำลังทำแบบประเมิน' },
-  { value: 'submitted', label: '🟢 จบการฝึกงานแล้ว' },
-  { value: 'email_error', label: '🔴 ส่งอีเมลผิดพลาด' },
-  { value: 'expired', label: '⚫ หมดอายุ' }
+  { value: 'all', label: t('students.allStatuses') },
+  { value: 'ready_to_send', label: t('students.readyToSend') },
+  { value: 'missing_advisor', label: t('students.noAdvisor') },
+  { value: 'missing_evaluator_email', label: t('students.noEvaluatorEmail') },
+  { value: 'missing_workplace', label: t('students.noOrganization') },
+  { value: 'missing_student_id', label: t('students.noStudentId') },
+  { value: 'awaiting_response', label: t('students.requestSent') },
+  { value: 'in_progress', label: t('students.evaluationInProgress') },
+  { value: 'submitted', label: t('students.internshipCompleted') },
+  { value: 'email_error', label: t('students.emailFailed') },
+  { value: 'expired', label: t('students.expired') }
 ]
 
 const { data: termsMasterData } = useAsyncData(
@@ -393,13 +403,13 @@ const academicYearFilterOptions = computed(() => {
   const sorted = Array.from(yearsSet).sort((a, b) => b - a)
 
   return [
-    { value: 'all', label: 'ทุกปีการศึกษา (All Years)' },
+    { value: 'all', label: t('students.allYears') },
     ...sorted.map((y) => {
       const beYear = y > 2400 ? y : y + 543
       const ceYear = y > 2400 ? y - 543 : y
       return {
         value: String(ceYear),
-        label: `ปีการศึกษา ${beYear} (${ceYear})`
+        label: t('students.academicYearP1P0', { p0: beYear, p1: ceYear })
       }
     })
   ]
@@ -492,13 +502,15 @@ const activeCompetencyForms = computed(() =>
 // Helper lookup for names
 function getSchoolDisplay(schoolId: string, student?: Student): string {
   const s = student?.directoryRelations?.school
-  if (s && (s.id === schoolId || s.schoolCode === schoolId)) return s.name.th
+  if (s && (s.id === schoolId || s.schoolCode === schoolId))
+    return localized(s.name)
   return (schoolId || '-').replace(/^[A-Za-z0-9_]+\s*[-—]\s*/, '')
 }
 
 function getProgramDisplay(programId: string, student?: Student): string {
   const p = student?.directoryRelations?.program
-  if (p && (p.id === programId || p.programCode === programId)) return p.name.th
+  if (p && (p.id === programId || p.programCode === programId))
+    return localized(p.name)
   return (programId || '-').replace(/^[A-Za-z0-9_]+\s*[-—]\s*/, '')
 }
 
@@ -522,7 +534,8 @@ function getCourseDisplay(student: Student): string {
     selectedCycleId.value === 'all' ? student.courseId : undefined
   if (directId) {
     const c = student.directoryRelations?.course
-    if (c && (c.id === directId || c.courseCode === directId)) return c.name.th
+    if (c && (c.id === directId || c.courseCode === directId))
+      return localized(c.name)
     return directId
   }
 
@@ -534,7 +547,7 @@ function getCourseDisplay(student: Student): string {
       c &&
       (c.id === placement.courseId || c.courseCode === placement.courseId)
     )
-      return c.name.th
+      return localized(c.name)
     return placement.courseId
   }
 
@@ -687,6 +700,16 @@ function getAcademicYearDisplay(student: Student): string {
   return '-'
 }
 
+// Semester values are stored in Thai; English mode only changes the label.
+function semesterLabel(text: string): string {
+  if (locale.value !== 'en') return text
+  return text
+    .replace('ภาคการศึกษาต้น', 'First semester')
+    .replace('ภาคการศึกษาปลาย', 'Second semester')
+    .replace('ภาคการศึกษาฤดูร้อน', 'Summer term')
+    .replace('ภาคการศึกษา', 'Term')
+}
+
 function formatSemesterText(rawSemester?: string): string {
   if (!rawSemester || rawSemester === '-') return '-'
   const trimmed = rawSemester.trim()
@@ -747,7 +770,7 @@ function getCompanyDisplay(student: Student): string {
   const placement = getStudentPlacement(student)
   if (placement?.organizationId) {
     const org = placement.organization
-    if (org) return org.name.th || org.name.en
+    if (org) return localized(org.name)
     return placement.organizationId
   }
   return selectedCycleId.value === 'all' ? student.company || '-' : '-'
@@ -795,16 +818,16 @@ function formatDateTime(isoStr?: string): string {
   try {
     const d = new Date(isoStr)
     if (isNaN(d.getTime())) return '-'
-    const dateStr = d.toLocaleDateString('th-TH', {
+    const dateStr = d.toLocaleDateString(dateLocale.value, {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
     })
-    const timeStr = d.toLocaleTimeString('th-TH', {
+    const timeStr = d.toLocaleTimeString(dateLocale.value, {
       hour: '2-digit',
       minute: '2-digit'
     })
-    return `${dateStr} ${timeStr} น.`
+    return t('students.p0P1', { p0: dateStr, p1: timeStr })
   } catch {
     return '-'
   }
@@ -832,13 +855,13 @@ function checkStudentCompleteness(student?: Student | null): {
 
   // 1. ตรวจรหัสนักศึกษา
   if (!student.studentId?.trim()) {
-    missingItems.push({ key: 'studentId', label: 'รหัสนักศึกษา' })
+    missingItems.push({ key: 'studentId', label: t('students.studentId') })
   }
 
   // 2. ตรวจสถานประกอบการ
   const comp = getCompanyDisplay(student)
   if (!comp || comp === '-' || comp === '—') {
-    missingItems.push({ key: 'company', label: 'สถานประกอบการ' })
+    missingItems.push({ key: 'company', label: t('students.organization') })
   }
 
   // 3. ตรวจอีเมลผู้ประเมิน
@@ -847,7 +870,10 @@ function checkStudentCompleteness(student?: Student | null): {
     email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
   )
   if (!isValidEmail) {
-    missingItems.push({ key: 'evaluatorEmail', label: 'อีเมลผู้ประเมิน' })
+    missingItems.push({
+      key: 'evaluatorEmail',
+      label: t('students.evaluatorEmail')
+    })
   }
 
   // 4. ตรวจอาจารย์ที่ปรึกษา / ผู้ประสานงาน
@@ -858,7 +884,7 @@ function checkStudentCompleteness(student?: Student | null): {
     student.siteVisitAdvisorEmail?.trim()
   )
   if (!hasAdvisor) {
-    missingItems.push({ key: 'advisor', label: 'อาจารย์ที่ปรึกษา' })
+    missingItems.push({ key: 'advisor', label: t('students.advisor') })
   }
 
   return {
@@ -876,47 +902,46 @@ function getStudentEvaluationStatus(student: Student) {
   if (status === 'submitted' || placement?.status === 'completed') {
     return {
       code: 'submitted',
-      label: 'จบการฝึกงานแล้ว',
+      label: t('students.internshipCompleted2'),
       color: 'success' as const,
       icon: 'i-lucide-check-circle-2',
-      description: 'ตอบแบบประเมินและจบการฝึกงานเรียบร้อยแล้ว'
+      description: t('students.theEvaluationIsDoneAndThe')
     }
   }
   if (status === 'email_error') {
     return {
       code: 'email_error',
-      label: 'ส่งอีเมลผิดพลาด',
+      label: t('students.emailFailed2'),
       color: 'error' as const,
       icon: 'i-lucide-alert-triangle',
-      description:
-        'ส่งอีเมลแบบประเมินไม่สำเร็จ เนื่องจากที่อยู่อีเมลไม่ถูกต้องหรือการส่งล้มเหลว'
+      description: t('students.theEvaluationEmailFailedBecauseThe')
     }
   }
   if (status === 'expired') {
     return {
       code: 'expired',
-      label: 'หมดอายุ',
+      label: t('students.expired2'),
       color: 'error' as const,
       icon: 'i-lucide-clock-alert',
-      description: 'คำขอประเมินหมดอายุแล้ว'
+      description: t('students.theEvaluationRequestHasExpired')
     }
   }
   if (status === 'assignment_ambiguous') {
     return {
       code: 'assignment_ambiguous',
-      label: 'พบ assignment ซ้ำ',
+      label: t('students.duplicateAssignment'),
       color: 'warning' as const,
       icon: 'i-lucide-alert-circle',
-      description: 'พบรายการมอบหมายการประเมินซ้ำซ้อนในระบบ'
+      description: t('students.duplicateEvaluationAssignmentsWereFound')
     }
   }
   if (status === 'inProgress' || status === 'in_progress') {
     return {
       code: 'in_progress',
-      label: 'กำลังทำแบบประเมิน',
+      label: t('students.evaluationInProgress2'),
       color: 'warning' as const,
       icon: 'i-lucide-hourglass',
-      description: 'ผู้ประเมินกำลังดำเนินการกรอกผลประเมิน'
+      description: t('students.theEvaluatorIsFillingInThe')
     }
   }
   if (
@@ -926,10 +951,10 @@ function getStudentEvaluationStatus(student: Student) {
   ) {
     return {
       code: 'awaiting_response',
-      label: 'ส่งคำขอประเมินแล้ว',
+      label: t('students.requestSent2'),
       color: 'warning' as const,
       icon: 'i-lucide-mail-check',
-      description: 'ส่งอีเมลขอประเมินแล้ว กำลังรอผู้ประเมินบันทึกผล'
+      description: t('students.requestEmailSentWaitingForThe')
     }
   }
 
@@ -940,45 +965,53 @@ function getStudentEvaluationStatus(student: Student) {
     if (completeness.firstMissing?.key === 'studentId') {
       return {
         code: 'missing_student_id',
-        label: 'ขาดรหัสนักศึกษา',
+        label: t('students.noStudentId2'),
         color: 'neutral' as const,
         icon: 'i-lucide-id-card',
-        description: `ยังไม่สามารถส่งแบบประเมินได้ (ขาด: ${missingDesc})`
+        description: t('students.cannotSendTheEvaluationYetMissing', {
+          p0: missingDesc
+        })
       }
     }
     if (completeness.firstMissing?.key === 'company') {
       return {
         code: 'missing_workplace',
-        label: 'ขาดสถานประกอบการ',
+        label: t('students.noOrganization2'),
         color: 'neutral' as const,
         icon: 'i-lucide-building-2',
-        description: `ยังไม่สามารถส่งแบบประเมินได้ (ขาด: ${missingDesc})`
+        description: t('students.cannotSendTheEvaluationYetMissing', {
+          p0: missingDesc
+        })
       }
     }
     if (completeness.firstMissing?.key === 'evaluatorEmail') {
       return {
         code: 'missing_evaluator_email',
-        label: 'ขาดอีเมลผู้ประเมิน',
+        label: t('students.noEvaluatorEmail2'),
         color: 'neutral' as const,
         icon: 'i-lucide-mail-warning',
-        description: `ยังไม่สามารถส่งแบบประเมินได้ (ขาด: ${missingDesc})`
+        description: t('students.cannotSendTheEvaluationYetMissing', {
+          p0: missingDesc
+        })
       }
     }
     return {
       code: 'missing_advisor',
-      label: 'ขาดอาจารย์ที่ปรึกษา',
+      label: t('students.noAdvisor2'),
       color: 'neutral' as const,
       icon: 'i-lucide-user-x',
-      description: `ยังไม่สามารถส่งแบบประเมินได้ (ขาด: ${missingDesc})`
+      description: t('students.cannotSendTheEvaluationYetMissing', {
+        p0: missingDesc
+      })
     }
   }
 
   return {
     code: 'ready_to_send',
-    label: 'พร้อมส่งแบบประเมิน',
+    label: t('students.readyToSend2'),
     color: 'info' as const,
     icon: 'i-lucide-check-circle',
-    description: 'ข้อมูลครบถ้วนแล้ว พร้อมส่งอีเมลแบบประเมิน'
+    description: t('students.allDetailsAreCompleteReadyTo')
   }
 }
 
@@ -1059,7 +1092,7 @@ const editProvinceSelectOptions = computed(() => {
   if (editForm.value.province && !isProvinceInMaster(editForm.value.province)) {
     base.splice(1, 0, {
       value: editForm.value.province,
-      label: `${editForm.value.province} (เดิม)`
+      label: t('students.p0Current', { p0: editForm.value.province })
     })
   }
   return base
@@ -1067,12 +1100,12 @@ const editProvinceSelectOptions = computed(() => {
 
 const editSemesterSelectOptions = computed(() => {
   const opts = [
-    { value: '', label: '-- เลือกภาคการศึกษา --' },
-    { value: 'ภาคการศึกษาต้น', label: 'ภาคการศึกษาที่ 1 (ภาคการศึกษาต้น)' },
-    { value: 'ภาคการศึกษาปลาย', label: 'ภาคการศึกษาที่ 2 (ภาคการศึกษาปลาย)' },
+    { value: '', label: t('students.chooseATerm') },
+    { value: 'ภาคการศึกษาต้น', label: t('students.term1FirstSemester') },
+    { value: 'ภาคการศึกษาปลาย', label: t('students.term2SecondSemester') },
     {
       value: 'ภาคการศึกษาฤดูร้อน',
-      label: 'ภาคการศึกษาที่ 3 (ภาคการศึกษาฤดูร้อน)'
+      label: t('students.term3Summer')
     }
   ]
   if (
@@ -1083,7 +1116,7 @@ const editSemesterSelectOptions = computed(() => {
   ) {
     opts.splice(1, 0, {
       value: editForm.value.semester,
-      label: formatSemesterText(editForm.value.semester)
+      label: semesterLabel(formatSemesterText(editForm.value.semester))
     })
   }
   return opts
@@ -1120,8 +1153,11 @@ async function handleEditSubmit() {
     })
 
     toast.add({
-      title: 'อัปเดตข้อมูลนักศึกษาสำเร็จ',
-      description: `อัปเดตข้อมูล ${editForm.value.name} (${editForm.value.studentId}) เรียบร้อยแล้ว`,
+      title: t('students.studentUpdated'),
+      description: t('students.updatedP0P1', {
+        p0: editForm.value.name,
+        p1: editForm.value.studentId
+      }),
       color: 'success'
     })
 
@@ -1129,9 +1165,9 @@ async function handleEditSubmit() {
     await refresh()
   } catch (err: unknown) {
     const msg =
-      err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการอัปเดตข้อมูล'
+      err instanceof Error ? err.message : t('students.couldNotUpdateTheData')
     toast.add({
-      title: 'อัปเดตข้อมูลไม่สำเร็จ',
+      title: t('students.updateFailed'),
       description: msg,
       color: 'error'
     })
@@ -1160,6 +1196,8 @@ interface ManualStudentForm {
   email: string
   evaluatorName: string
   evaluatorEmail: string
+  advisorName: string
+  advisorEmail: string
   schoolId: string
   programId: string
   courseId: string
@@ -1176,6 +1214,8 @@ const manualForm = ref<ManualStudentForm>({
   email: '',
   evaluatorName: '',
   evaluatorEmail: '',
+  advisorName: '',
+  advisorEmail: '',
   schoolId: '',
   programId: '',
   courseId: '',
@@ -1201,6 +1241,8 @@ function openManualAddModal() {
     email: '',
     evaluatorName: '',
     evaluatorEmail: '',
+    advisorName: '',
+    advisorEmail: '',
     schoolId: '',
     programId: '',
     courseId: '',
@@ -1222,9 +1264,8 @@ async function handleManualAddSubmit() {
     !manualForm.value.programId
   ) {
     toast.add({
-      title: 'กรุณากรอกข้อมูลให้ครบถ้วน',
-      description:
-        'โปรดระบุรหัสนักศึกษา, ชื่อ-นามสกุล, อีเมล, สำนักวิชา และหลักสูตร',
+      title: t('students.pleaseFillInAllFields'),
+      description: t('students.pleaseEnterTheStudentIdFull'),
       color: 'error'
     })
     return
@@ -1241,6 +1282,10 @@ async function handleManualAddSubmit() {
         evaluatorName: manualForm.value.evaluatorName.trim() || undefined,
         evaluatorEmail:
           manualForm.value.evaluatorEmail.trim().toLowerCase() || undefined,
+        // Invitations require an advisor, so it can be given when the record is created.
+        advisorName: manualForm.value.advisorName.trim() || undefined,
+        advisorEmail:
+          manualForm.value.advisorEmail.trim().toLowerCase() || undefined,
         schoolId: manualForm.value.schoolId,
         programId: manualForm.value.programId,
         courseId: manualForm.value.courseId || undefined,
@@ -1255,8 +1300,11 @@ async function handleManualAddSubmit() {
     })
 
     toast.add({
-      title: 'เพิ่มข้อมูลนักศึกษาสำเร็จ',
-      description: `เพิ่มนักศึกษา ${manualForm.value.name} (${manualForm.value.studentId}) เข้าสู่ระบบแล้ว`,
+      title: t('students.studentAdded'),
+      description: t('students.addedP0P1', {
+        p0: manualForm.value.name,
+        p1: manualForm.value.studentId
+      }),
       color: 'success'
     })
 
@@ -1264,11 +1312,9 @@ async function handleManualAddSubmit() {
     await refresh()
   } catch (err: unknown) {
     const msg =
-      err instanceof Error
-        ? err.message
-        : 'เกิดข้อผิดพลาดในการบันทึกข้อมูลนักศึกษา'
+      err instanceof Error ? err.message : t('students.couldNotSaveTheStudent')
     toast.add({
-      title: 'เพิ่มนักศึกษาไม่สำเร็จ',
+      title: t('students.couldNotAddTheStudent'),
       description: msg,
       color: 'error'
     })
@@ -1291,24 +1337,38 @@ const studentImportBatchId = ref<string | null>(null)
 const importQuestionFields = ref<string[]>([])
 const importSkippedSheets = ref<{ name: string; rows: number }[]>([])
 const IMPORT_ISSUE_TEXT: Record<string, string> = {
-  DUPLICATE_SOURCE_EMAIL:
-    'อีเมลนักศึกษานี้ซ้ำกันในไฟล์ (ตรวจสอบอีเมลของแถวที่ซ้ำ)',
-  DUPLICATE_SOURCE_ID: 'รหัสนักศึกษานี้ซ้ำกันในไฟล์',
-  INVALID_EMAIL: 'อีเมลนักศึกษาไม่ถูกต้องหรือไม่มีในไฟล์',
-  INVALID_EVALUATOR_EMAIL: 'อีเมลผู้ประเมินไม่ถูกต้อง',
-  INVALID_CONTACT_EMAIL: 'อีเมลผู้ติดต่อไม่ถูกต้อง',
-  INVALID_STUDENT_ID: 'รหัสนักศึกษาไม่ถูกต้อง',
-  INVALID_ACADEMIC_YEAR: 'ปีการศึกษาไม่ถูกต้อง',
-  INVALID_ADMISSION_YEAR: 'ปีที่เข้าศึกษาไม่ถูกต้อง',
-  NAME_REQUIRED: 'ไม่พบชื่อนักศึกษา',
-  SCHOOL_REQUIRED: 'ไม่พบสำนักวิชาในไฟล์',
-  SCHOOL_NOT_FOUND: 'ไม่พบสำนักวิชานี้ในระบบ',
-  PROGRAM_REQUIRED: 'ไม่พบหลักสูตรในไฟล์',
-  PROGRAM_NOT_FOUND: 'ไม่พบหลักสูตรนี้ในระบบ',
-  ACADEMIC_TERM_YEAR_REQUIRED: 'ต้องระบุปีการศึกษาเพื่อระบุภาคการศึกษา',
-  CONTACT_VALUE_TOO_LONG: 'ข้อมูลผู้ติดต่อยาวเกินกำหนด'
+  DUPLICATE_SOURCE_EMAIL: t('students.thisStudentEmailAppearsMoreThan'),
+  DUPLICATE_SOURCE_ID: t('students.thisStudentIdAppearsMoreThan'),
+  INVALID_EMAIL: t('students.theStudentEmailIsInvalidOr'),
+  INVALID_EVALUATOR_EMAIL: t('students.theEvaluatorEmailIsInvalid'),
+  INVALID_CONTACT_EMAIL: t('students.theContactEmailIsInvalid'),
+  INVALID_STUDENT_ID: t('students.theStudentIdIsInvalid'),
+  INVALID_ACADEMIC_YEAR: t('students.theAcademicYearIsInvalid'),
+  INVALID_ADMISSION_YEAR: t('students.theAdmissionYearIsInvalid'),
+  NAME_REQUIRED: t('students.noStudentName'),
+  SCHOOL_REQUIRED: t('students.noSchoolInTheFile'),
+  SCHOOL_NOT_FOUND: t('students.thisSchoolIsNotInThe'),
+  PROGRAM_REQUIRED: t('students.noProgramInTheFile'),
+  PROGRAM_NOT_FOUND: t('students.thisProgramIsNotInThe'),
+  ACADEMIC_TERM_YEAR_REQUIRED: t('students.anAcademicYearIsNeededTo'),
+  CONTACT_VALUE_TOO_LONG: t('students.theContactDetailsAreTooLong'),
+  STUDENT_NOT_FOUND_IN_SCOPE: t('students.thisStudentIdIsNotIn'),
+  CONTACT_TERM_MISMATCH: t('students.theTermInTheFileDoes')
 }
-function importIssueText(issue: { code: string; message: string }): string {
+function importIssueText(
+  issue: { code: string; message: string },
+  student?: ParsedStudentRow['student']
+): string {
+  if (issue.code === 'SCHOOL_NOT_FOUND' && student?.schoolReference) {
+    return t('students.schoolP0WasNotFoundCheck', {
+      p0: student.schoolReference
+    })
+  }
+  if (issue.code === 'PROGRAM_NOT_FOUND' && student?.programReference) {
+    return t('students.programP0WasNotFoundIn', {
+      p0: student.programReference
+    })
+  }
   return IMPORT_ISSUE_TEXT[issue.code] ?? issue.message
 }
 const importCommitKeys = ref<Record<string, string>>({})
@@ -1327,6 +1387,12 @@ const importProgress = ref({
     invalid: 0
   }
 })
+const sortedParsedRows = computed(() =>
+  [...parsedRows.value].sort(
+    (a, b) => Number(a.issues.length === 0) - Number(b.issues.length === 0)
+  )
+)
+
 const selectedImportCount = computed(
   () =>
     parsedRows.value.filter(
@@ -1433,9 +1499,8 @@ function downloadStudentExcelTemplate() {
   XLSX.writeFile(wb, 'MFU_Internship_Student_Template.xlsx')
 
   toast.add({
-    title: 'ดาวน์โหลดเทมเพลตสำเร็จ',
-    description:
-      'ไฟล์ MFU_Internship_Student_Template.xlsx มีเฉพาะหัวคอลัมน์มาตรฐานครบถ้วน ไม่มีข้อมูลตัวอย่าง',
+    title: t('students.templateDownloaded'),
+    description: t('students.mfuInternshipStudentTemplateXlsxHas'),
     color: 'success'
   })
 }
@@ -1500,27 +1565,29 @@ onMounted(() => {
 
 function importFieldLabel(field: string): string {
   const labels: Readonly<Record<string, string>> = {
-    name: 'ชื่อ-นามสกุล',
-    'name.th': 'ชื่อไทย',
-    'name.en': 'ชื่ออังกฤษ',
-    email: 'อีเมล',
-    personalEmail: 'อีเมลส่วนตัว',
-    schoolId: 'สำนักวิชา',
-    programId: 'หลักสูตร',
-    course: 'วิชา',
-    courseId: 'รหัสวิชา',
-    academicTermId: 'ภาคการศึกษา',
-    semester: 'ภาคการศึกษา',
-    academicYear: 'ปีการศึกษา',
-    admissionYear: 'ปีที่เข้าศึกษา',
-    company: 'สถานประกอบการ',
-    evaluatorName: 'ชื่อผู้ประเมินสถานประกอบการ',
-    evaluatorEmail: 'อีเมลผู้ประเมินสถานประกอบการ',
-    advisorName: 'อาจารย์ผู้ประสานงาน',
-    advisorEmail: 'อีเมลอาจารย์ผู้ประสานงาน',
-    siteVisitAdvisorName: 'อาจารย์นิเทศ',
-    siteVisitAdvisorEmail: 'อีเมลอาจารย์นิเทศ',
-    province: 'จังหวัด'
+    name: t('students.fullName'),
+    'name.th': t('students.thaiName'),
+    'name.en': t('students.englishName'),
+    email: t('students.email'),
+    personalEmail: t('students.personalEmail'),
+    schoolId: t('students.school'),
+    programId: t('students.program'),
+    schoolReference: t('students.schoolNameCodeFromTheFile'),
+    programReference: t('students.programNameCodeFromTheFile'),
+    course: t('students.course'),
+    courseId: t('students.courseCode'),
+    academicTermId: t('students.term'),
+    semester: t('students.term'),
+    academicYear: t('students.academicYear'),
+    admissionYear: t('students.admissionYear'),
+    company: t('students.organization'),
+    evaluatorName: t('students.organizationEvaluatorName'),
+    evaluatorEmail: t('students.organizationEvaluatorEmail'),
+    advisorName: t('students.coordinatingAdvisor'),
+    advisorEmail: t('students.coordinatingAdvisorEmail'),
+    siteVisitAdvisorName: t('students.supervisingAdvisor'),
+    siteVisitAdvisorEmail: t('students.supervisingAdvisorEmail'),
+    province: t('students.province')
   }
   return labels[field] ?? field
 }
@@ -1546,16 +1613,11 @@ function importErrorMessage(error: unknown): string {
   ) {
     const detail = error.data.error
     const messages: Record<string, string> = {
-      WORKBOOK_NO_STUDENT_ROWS:
-        'ไม่พบแถวข้อมูลนักศึกษา กรุณากรอกข้อมูลใต้หัวตารางแล้วเลือกไฟล์อีกครั้ง',
-      WORKBOOK_INVALID:
-        'อ่านไฟล์ไม่สำเร็จ กรุณาเลือกไฟล์ Excel (.xlsx) หรือ CSV ที่มีหัวตารางนักศึกษา',
-      WORKBOOK_ROW_LIMIT_EXCEEDED:
-        'ไฟล์มีข้อมูลเกิน 1,000 แถว กรุณาแบ่งไฟล์แล้วเลือกใหม่',
-      WORKBOOK_SHEET_LIMIT_EXCEEDED:
-        'ไฟล์มีเกิน 20 ชีต กรุณาลดจำนวนชีตแล้วเลือกใหม่',
-      WORKBOOK_COLUMN_LIMIT_EXCEEDED:
-        'ไฟล์มีเกิน 200 คอลัมน์ กรุณาลดจำนวนคอลัมน์แล้วเลือกใหม่'
+      WORKBOOK_NO_STUDENT_ROWS: t('students.noStudentRowsFoundFillIn'),
+      WORKBOOK_INVALID: t('students.couldNotReadTheFileChoose'),
+      WORKBOOK_ROW_LIMIT_EXCEEDED: t('students.theFileHasMoreThan1'),
+      WORKBOOK_SHEET_LIMIT_EXCEEDED: t('students.theFileHasMoreThan20'),
+      WORKBOOK_COLUMN_LIMIT_EXCEEDED: t('students.theFileHasMoreThan200')
     }
     if (
       'code' in detail &&
@@ -1572,17 +1634,14 @@ function importErrorMessage(error: unknown): string {
       error.message.includes('Failed to fetch') ||
       error.message.includes('AUTHENTICATION_REQUIRED')
     ) {
-      return 'เซสชันการใช้งานหมดอายุหรือไม่สามารถเชื่อมต่อได้ กรุณาเข้าสู่ระบบใหม่อีกครั้ง'
+      return t('students.yourSessionExpiredOrTheConnection')
     }
     return error.message
   }
-  return 'เกิดข้อผิดพลาดในการนำเข้าข้อมูล'
+  return t('students.importError')
 }
 
-async function handleExcelFileUpload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+async function processExcelFile(file: File) {
   importPreviewError.value = ''
   selectedFileName.value = file.name
   parsedRows.value = []
@@ -1607,8 +1666,24 @@ async function handleExcelFileUpload(event: Event) {
     importPreviewError.value = importErrorMessage(error)
   } finally {
     isExcelImporting.value = false
+  }
+}
+
+async function handleExcelFileUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    await processExcelFile(file)
+  } finally {
     input.value = ''
   }
+}
+
+async function handleExcelFileDrop(event: DragEvent) {
+  if (isExcelImporting.value) return
+  const file = event.dataTransfer?.files?.[0]
+  if (file) await processExcelFile(file)
 }
 
 async function handleExecuteExcelImport() {
@@ -1628,8 +1703,8 @@ async function handleExecuteExcelImport() {
 
   if (!batchId || decisions.length === 0) {
     toast.add({
-      title: 'ไม่มีรายการที่ต้องนำเข้า',
-      description: 'ไม่มีข้อมูลใหม่หรือข้อมูลที่ต้องอัปเดตในไฟล์นี้',
+      title: t('students.nothingToImport'),
+      description: t('students.thisFileHasNoNewOr'),
       color: 'warning'
     })
     return
@@ -1677,8 +1752,14 @@ async function handleExecuteExcelImport() {
     if (commitError) {
       importProgress.value.status = 'error'
       toast.add({
-        title: committedCount > 0 ? 'นำเข้าได้บางส่วน' : 'นำเข้าไม่สำเร็จ',
-        description: `${committedCount} รายการสำเร็จ; ${commitError}`,
+        title:
+          committedCount > 0
+            ? t('students.partlyImported')
+            : t('students.importFailed'),
+        description: t('students.p0ImportedP1', {
+          p0: committedCount,
+          p1: commitError
+        }),
         color: committedCount > 0 ? 'warning' : 'error'
       })
       return
@@ -1690,7 +1771,7 @@ async function handleExecuteExcelImport() {
   } catch (error: unknown) {
     importProgress.value.status = 'error'
     toast.add({
-      title: 'ตรวจสอบสถานะการนำเข้าไม่สำเร็จ',
+      title: t('students.couldNotCheckTheImportStatus'),
       description: importErrorMessage(error),
       color: 'error'
     })
@@ -1808,17 +1889,19 @@ async function selectAllMatchingStudents() {
 
     selectedStudentIds.value = allItems.map((s) => s.id)
     toast.add({
-      title: 'เลือกทั้งหมดสำเร็จ',
-      description: `เลือกนักศึกษาทั้งหมด ${selectedStudentIds.value.length} รายการเรียบร้อยแล้ว`,
+      title: t('students.allSelected'),
+      description: t('students.selectedAllP0Students', {
+        p0: selectedStudentIds.value.length
+      }),
       color: 'success'
     })
   } catch (err: unknown) {
     toast.add({
-      title: 'เลือกทั้งหมดไม่สำเร็จ',
+      title: t('students.couldNotSelectAll'),
       description:
         err instanceof Error
           ? err.message
-          : 'เกิดข้อผิดพลาดในการดึงข้อมูลทั้งหมด',
+          : t('students.couldNotFetchAllRecords'),
       color: 'error'
     })
   } finally {
@@ -1885,7 +1968,9 @@ async function handleBulkDelete() {
   if (selectedStudentIds.value.length === 0) return
   if (
     !confirm(
-      `คุณต้องการลบข้อมูลนักศึกษาที่เลือกจำนวน ${selectedStudentIds.value.length} รายการ หรือไม่?`
+      t('students.deleteTheP0SelectedStudents', {
+        p0: selectedStudentIds.value.length
+      })
     )
   )
     return
@@ -1901,21 +1986,23 @@ async function handleBulkDelete() {
     const rejected = results.filter((r) => r.status === 'rejected')
     if (rejected.length === 0) {
       toast.add({
-        title: 'ลบข้อมูลสำเร็จ',
-        description: `ลบข้อมูลนักศึกษาที่เลือกเรียบร้อยแล้ว`,
+        title: t('students.deleted'),
+        description: t('students.theSelectedStudentsWereDeleted'),
         color: 'success'
       })
     } else if (rejected.length < results.length) {
       toast.add({
-        title: 'ลบสำเร็จบางส่วน',
-        description: `ลบสำเร็จ ${results.length - rejected.length} รายการ (ไม่สำเร็จ ${rejected.length} รายการ เนื่องจากมีประวัติการฝึกงานหรือสถานะเปลี่ยน)`,
+        title: t('students.partlyDeleted'),
+        description: t('students.deletedP0P1CouldNotBe', {
+          p0: results.length - rejected.length,
+          p1: rejected.length
+        }),
         color: 'warning'
       })
     } else {
       toast.add({
-        title: 'เกิดข้อผิดพลาด',
-        description:
-          'ไม่สามารถลบข้อมูลนักศึกษาได้ (อาจมีข้อมูลการฝึกงานหรือการประเมินอยู่)',
+        title: t('students.somethingWentWrong'),
+        description: t('students.couldNotDeleteTheStudentsThey'),
         color: 'error'
       })
     }
@@ -1923,8 +2010,8 @@ async function handleBulkDelete() {
     await refresh()
   } catch {
     toast.add({
-      title: 'เกิดข้อผิดพลาด',
-      description: 'ไม่สามารถลบข้อมูลนักศึกษาบางรายการได้',
+      title: t('students.somethingWentWrong'),
+      description: t('students.someStudentsCouldNotBeDeleted'),
       color: 'error'
     })
   } finally {
@@ -1959,8 +2046,10 @@ async function handleBulkExport() {
   XLSX.writeFile(wb, `MFU_Students_Selected_${Date.now()}.xlsx`)
 
   toast.add({
-    title: 'ส่งออกข้อมูลสำเร็จ',
-    description: `ส่งออกข้อมูลนักศึกษาที่เลือกจำนวน ${selectedList.length} รายการเป็น Excel เรียบร้อยแล้ว`,
+    title: t('students.exported'),
+    description: t('students.exportedP0SelectedStudentsToExcel', {
+      p0: selectedList.length
+    }),
     color: 'success'
   })
 }
@@ -2005,13 +2094,12 @@ async function _openPlacementCompletion(student: Student): Promise<void> {
       !candidates[0] ||
       response.meta.total > 100
     ) {
-      completionError.value =
-        'ไม่พบการฝึกงานที่ active เพียงรอบเดียวในเทอมที่เลือก กรุณาตรวจข้อมูลก่อน'
+      completionError.value = t('students.thereIsNotExactlyOneActive')
       return
     }
     completionPlacement.value = candidates[0]
   } catch {
-    completionError.value = 'โหลดการฝึกงานไม่สำเร็จ กรุณาปิดหน้าต่างแล้วลองใหม่'
+    completionError.value = t('students.couldNotLoadTheInternshipClose')
   }
 }
 
@@ -2038,9 +2126,8 @@ async function completePlacement(): Promise<void> {
     })
     completionStudent.value = null
     toast.add({
-      title: 'จบการฝึกงานแล้ว',
-      description:
-        'บันทึกวันที่สิ้นสุดจริงและ Audit แล้ว นักศึกษาตรวจสถานะเอกสารได้',
+      title: t('students.internshipCompleted2'),
+      description: t('students.theActualEndDateAndAudit'),
       color: 'success'
     })
     await refresh()
@@ -2051,12 +2138,12 @@ async function completePlacement(): Promise<void> {
     const code = data?.error?.code ?? data?.code
     completionError.value =
       code === 'PLACEMENT_COMPLETION_DATE_INVALID'
-        ? 'วันสิ้นสุดต้องอยู่หลังวันเริ่มฝึกงานและไม่อยู่ในอนาคต'
+        ? t('students.theEndDateMustBeAfter')
         : code === 'PLACEMENT_CHANGED'
-          ? 'ข้อมูลการฝึกงานเปลี่ยนแล้ว กรุณาปิดหน้าต่างและเปิดใหม่'
+          ? t('students.theInternshipDataChangedCloseThe')
           : code === 'PLACEMENT_EVALUATIONS_INCOMPLETE'
-            ? 'ยังส่งผลประเมินสุดท้ายไม่ครบทุกงาน กรุณาตรวจหน้าการประเมิน'
-            : 'จบการฝึกงานไม่สำเร็จ กรุณาตรวจข้อมูลแล้วลองใหม่'
+            ? t('students.notEveryFinalEvaluationIsSubmitted')
+            : t('students.couldNotCompleteTheInternshipCheck')
   } finally {
     completingPlacement.value = false
   }
@@ -2066,21 +2153,21 @@ function getStudentMenuItems(student: Student) {
   return [
     [
       {
-        label: 'ส่งอีเมลแบบประเมิน',
+        label: t('students.sendEvaluationEmail'),
         icon: 'i-lucide-mail',
         onSelect: () => openSendEmailModal(student)
       }
     ],
     [
       {
-        label: 'แก้ไขข้อมูล',
+        label: t('students.edit'),
         icon: 'i-lucide-pencil',
         onSelect: () => openEditStudentModal(student)
       }
     ],
     [
       {
-        label: 'ลบข้อมูล',
+        label: t('students.delete'),
         icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => handleDeleteStudent(student)
@@ -2095,15 +2182,15 @@ async function copyStudentId(id: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(id)
     toast.add({
-      title: 'คัดลอกรหัสนักศึกษาแล้ว',
-      description: `คัดลอก ${id} ไปยังคลิปบอร์ดแล้ว`,
+      title: t('students.studentIdCopied'),
+      description: t('students.copiedP0', { p0: id }),
       color: 'success',
       icon: 'i-lucide-check'
     })
   } catch {
     toast.add({
-      title: 'ไม่สามารถคัดลอกรหัสนักศึกษาได้',
-      description: 'โปรดลองคัดลอกรหัสนักศึกษาด้วยตนเอง',
+      title: t('students.couldNotCopyTheStudentId'),
+      description: t('students.pleaseCopyTheStudentIdManually'),
       color: 'error'
     })
   }
@@ -2112,7 +2199,10 @@ async function copyStudentId(id: string): Promise<void> {
 async function handleDeleteStudent(student: Student) {
   if (
     !confirm(
-      `คุณต้องการลบข้อมูลนักศึกษา "${getStudentName(student)}" (${student.studentId}) หรือไม่?`
+      t('students.deleteTheStudentP0P1', {
+        p0: getStudentName(student),
+        p1: student.studentId
+      })
     )
   )
     return
@@ -2122,8 +2212,8 @@ async function handleDeleteStudent(student: Student) {
       method: 'DELETE'
     })
     toast.add({
-      title: 'ลบข้อมูลสำเร็จ',
-      description: `ลบข้อมูลนักศึกษา ${getStudentName(student)} เรียบร้อยแล้ว`,
+      title: t('students.deleted'),
+      description: t('students.deletedP0', { p0: getStudentName(student) }),
       color: 'success'
     })
     selectedStudentIds.value = selectedStudentIds.value.filter(
@@ -2141,15 +2231,14 @@ async function handleDeleteStudent(student: Student) {
       failure?.response?._data?.code ||
       failure?.data?.message?.code ||
       failure?.message
-    let description = 'ไม่สามารถลบข้อมูลนักศึกษาได้'
+    let description = t('students.couldNotDeleteTheStudent')
     if (errorCode === 'STUDENT_HAS_OPEN_PLACEMENT') {
-      description =
-        'ไม่สามารถลบได้ เนื่องจากนักศึกษามีข้อมูลการฝึกงานหรือการประเมินที่กำลังดำเนินการอยู่'
+      description = t('students.cannotDeleteTheStudentHasAn')
     } else if (errorCode === 'STUDENT_STATUS_CHANGED') {
-      description = 'สถานะนักศึกษาเปลี่ยนแปลงไปแล้ว กรุณารีเฟรชหน้าจอ'
+      description = t('students.theStudentSStatusChangedPlease')
     }
     toast.add({
-      title: 'ดำเนินการไม่สำเร็จ',
+      title: t('students.actionFailed'),
       description,
       color: 'error'
     })
@@ -2274,24 +2363,45 @@ function renderPlaceholders(str: string): string {
   if (!str) return ''
   const student = sendModalStudent.value
   const studentName =
-    (student ? getStudentName(student) : '') || '[ไม่ระบุชื่อนักศึกษา]'
-  const studentId = student?.studentId || '[ไม่ระบุรหัสนักศึกษา]'
-  const companyName = student?.company || '[ไม่ระบุสถานประกอบการ]'
+    (student ? getStudentName(student) : '') || t('students.noStudentName2')
+  const studentId = student?.studentId || t('students.noStudentId3')
+  const companyName = student?.company || t('students.noOrganization3')
   const evaluatorName =
     (sendEmailModalMode.value === 'bulk' && student
-      ? bulkStudentEvaluators.value[student.id]?.name
-      : sendEmailForm.value.evaluatorName?.trim()) || '[ไม่ระบุชื่อผู้ประเมิน]'
+      ? bulkStudentEvaluators.value[student.id]?.name?.trim()
+      : sendEmailForm.value.evaluatorName?.trim()) || 'ท่านที่นับถือ'
+
+  const termInfo = student?.directoryRelations?.term
+  const deadlineDaysNum = Number(sendEmailForm.value.deadlineDays)
+  const deadlineText =
+    Number.isFinite(deadlineDaysNum) && deadlineDaysNum > 0
+      ? new Date(Date.now() + deadlineDaysNum * 86_400_000).toLocaleDateString(
+          'th-TH',
+          {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+            timeZone: 'Asia/Bangkok'
+          }
+        )
+      : '-'
 
   const values: Record<string, string> = {
     student_name: studentName,
     student_id: studentId,
     company_name: companyName,
     evaluator_name: evaluatorName,
-    academic_term: '[ภาค/ปีการศึกษาของนักศึกษา]',
-    internship_period: '[ช่วงวันที่ฝึกงานของนักศึกษา]',
-    deadline: '[ระบบคำนวณจากวันปิดรอบ]',
-    pin: '[ระบบสร้าง PIN เมื่อส่งคำเชิญ]',
-    invitation_url: '[ระบบสร้างลิงก์เมื่อส่งคำเชิญ]'
+    academic_term: formatAcademicTerm(
+      student?.semester ?? termInfo?.semester,
+      student?.academicYear ?? termInfo?.academicYear
+    ),
+    internship_period: formatInternshipPeriod(
+      student?.internshipStartsAt,
+      student?.internshipEndsAt
+    ),
+    deadline: deadlineText,
+    pin: t('students.thePinIsCreatedWhenThe'),
+    invitation_url: t('students.theLinkIsCreatedWhenThe')
   }
 
   return str.replace(/{{\s*([a-z_]+)\s*}}/g, (_, key: string) => {
@@ -2301,7 +2411,7 @@ function renderPlaceholders(str: string): string {
 
 const previewSubject = computed(() => {
   if (!systemEmailTemplate.value?.subject) {
-    return '[ยังไม่มีเทมเพลตคำเชิญที่โหลดได้]'
+    return t('students.noInvitationTemplateCouldBeLoaded')
   }
   return renderPlaceholders(systemEmailTemplate.value.subject)
 })
@@ -2333,8 +2443,11 @@ function applyBulkEmailToAll() {
     }
   })
   toast.add({
-    title: 'ปรับใช้อีเมลกับทุกคนแล้ว',
-    description: `ตั้งค่าอีเมลเป็น ${bulkCommonEmail.value} ให้กับนักศึกษาทั้งหมด ${bulkModalStudents.value.length} คน`,
+    title: t('students.emailAppliedToEveryone'),
+    description: t('students.setTheEmailToP0For', {
+      p0: bulkCommonEmail.value,
+      p1: bulkModalStudents.value.length
+    }),
     color: 'success'
   })
 }
@@ -2348,8 +2461,10 @@ function applyBulkEvaluatorToAll() {
     }
   })
   toast.add({
-    title: 'ปรับใช้ชื่อผู้ประเมินกับทุกคนแล้ว',
-    description: `ตั้งค่าชื่อผู้ประเมินเป็น "${bulkCommonEvaluator.value}" ให้ทุกคนแล้ว`,
+    title: t('students.evaluatorNameAppliedToEveryone'),
+    description: t('students.setTheEvaluatorNameToP0', {
+      p0: bulkCommonEvaluator.value
+    }),
     color: 'success'
   })
 }
@@ -2404,8 +2519,10 @@ async function openBulkSendEmailModal() {
 
   if (readyStudents.length === 0) {
     toast.add({
-      title: 'ไม่สามารถส่งแบบประเมินได้',
-      description: `นักศึกษาทั้ง ${selectedList.length} รายการที่เลือกยังข้อมูลไม่ครบถ้วน กรุณากรอกข้อมูลให้ครบก่อนส่งเมล`,
+      title: t('students.cannotSendTheEvaluation'),
+      description: t('students.allP0SelectedStudentsHaveIncomplete', {
+        p0: selectedList.length
+      }),
       color: 'warning'
     })
     return
@@ -2413,8 +2530,11 @@ async function openBulkSendEmailModal() {
 
   if (incompleteStudents.length > 0) {
     toast.add({
-      title: 'คัดกรองเฉพาะรายการที่ข้อมูลครบ',
-      description: `พบ ${incompleteStudents.length} รายการที่ข้อมูลยังไม่ครบ ระบบจะส่งเฉพาะ ${readyStudents.length} รายการที่พร้อมส่ง`,
+      title: t('students.onlyCompleteRecordsKept'),
+      description: t('students.p0StudentsHaveIncompleteDetailsOnly', {
+        p0: incompleteStudents.length,
+        p1: readyStudents.length
+      }),
       color: 'info'
     })
   }
@@ -2486,8 +2606,8 @@ async function handleSendEvaluationEmailSubmit() {
   if (!sendModalStudent.value || !selectedCompetencySet.value) return
   if (!sendEmailForm.value.recipientEmail.trim()) {
     toast.add({
-      title: 'กรุณาระบุอีเมลผู้ประเมิน',
-      description: 'โปรดกรอกอีเมลของผู้ประเมินที่ลงทะเบียนกับสถานประกอบการ',
+      title: t('students.pleaseEnterTheEvaluatorEmail'),
+      description: t('students.enterTheEmailOfTheEvaluator'),
       color: 'warning'
     })
     return
@@ -2556,43 +2676,51 @@ async function handleSendEvaluationEmailSubmit() {
 
     if (isSent) {
       toast.add({
-        title: 'ส่งคำเชิญเรียบร้อยแล้ว',
-        description: `จัดส่งข้อมูลไปยัง ${result.recipientEmail} แล้ว ตรวจสอบหลักฐานการส่งได้จากสถานะ Delivery`,
+        title: t('students.invitationSent'),
+        description: t('students.sentToP0CheckTheDelivery', {
+          p0: result.recipientEmail
+        }),
         color: 'success',
         icon: 'i-lucide-check-circle-2'
       })
     } else if (isFailed) {
-      const errDetail =
-        result.error || 'เซิร์ฟเวอร์ SMTP ไม่ตอบสนองหรือยังไม่ได้ตั้งค่า'
+      const errDetail = result.error || t('students.theSmtpServerDidNotRespond')
       toast.add({
-        title: 'สร้างคำเชิญแล้ว (ส่งอีเมลไม่สำเร็จ)',
-        description: `ไม่สามารถส่งอีเมลไปยัง ${result.recipientEmail} ได้ (${errDetail}) ตรวจสอบสถานะ Delivery ก่อนลองส่งซ้ำ`,
+        title: t('students.invitationCreatedEmailNotSent'),
+        description: t('students.couldNotEmailP0P1Check', {
+          p0: result.recipientEmail,
+          p1: errDetail
+        }),
         color: 'warning',
         icon: 'i-lucide-alert-triangle'
       })
     } else {
       toast.add({
-        title: 'เข้าคิวส่งคำเชิญแล้ว',
-        description: `คิวส่งงานไปยัง ${result.recipientEmail} แล้ว ติดตามผลได้จากสถานะ Delivery`,
+        title: t('students.invitationQueued'),
+        description: t('students.queuedForP0FollowTheDelivery', {
+          p0: result.recipientEmail
+        }),
         color: 'info',
         icon: 'i-lucide-clock'
       })
     }
     if (!safeInvitationPath) {
       toast.add({
-        title: 'ไม่แสดงลิงก์คำเชิญ',
-        description:
-          'คิวถูกสร้างแล้ว แต่ลิงก์ที่ได้รับไม่ผ่านการตรวจสอบความปลอดภัย โปรดตรวจสอบรายการคำเชิญก่อนส่งใหม่',
+        title: t('students.invitationLinkHidden'),
+        description: t('students.theQueueEntryWasCreatedBut'),
         color: 'warning'
       })
     }
     await refresh()
   } catch (err: unknown) {
     const msg =
-      err instanceof Error ? err.message : 'ไม่สามารถส่งอีเมลแบบประเมินได้'
+      friendlyApiMessage(err, messageLocale.value) ??
+      (err instanceof Error
+        ? err.message
+        : t('students.couldNotSendTheEvaluationEmail'))
     toast.add({
-      title: 'ส่งอีเมลไม่สำเร็จ (Email Error)',
-      description: `${msg} — ตรวจสอบสถานะการส่งจากรายการอีเมลก่อนลองส่งซ้ำ`,
+      title: t('students.emailFailed3'),
+      description: t('students.p0CheckTheDeliveryStatusBefore', { p0: msg }),
       color: 'error'
     })
   } finally {
@@ -2610,8 +2738,10 @@ async function handleBulkSendEvaluationEmailSubmit() {
   })
   if (invalid.length > 0) {
     toast.add({
-      title: 'กรุณาระบุอีเมลผู้ประเมินให้ครบถ้วน',
-      description: `ยังมี ${invalid.length} รายการที่ขาดอีเมลผู้ประเมิน`,
+      title: t('students.pleaseEnterEveryEvaluatorEmail'),
+      description: t('students.p0StudentsStillHaveNoEvaluator', {
+        p0: invalid.length
+      }),
       color: 'warning'
     })
     return
@@ -2694,11 +2824,15 @@ async function handleBulkSendEvaluationEmailSubmit() {
         success: isDelivered,
         invitationUrl: fullUrl,
         pin: res.pin,
-        ...(!isDelivered ? { error: res.error || 'ส่งอีเมลไม่สำเร็จ' } : {})
+        ...(!isDelivered
+          ? { error: res.error || t('students.emailFailed3') }
+          : {})
       })
     } catch (err: unknown) {
       bulkSendProgress.value.failedCount++
-      const msg = err instanceof Error ? err.message : 'ส่งไม่สำเร็จ'
+      const msg =
+        friendlyApiMessage(err, messageLocale.value) ??
+        (err instanceof Error ? err.message : t('students.failed'))
       itemsResults.push({
         studentId: st.id,
         studentCode: st.studentId,
@@ -2724,14 +2858,20 @@ async function handleBulkSendEvaluationEmailSubmit() {
 
   if (bulkSendProgress.value.successCount > 0) {
     toast.add({
-      title: 'ส่งอีเมลแบบประเมินเรียบร้อย',
-      description: `สำเร็จ ${bulkSendProgress.value.successCount} คน${bulkSendProgress.value.failedCount > 0 ? `, ผิดพลาด ${bulkSendProgress.value.failedCount} คน` : ''}`,
+      title: t('students.evaluationEmailsSent'),
+      description:
+        bulkSendProgress.value.failedCount > 0
+          ? t('students.p0SentP1Failed', {
+              p0: bulkSendProgress.value.successCount,
+              p1: bulkSendProgress.value.failedCount
+            })
+          : t('students.p0Sent', { p0: bulkSendProgress.value.successCount }),
       color: bulkSendProgress.value.failedCount > 0 ? 'warning' : 'success'
     })
   } else {
     toast.add({
-      title: 'เกิดข้อผิดพลาดในการส่งอีเมล',
-      description: 'ไม่สามารถส่งอีเมลได้ กรุณาลองใหม่อีกครั้ง',
+      title: t('students.emailError'),
+      description: t('students.couldNotSendEmailPleaseTry'),
       color: 'error'
     })
   }
@@ -2744,8 +2884,8 @@ function copyInvitationLink(url?: string) {
     const safePath = toSafeInvitationPath(targetUrl)
     if (!safePath) {
       toast.add({
-        title: 'ไม่สามารถคัดลอกลิงก์ได้',
-        description: 'ลิงก์คำเชิญไม่ผ่านการตรวจสอบความปลอดภัย',
+        title: t('students.couldNotCopyTheLink'),
+        description: t('students.theInvitationLinkFailedTheSafety'),
         color: 'error'
       })
       return
@@ -2754,8 +2894,8 @@ function copyInvitationLink(url?: string) {
       new URL(safePath, window.location.origin).href
     )
     toast.add({
-      title: 'คัดลอกลิงก์สำเร็จ',
-      description: 'คัดลอกลิงก์แบบประเมินไปยังคลิปบอร์ดแล้ว',
+      title: t('students.linkCopied'),
+      description: t('students.theEvaluationLinkWasCopied'),
       color: 'success'
     })
   }
@@ -2765,8 +2905,8 @@ function copyPin(pin?: string) {
   if (!pin || !import.meta.client) return
   void navigator.clipboard.writeText(pin)
   toast.add({
-    title: 'คัดลอก PIN สำเร็จ',
-    description: 'คัดลอกรหัส PIN 16 หลักไปยังคลิปบอร์ดแล้ว',
+    title: t('students.pinCopied'),
+    description: t('students.the16DigitPinWasCopied'),
     color: 'success'
   })
 }
@@ -2791,13 +2931,15 @@ function handleModalBackdropClick() {
       class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
     >
       <div>
-        <p class="mfu-eyebrow">ข้อมูลสมาชิกและขอบเขตหลักสูตร</p>
-        <h1 class="mt-2 text-3xl font-bold text-highlighted">นักศึกษา</h1>
+        <p class="mfu-eyebrow">{{ $t('students.membersAndProgramScope') }}</p>
+        <h1 class="mt-2 text-3xl font-bold text-highlighted">
+          {{ $t('students.students2') }}
+        </h1>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
         <UBadge
-          :label="`${data?.meta.total ?? 0} รายการ`"
+          :label="$t('students.p0Items', { p0: data?.meta.total ?? 0 })"
           size="lg"
           variant="soft"
           class="font-mono text-sm"
@@ -2807,7 +2949,7 @@ function handleModalBackdropClick() {
         <UButton
           color="neutral"
           icon="i-lucide-file-spreadsheet"
-          label="นำเข้าจาก Excel"
+          :label="$t('students.importFromExcel')"
           size="md"
           variant="outline"
           @click="openExcelImportModal"
@@ -2817,7 +2959,7 @@ function handleModalBackdropClick() {
         <UButton
           color="primary"
           icon="i-lucide-user-plus"
-          label="เพิ่มข้อมูลด้วยตัวเอง"
+          :label="$t('students.addManually')"
           size="md"
           @click="openManualAddModal"
         />
@@ -2837,14 +2979,14 @@ function handleModalBackdropClick() {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-school" class="size-3.5 text-primary" />
-            สำนักวิชา (School)
+            {{ $t('students.school') }}
           </label>
           <PaginatedLookupSelect
             v-model="selectedSchool"
             api-path="/academic/schools"
             id-query-param="schoolIds"
-            label="สำนักวิชา"
-            empty-label="ทุกสำนักวิชา (All Schools)"
+            :label="$t('students.school')"
+            :empty-label="$t('students.allSchools')"
             empty-value="all"
           />
         </div>
@@ -2855,14 +2997,14 @@ function handleModalBackdropClick() {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-book-open" class="size-3.5 text-primary" />
-            สาขาวิชา / หลักสูตร (Program)
+            {{ $t('students.program2') }}
           </label>
           <PaginatedLookupSelect
             v-model="selectedProgram"
             api-path="/academic/programs"
             id-query-param="programIds"
-            label="สาขาวิชา / หลักสูตร"
-            empty-label="ทุกหลักสูตร (All Programs)"
+            :label="$t('students.program2')"
+            :empty-label="$t('students.allPrograms')"
             empty-value="all"
             :query="
               selectedSchool !== 'all' ? { schoolId: selectedSchool } : {}
@@ -2876,13 +3018,13 @@ function handleModalBackdropClick() {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-calendar" class="size-3.5 text-primary" />
-            ปีการศึกษา (Academic Year)
+            {{ $t('students.academicYear') }}
           </label>
           <SearchableSelect
             v-model="selectedAcademicYear"
             :options="academicYearFilterOptions"
-            search-placeholder="ค้นหาปีการศึกษา…"
-            aria-label="ปีการศึกษา"
+            :search-placeholder="$t('students.searchAcademicYears')"
+            :aria-label="$t('students.academicYear')"
           />
         </div>
 
@@ -2892,13 +3034,13 @@ function handleModalBackdropClick() {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-activity" class="size-3.5 text-primary" />
-            สถานะการประเมิน (Evaluation Status)
+            {{ $t('students.evaluationStatus') }}
           </label>
           <SearchableSelect
             v-model="selectedEvaluationStatus"
             :options="evaluationStatusFilterOptions"
-            search-placeholder="ค้นหาสถานะ…"
-            aria-label="สถานะการประเมิน"
+            :search-placeholder="$t('students.searchStatuses')"
+            :aria-label="$t('students.evaluationStatus')"
           />
         </div>
 
@@ -2908,13 +3050,13 @@ function handleModalBackdropClick() {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-search" class="size-3.5 text-primary" />
-            ค้นหาข้อมูลนักศึกษา
+            {{ $t('students.searchStudents') }}
           </label>
           <div class="relative">
             <input
               v-model="search"
               type="text"
-              placeholder="รหัสนักศึกษา, ชื่อ, อีเมล, บริษัท..."
+              :placeholder="$t('students.studentIdNameEmailCompany')"
               class="w-full rounded-lg border border-default bg-default pl-8 pr-8 py-2 text-xs text-highlighted focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <UIcon
@@ -2939,8 +3081,10 @@ function handleModalBackdropClick() {
       >
         <div class="flex items-center gap-3">
           <span
-            >แสดงผล <strong>{{ data?.items?.length ?? 0 }}</strong> คน
-            (จากทั้งหมด {{ data?.meta?.total ?? 0 }} คนในระบบ)</span
+            >{{ $t('students.showing') }}
+            <strong>{{ data?.items?.length ?? 0 }}</strong>
+            {{ $t('students.of') }} {{ data?.meta?.total ?? 0 }}
+            {{ $t('students.inTotal') }}</span
           >
           <UButton
             v-if="(data?.meta?.total ?? 0) > 0"
@@ -2951,8 +3095,8 @@ function handleModalBackdropClick() {
             :loading="isSelectingAll"
             :label="
               isAllMatchingSelected
-                ? 'ยกเลิกการเลือกทั้งหมด'
-                : `เลือกทั้งหมด (${data?.meta?.total ?? 0} คน)`
+                ? $t('students.clearSelection')
+                : $t('students.selectAllP0', { p0: data?.meta?.total ?? 0 })
             "
             class="cursor-pointer"
             @click="
@@ -2976,7 +3120,7 @@ function handleModalBackdropClick() {
           @click="resetFilters"
         >
           <UIcon name="i-lucide-rotate-ccw" class="size-3" />
-          ล้างตัวกรองทั้งหมด
+          {{ $t('students.clearAllFilters') }}
         </button>
       </div>
     </div>
@@ -2990,14 +3134,14 @@ function handleModalBackdropClick() {
         class="flex-1"
         color="warning"
         icon="i-lucide-circle-alert"
-        title="โหลดข้อมูลอ้างอิงไม่ครบ"
-        description="ตัวกรองและรายละเอียดนักศึกษาอาจไม่ครบ ระบบจะไม่แทนข้อมูลที่โหลดไม่สำเร็จด้วยข้อมูลตัวอย่าง"
+        :title="$t('students.someReferenceDataDidNotLoad')"
+        :description="$t('students.filtersAndStudentDetailsMayBe')"
         variant="soft"
       />
       <UButton
         color="neutral"
         icon="i-lucide-refresh-cw"
-        label="ลองโหลดข้อมูลอ้างอิงใหม่"
+        :label="$t('students.reloadReferenceData')"
         :loading="referenceDataPending"
         :disabled="referenceDataPending"
         @click="retryReferenceData"
@@ -3008,7 +3152,7 @@ function handleModalBackdropClick() {
       v-if="error"
       color="error"
       icon="i-lucide-circle-alert"
-      title="โหลดรายชื่อนักศึกษาไม่สำเร็จ"
+      :title="$t('students.couldNotLoadStudents')"
       variant="soft"
     />
 
@@ -3033,15 +3177,17 @@ function handleModalBackdropClick() {
           </span>
           <span class="text-xs font-semibold text-highlighted">
             <template v-if="isAllMatchingSelected">
-              เลือกทั้งหมด {{ selectedStudentIds.length }} รายการแล้ว
+              {{ $t('students.selectAll') }} {{ selectedStudentIds.length }}
+              {{ $t('students.selected') }}
             </template>
             <template v-else>
-              เลือกอยู่ {{ selectedStudentIds.length }} รายการ
+              {{ $t('students.selected2') }} {{ selectedStudentIds.length }}
+              {{ $t('students.items') }}
               <span
                 v-if="selectedStudentIds.length < (data?.meta?.total ?? 0)"
                 class="text-muted font-normal"
               >
-                (ในหน้านี้)
+                {{ $t('students.onThisPage') }}
               </span>
             </template>
           </span>
@@ -3057,7 +3203,7 @@ function handleModalBackdropClick() {
             variant="solid"
             icon="i-lucide-check-check"
             :loading="isSelectingAll"
-            :label="`เลือกทั้งหมด ${data?.meta?.total ?? 0} รายการ`"
+            :label="$t('students.selectAllP02', { p0: data?.meta?.total ?? 0 })"
             class="ml-1 cursor-pointer font-medium"
             @click="selectAllMatchingStudents"
           />
@@ -3067,7 +3213,7 @@ function handleModalBackdropClick() {
             class="text-xs text-muted hover:text-highlighted underline ml-2 cursor-pointer"
             @click="clearSelection"
           >
-            ยกเลิกการเลือก
+            {{ $t('students.clearSelection2') }}
           </button>
         </div>
 
@@ -3075,7 +3221,7 @@ function handleModalBackdropClick() {
           <UButton
             color="primary"
             icon="i-lucide-mail"
-            label="ส่งอีเมลแบบประเมิน"
+            :label="$t('students.sendEvaluationEmail')"
             size="xs"
             variant="subtle"
             @click="openBulkSendEmailModal"
@@ -3083,7 +3229,7 @@ function handleModalBackdropClick() {
           <UButton
             color="primary"
             icon="i-lucide-download"
-            label="ส่งออก Excel"
+            :label="$t('students.exportToExcel')"
             size="xs"
             variant="outline"
             @click="handleBulkExport"
@@ -3091,7 +3237,7 @@ function handleModalBackdropClick() {
           <UButton
             color="error"
             icon="i-lucide-trash-2"
-            label="ลบที่เลือก"
+            :label="$t('students.deleteSelected')"
             size="xs"
             variant="ghost"
             :loading="isBulkUpdating"
@@ -3123,27 +3269,31 @@ function handleModalBackdropClick() {
                 />
               </th>
               <th scope="col" class="py-3 px-4 min-w-[200px]">
-                ข้อมูลนักศึกษา
+                {{ $t('students.student') }}
               </th>
               <th scope="col" class="py-3 px-4 min-w-[200px]">
-                สำนักวิชา / สาขาวิชา / รายวิชา
+                {{ $t('students.schoolProgramCourse') }}
               </th>
-              <th scope="col" class="py-3 px-4 min-w-[120px]">ปี / ภาคเรียน</th>
+              <th scope="col" class="py-3 px-4 min-w-[120px]">
+                {{ $t('students.yearTerm') }}
+              </th>
               <th scope="col" class="py-3 px-4 min-w-[210px]">
-                สถานประกอบการ / ผู้ประเมิน
+                {{ $t('students.organizationEvaluator') }}
               </th>
               <th scope="col" class="py-3 px-4 min-w-[220px]">
-                อาจารย์ที่ปรึกษา / ผู้ประสานงาน
+                {{ $t('students.advisorCoordinator') }}
               </th>
-              <th scope="col" class="py-3 px-4 min-w-[140px]">สถานะประเมิน</th>
+              <th scope="col" class="py-3 px-4 min-w-[140px]">
+                {{ $t('students.evaluation') }}
+              </th>
               <th scope="col" class="py-3 px-4 min-w-[150px] whitespace-nowrap">
-                อัปเดตล่าสุด / วันที่สร้าง
+                {{ $t('students.updatedCreated') }}
               </th>
               <th
                 scope="col"
                 class="py-3 px-4 w-16 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
               >
-                จัดการ
+                {{ $t('students.actions') }}
               </th>
             </tr>
           </thead>
@@ -3176,7 +3326,7 @@ function handleModalBackdropClick() {
                     </span>
                     <button
                       type="button"
-                      title="คัดลอกรหัสนักศึกษา"
+                      :title="$t('students.copyStudentId')"
                       class="text-muted hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                       @click.stop="copyStudentId(student.studentId)"
                     >
@@ -3217,10 +3367,15 @@ function handleModalBackdropClick() {
                   <span
                     class="font-mono text-xs font-medium text-highlighted block"
                   >
-                    ปี {{ getAcademicYearDisplay(student) }}
+                    {{ $t('students.year') }}
+                    {{ getAcademicYearDisplay(student) }}
                   </span>
                   <p class="text-[11px] text-muted">
-                    {{ formatSemesterText(getSemesterDisplay(student)) }}
+                    {{
+                      semesterLabel(
+                        formatSemesterText(getSemesterDisplay(student))
+                      )
+                    }}
                   </p>
                 </div>
               </td>
@@ -3273,15 +3428,16 @@ function handleModalBackdropClick() {
               <td class="py-3 px-4 text-xs whitespace-nowrap">
                 <span
                   class="block font-medium text-highlighted"
-                  title="อัปเดตล่าสุด"
+                  :title="$t('students.lastUpdated')"
                 >
                   {{ formatDateTime(student.updatedAt) }}
                 </span>
                 <span
                   class="block text-[11px] text-muted mt-0.5"
-                  title="วันเวลาที่สร้าง"
+                  :title="$t('students.created')"
                 >
-                  สร้าง: {{ formatDateTime(student.createdAt) }}
+                  {{ $t('students.created2') }}
+                  {{ formatDateTime(student.createdAt) }}
                 </span>
               </td>
 
@@ -3296,7 +3452,7 @@ function handleModalBackdropClick() {
                     :content="{ align: 'end' }"
                   >
                     <UButton
-                      aria-label="การจัดการนักศึกษา"
+                      :aria-label="$t('students.studentActions')"
                       color="neutral"
                       icon="i-lucide-ellipsis-vertical"
                       size="sm"
@@ -3313,11 +3469,10 @@ function handleModalBackdropClick() {
                 <div class="flex flex-col items-center justify-center gap-2">
                   <UIcon name="i-lucide-users" class="size-8 text-muted" />
                   <p class="text-sm font-semibold text-highlighted">
-                    ไม่พบข้อมูลนักศึกษาตามเงื่อนไข
+                    {{ $t('students.noStudentsMatchTheFilters') }}
                   </p>
                   <p class="text-xs text-muted">
-                    คลิกปุ่ม &quot;นำเข้าจาก Excel&quot; หรือ
-                    &quot;เพิ่มข้อมูลด้วยตัวเอง&quot; เพื่อเพิ่มนักศึกษา
+                    {{ $t('students.clickImportFromExcelOrAdd') }}
                   </p>
                 </div>
               </td>
@@ -3330,7 +3485,7 @@ function handleModalBackdropClick() {
         v-model:page="page"
         v-model:page-size="pageSize"
         :total="data?.meta?.total ?? 0"
-        items-name="คน"
+        :items-name="$t('students.students')"
       />
     </div>
 
@@ -3340,7 +3495,7 @@ function handleModalBackdropClick() {
     <AppModal
       v-if="isManualModalOpen"
       :open="true"
-      title="เพิ่มข้อมูลนักศึกษาด้วยตัวเอง"
+      :title="$t('students.addAStudentManually')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-5xl lg:max-w-6xl xl:max-w-7xl max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -3368,16 +3523,15 @@ function handleModalBackdropClick() {
             </span>
             <div>
               <h2 class="text-xl font-bold text-highlighted tracking-tight">
-                เพิ่มข้อมูลนักศึกษาด้วยตัวเอง
+                {{ $t('students.addAStudentManually') }}
               </h2>
               <p class="text-xs sm:text-sm text-muted mt-0.5">
-                กรอกข้อมูลนักศึกษา สำนักวิชา หลักสูตร
-                และข้อมูลการฝึกงานเพื่อบันทึกเข้าสู่ระบบ
+                {{ $t('students.enterTheStudentSchoolProgramAnd') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('students.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -3400,7 +3554,7 @@ function handleModalBackdropClick() {
                   name="i-lucide-briefcase"
                   class="size-4.5 text-primary"
                 />
-                <span>ข้อมูลหลักสูตรและการฝึกงาน (Internship Info)</span>
+                <span>{{ $t('students.programAndInternship') }}</span>
               </div>
 
               <!-- School Selection -->
@@ -3408,14 +3562,15 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สำนักวิชา (School) <span class="text-rose-500">*</span>
+                  {{ $t('students.school') }}
+                  <span class="text-rose-500">*</span>
                 </label>
                 <PaginatedLookupSelect
                   :model-value="manualForm.schoolId"
                   api-path="/academic/schools"
                   id-query-param="schoolIds"
-                  label="สำนักวิชา"
-                  empty-label="-- เลือกสำนักวิชา --"
+                  :label="$t('students.school')"
+                  :empty-label="$t('students.chooseASchool')"
                   required
                   control-class="h-11 rounded-xl text-sm focus:border-primary focus:ring-2 focus:ring-primary/20"
                   @update:model-value="setManualSchool"
@@ -3427,15 +3582,15 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สาขาวิชา / หลักสูตร (Program)
+                  {{ $t('students.program2') }}
                   <span class="text-rose-500">*</span>
                 </label>
                 <PaginatedLookupSelect
                   v-model="manualForm.programId"
                   api-path="/academic/programs"
                   id-query-param="programIds"
-                  label="สาขาวิชา / หลักสูตร"
-                  empty-label="-- เลือกหลักสูตร --"
+                  :label="$t('students.program2')"
+                  :empty-label="$t('students.chooseAProgram')"
                   :query="
                     manualForm.schoolId ? { schoolId: manualForm.schoolId } : {}
                   "
@@ -3449,14 +3604,14 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  รายวิชาที่ฝึกงาน (Course)
+                  {{ $t('students.internshipCourse') }}
                 </label>
                 <PaginatedLookupSelect
                   v-model="manualForm.courseId"
                   api-path="/academic/courses"
                   id-query-param="courseIds"
-                  label="รายวิชาที่ฝึกงาน"
-                  empty-label="-- ไม่ระบุรายวิชา --"
+                  :label="$t('students.internshipCourse')"
+                  :empty-label="$t('students.noCourse')"
                   :query="
                     manualForm.programId
                       ? { programId: manualForm.programId }
@@ -3472,14 +3627,14 @@ function handleModalBackdropClick() {
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    รอบ/ภาคการศึกษาฝึกงาน (Term)
+                    {{ $t('students.internshipTerm') }}
                   </label>
                   <PaginatedLookupSelect
                     v-model="manualForm.academicTermId"
                     api-path="/academic/terms"
                     id-query-param="termIds"
-                    label="รอบ/ภาคการศึกษาฝึกงาน"
-                    empty-label="-- ยังไม่ระบุรอบฝึกงาน --"
+                    :label="$t('students.internshipTerm')"
+                    :empty-label="$t('students.noInternshipTerm')"
                     control-class="h-11 rounded-xl text-sm focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
@@ -3488,14 +3643,14 @@ function handleModalBackdropClick() {
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    จังหวัดที่ฝึกงาน (Province)
+                    {{ $t('students.province2') }}
                   </label>
                   <SearchableSelect
                     v-model="manualForm.province"
                     :options="provinceSelectOptions"
                     control-class="h-11 rounded-xl text-sm"
-                    search-placeholder="ค้นหาจังหวัด…"
-                    placeholder="-- ไม่ระบุ / เลือกจังหวัด --"
+                    :search-placeholder="$t('students.searchProvinces')"
+                    :placeholder="$t('students.noneChooseAProvince')"
                   />
                 </div>
               </div>
@@ -3505,11 +3660,11 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สถานประกอบการ (Company / หน่วยงานที่ฝึกงาน)
+                  {{ $t('students.organization2') }}
                 </label>
                 <UInput
                   v-model="manualForm.company"
-                  placeholder="เช่น บริษัท ดิจิทัล โซลูชั่นส์ จำกัด หรือ สวทช."
+                  :placeholder="$t('students.eGDigitalSolutionsCoLtd')"
                   size="lg"
                   class="w-full"
                   icon="i-lucide-building-2"
@@ -3525,7 +3680,7 @@ function handleModalBackdropClick() {
                 class="flex items-center gap-2.5 pb-3 border-b border-default text-xs font-bold uppercase tracking-wider text-primary"
               >
                 <UIcon name="i-lucide-user" class="size-4.5 text-primary" />
-                <span>ข้อมูลส่วนตัวและสถานะ (Personal Info)</span>
+                <span>{{ $t('students.personalDetailsAndStatus') }}</span>
               </div>
 
               <!-- Student ID -->
@@ -3533,11 +3688,12 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  รหัสนักศึกษา (Student ID) <span class="text-rose-500">*</span>
+                  {{ $t('students.studentId') }}
+                  <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="manualForm.studentId"
-                  placeholder="เช่น 6631503016"
+                  :placeholder="$t('students.eG6631503016')"
                   size="lg"
                   class="w-full font-mono"
                   icon="i-lucide-id-card"
@@ -3550,11 +3706,12 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  ชื่อ-นามสกุล (Full Name) <span class="text-rose-500">*</span>
+                  {{ $t('students.fullName') }}
+                  <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="manualForm.name"
-                  placeholder="เช่น นายกิตติศักดิ์ พัฒนา"
+                  :placeholder="$t('students.eGKittisakPhatthana')"
                   size="lg"
                   class="w-full"
                   required
@@ -3566,20 +3723,20 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  อีเมลนักศึกษา (Student Email / ลำดวนเมล)
+                  {{ $t('students.studentEmailLamduanMail') }}
                   <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="manualForm.email"
                   type="email"
-                  placeholder="เช่น 6631503016@lamduan.mfu.ac.th"
+                  :placeholder="$t('students.eG6631503016LamduanMfuAc')"
                   size="lg"
                   class="w-full font-mono"
                   icon="i-lucide-graduation-cap"
                   required
                 />
                 <p class="text-[11px] text-muted mt-1">
-                  อีเมลทางการมหาวิทยาลัยแม่ฟ้าหลวง (@lamduan.mfu.ac.th)
+                  {{ $t('students.officialMfuEmailLamduanMfuAc') }}
                 </p>
               </div>
 
@@ -3587,21 +3744,21 @@ function handleModalBackdropClick() {
                 <label
                   for="manual-evaluator-name"
                   class="block text-xs font-semibold text-highlighted mb-1.5"
-                  >ชื่อผู้ประเมินสถานประกอบการ</label
+                  >{{ $t('students.organizationEvaluatorName') }}</label
                 >
                 <UInput
                   id="manual-evaluator-name"
                   v-model="manualForm.evaluatorName"
                   class="w-full"
                   size="lg"
-                  placeholder="ชื่อ-นามสกุลผู้ประเมิน"
+                  :placeholder="$t('students.evaluatorFullName')"
                 />
               </div>
               <div>
                 <label
                   for="manual-evaluator-email"
                   class="block text-xs font-semibold text-highlighted mb-1.5"
-                  >อีเมลผู้ประเมินสถานประกอบการ</label
+                  >{{ $t('students.organizationEvaluatorEmail') }}</label
                 >
                 <UInput
                   id="manual-evaluator-email"
@@ -3612,13 +3769,44 @@ function handleModalBackdropClick() {
                   placeholder="evaluator@example.com"
                 />
               </div>
+              <div>
+                <label
+                  for="manual-advisor-name"
+                  class="block text-xs font-semibold text-highlighted mb-1.5"
+                  >{{ $t('students.advisorCoordinatorName') }}</label
+                >
+                <UInput
+                  id="manual-advisor-name"
+                  v-model="manualForm.advisorName"
+                  class="w-full"
+                  size="lg"
+                  :placeholder="
+                    $t('students.requiredBeforeSendingTheEvaluation')
+                  "
+                />
+              </div>
+              <div>
+                <label
+                  for="manual-advisor-email"
+                  class="block text-xs font-semibold text-highlighted mb-1.5"
+                  >{{ $t('students.advisorEmail') }}</label
+                >
+                <UInput
+                  id="manual-advisor-email"
+                  v-model="manualForm.advisorEmail"
+                  type="email"
+                  class="w-full"
+                  size="lg"
+                  :placeholder="$t('students.eGAdvisorMfuAcTh')"
+                />
+              </div>
               <!-- Admission Year & Status -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    ปีที่เข้าศึกษา (Year)
+                    {{ $t('students.admissionYear') }}
                   </label>
                   <UInput
                     v-model.number="manualForm.admissionYear"
@@ -3632,13 +3820,15 @@ function handleModalBackdropClick() {
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    สถานะ (Status)
+                    {{ $t('students.status') }}
                   </label>
                   <select
                     v-model="manualForm.status"
                     class="w-full h-11 rounded-xl border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-colors"
                   >
-                    <option value="active">Active (กำลังศึกษา / ปกติ)</option>
+                    <option value="active">
+                      {{ $t('students.activeStudying') }}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -3651,7 +3841,7 @@ function handleModalBackdropClick() {
           >
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('students.cancel')"
               size="lg"
               variant="outline"
               @click="isManualModalOpen = false"
@@ -3659,7 +3849,7 @@ function handleModalBackdropClick() {
             <UButton
               color="primary"
               icon="i-lucide-save"
-              label="บันทึกข้อมูลนักศึกษา"
+              :label="$t('students.saveStudent')"
               size="lg"
               :loading="isManualSubmitting"
               type="submit"
@@ -3675,7 +3865,7 @@ function handleModalBackdropClick() {
     <AppModal
       v-if="isExcelModalOpen"
       :open="true"
-      title="นำเข้าข้อมูลนักศึกษาผ่าน Excel (.xlsx / .csv)"
+      :title="$t('students.importStudentsFromExcelXlsxCsv')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-5xl lg:max-w-6xl xl:max-w-7xl max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -3703,16 +3893,29 @@ function handleModalBackdropClick() {
               <UIcon name="i-lucide-file-spreadsheet" class="size-5" />
             </span>
             <div>
-              <h2 class="text-lg font-bold text-highlighted">
-                นำเข้าข้อมูลนักศึกษาผ่าน Excel (.xlsx / .csv)
+              <h2
+                class="text-lg font-bold text-highlighted flex items-center gap-2"
+              >
+                <span>{{ $t('students.importStudentsFromExcelXlsxCsv') }}</span>
+                <UBadge
+                  v-if="parsedRows.length > 0"
+                  :color="importMode === 'contacts' ? 'info' : 'primary'"
+                  :label="
+                    importMode === 'contacts'
+                      ? $t('students.contactEvaluatorUpdateModeChecklist')
+                      : $t('students.studentImportMode')
+                  "
+                  size="xs"
+                  variant="subtle"
+                />
               </h2>
               <p class="text-xs text-muted">
-                อัปโหลดไฟล์สเปรดชีตเพื่อนำเข้าข้อมูลนักศึกษาจำนวนมากในคราวเดียว
+                {{ $t('students.useOneFileWithStudentsAnd') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('students.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -3732,19 +3935,17 @@ function handleModalBackdropClick() {
                 class="flex items-center gap-2 text-highlighted font-bold text-sm"
               >
                 <UIcon name="i-lucide-download" class="size-4 text-primary" />
-                <span>1. ดาวน์โหลดเทมเพลตมาตรฐาน</span>
+                <span>{{ $t('students.n1DownloadTheStandardTemplate') }}</span>
               </div>
               <p class="mt-1 text-xs text-muted">
-                ดาวน์โหลดไฟล์ตัวอย่างที่มีหัวตารางครบถ้วน ทั้งข้อมูลนักศึกษา
-                สถานประกอบการ และข้อมูลติดต่อผู้ประเมิน/อาจารย์
-                หรือสามารถนำเข้าไฟล์เดิม (เช่น Checklist, Cer) ได้ทันที
+                {{ $t('students.downloadAFileWithEveryHeader') }}
               </p>
             </div>
             <div class="mt-3">
               <UButton
                 color="neutral"
                 icon="i-lucide-download"
-                label="ดาวน์โหลดเทมเพลต Excel (.xlsx)"
+                :label="$t('students.downloadExcelTemplateXlsx')"
                 size="sm"
                 variant="outline"
                 @click="downloadStudentExcelTemplate"
@@ -3755,6 +3956,8 @@ function handleModalBackdropClick() {
           <!-- File Upload Dropzone -->
           <div
             class="rounded-xl border-2 border-dashed border-default hover:border-primary p-4 flex flex-col items-center justify-center text-center transition-colors cursor-pointer bg-muted/10 hover:bg-primary/5"
+            @dragover.prevent
+            @drop.prevent="handleExcelFileDrop"
             @click="
               !isExcelImporting &&
               ($refs.excelFileInput as HTMLInputElement)?.click()
@@ -3774,10 +3977,10 @@ function handleModalBackdropClick() {
                 class="size-8 text-primary mb-1.5 animate-spin"
               />
               <p class="text-xs font-bold text-primary">
-                กำลังตรวจสอบไฟล์ Excel...
+                {{ $t('students.checkingTheExcelFile') }}
               </p>
               <p class="text-[11px] text-muted mt-0.5">
-                ระบบกำลังอ่านและตรวจสอบข้อมูลนักศึกษา
+                {{ $t('students.readingAndCheckingStudentData') }}
               </p>
             </template>
             <template v-else-if="parsedRows.length > 0">
@@ -3788,10 +3991,11 @@ function handleModalBackdropClick() {
               <p
                 class="text-xs font-bold text-emerald-600 dark:text-emerald-400"
               >
-                พร้อมนำเข้าข้อมูล ({{ parsedRows.length }} รายการ)
+                {{ $t('students.readyToImport') }}{{ parsedRows.length }}
+                {{ $t('students.items2') }}
               </p>
               <p class="text-[11px] text-muted mt-0.5">
-                คลิกเพื่อเลือกไฟล์ใหม่ หรือลากไฟล์มาวางเพื่อเปลี่ยนไฟล์
+                {{ $t('students.clickToChooseAnotherFileOr') }}
               </p>
             </template>
             <template v-else>
@@ -3800,10 +4004,10 @@ function handleModalBackdropClick() {
                 class="size-8 text-primary mb-1.5"
               />
               <p class="text-xs font-bold text-highlighted">
-                คลิกเพื่อเลือกไฟล์ Excel หรือลากไฟล์มาวางที่นี่
+                {{ $t('students.clickToChooseAnExcelFile') }}
               </p>
               <p class="text-[11px] text-muted mt-0.5">
-                รองรับไฟล์ .xlsx และ .csv (ไม่เกิน 5 MB)
+                {{ $t('students.xlsxAndCsvFilesUpTo') }}
               </p>
             </template>
           </div>
@@ -3812,7 +4016,7 @@ function handleModalBackdropClick() {
         <div v-if="importPreviewError" role="alert">
           <UAlert
             color="error"
-            title="ตรวจสอบไฟล์ไม่สำเร็จ"
+            :title="$t('students.fileCheckFailed')"
             :description="importPreviewError"
           />
         </div>
@@ -3821,9 +4025,10 @@ function handleModalBackdropClick() {
           v-if="importQuestionFields.length > 0"
           class="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-muted"
         >
-          พบคอลัมน์คำถาม/คะแนน ({{ importQuestionFields.length }} คอลัมน์):
-          {{ importQuestionFields.join(', ') }} — รอบนี้จะไม่นำไปสร้างผลประเมิน
-          ต้องจัดการแบบประเมินแยกในระบบ
+          {{ $t('students.questionScoreColumnsFound')
+          }}{{ importQuestionFields.length }} {{ $t('students.columns') }}
+          {{ importQuestionFields.join(', ') }}
+          {{ $t('students.theseWillNotCreateEvaluationResults') }}
         </div>
 
         <!-- Import Summary & Progress Card (Clean Streamlined View) -->
@@ -3858,26 +4063,25 @@ function handleModalBackdropClick() {
                 </div>
                 <div>
                   <h4 class="text-sm font-bold text-highlighted">
-                    {{ selectedFileName || 'ไฟล์นำเข้าข้อมูล' }}
+                    {{ selectedFileName || $t('students.importFile') }}
                   </h4>
                   <p class="text-xs text-muted">
                     <span
                       v-if="importProgress.status === 'completed'"
                       class="text-emerald-600 dark:text-emerald-400 font-medium"
                     >
-                      นำเข้าข้อมูลเสร็จสมบูรณ์เรียบร้อยแล้ว
+                      {{ $t('students.importComplete') }}
                     </span>
                     <span
                       v-else-if="isExcelImporting"
                       class="text-primary font-medium"
                     >
-                      กำลังนำเข้าข้อมูลสู่ระบบ... ({{
-                        importProgress.current
-                      }}
-                      / {{ importProgress.total }} รายการ)
+                      {{ $t('students.importing')
+                      }}{{ importProgress.current }} /
+                      {{ importProgress.total }} {{ $t('students.items2') }}
                     </span>
                     <span v-else>
-                      ตรวจสอบข้อมูลเสร็จสิ้น พร้อมกดยืนยันนำเข้าข้อมูลทันที
+                      {{ $t('students.checkCompleteReadyToImport') }}
                     </span>
                   </p>
                 </div>
@@ -3890,7 +4094,7 @@ function handleModalBackdropClick() {
                 "
                 color="neutral"
                 icon="i-lucide-rotate-ccw"
-                label="เลือกไฟล์ใหม่"
+                :label="$t('students.chooseAnotherFile')"
                 size="xs"
                 variant="ghost"
                 @click="clearExcelImportState"
@@ -3903,7 +4107,9 @@ function handleModalBackdropClick() {
               class="space-y-1.5 pt-1"
             >
               <div class="flex justify-between text-xs font-semibold">
-                <span class="text-muted">ความคืบหน้าการนำเข้า</span>
+                <span class="text-muted">{{
+                  $t('students.importProgress')
+                }}</span>
                 <span class="text-highlighted">
                   {{
                     importProgress.total > 0
@@ -3911,8 +4117,8 @@ function handleModalBackdropClick() {
                           (importProgress.current / importProgress.total) * 100
                         )
                       : 0
-                  }}% ({{ importProgress.current }} /
-                  {{ importProgress.total }} รายการ)
+                  }}% ({{ importProgress.current }} / {{ importProgress.total }}
+                  {{ $t('students.items2') }}
                 </span>
               </div>
               <div
@@ -3947,13 +4153,15 @@ function handleModalBackdropClick() {
               <div
                 class="rounded-xl border border-default/70 bg-card p-3 text-center"
               >
-                <span class="text-[11px] text-muted block"
-                  >นักศึกษาทั้งหมด</span
-                >
+                <span class="text-[11px] text-muted block">{{
+                  $t('students.allStudents')
+                }}</span>
                 <span class="text-xl font-bold text-highlighted mt-0.5 block">
                   {{ importProgress.summary.total }}
                 </span>
-                <span class="text-[11px] text-muted">รายการในไฟล์</span>
+                <span class="text-[11px] text-muted">{{
+                  $t('students.rowsInTheFile')
+                }}</span>
               </div>
 
               <div
@@ -3961,14 +4169,16 @@ function handleModalBackdropClick() {
               >
                 <span
                   class="text-[11px] text-amber-700 dark:text-amber-400 block font-medium"
-                  >พร้อมอัปเดต</span
+                  >{{ $t('students.readyToUpdate') }}</span
                 >
                 <span
                   class="text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5 block"
                 >
                   {{ importProgress.summary.updates }}
                 </span>
-                <span class="text-[11px] text-muted">พบส่วนต่างข้อมูล</span>
+                <span class="text-[11px] text-muted">{{
+                  $t('students.changesFound')
+                }}</span>
               </div>
 
               <div
@@ -3976,24 +4186,30 @@ function handleModalBackdropClick() {
               >
                 <span
                   class="text-[11px] text-emerald-700 dark:text-emerald-400 block font-medium"
-                  >เพิ่มใหม่</span
+                  >{{ $t('students.new') }}</span
                 >
                 <span
                   class="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block"
                 >
                   {{ importProgress.summary.creates }}
                 </span>
-                <span class="text-[11px] text-muted">ยังไม่มีในระบบ</span>
+                <span class="text-[11px] text-muted">{{
+                  $t('students.notInTheSystemYet')
+                }}</span>
               </div>
 
               <div
                 class="rounded-xl border border-default/70 bg-card p-3 text-center"
               >
-                <span class="text-[11px] text-muted block">ข้อมูลตรงเดิม</span>
+                <span class="text-[11px] text-muted block">{{
+                  $t('students.unchanged')
+                }}</span>
                 <span class="text-xl font-bold text-muted mt-0.5 block">
                   {{ importProgress.summary.unchanged }}
                 </span>
-                <span class="text-[11px] text-muted">ไม่ต้องแก้ไข</span>
+                <span class="text-[11px] text-muted">{{
+                  $t('students.noChangeNeeded')
+                }}</span>
               </div>
             </div>
 
@@ -4004,12 +4220,12 @@ function handleModalBackdropClick() {
             >
               <p class="flex items-center gap-2 font-semibold">
                 <UIcon name="i-lucide-info" class="size-4 shrink-0" />
-                มี {{ importSkippedSheets.length }} ชีตที่ไม่ได้นำเข้า
-                เพราะไม่พบหัวตารางนักศึกษา
+                {{ $t('students.thereAre') }} {{ importSkippedSheets.length }}
+                {{ $t('students.sheetsNotImportedBecauseNoStudent') }}
               </p>
               <ul class="mt-1 list-disc pl-6">
                 <li v-for="sheet in importSkippedSheets" :key="sheet.name">
-                  {{ sheet.name }} ({{ sheet.rows }} แถว)
+                  {{ sheet.name }} ({{ sheet.rows }} {{ $t('students.rows') }}
                 </li>
               </ul>
             </div>
@@ -4025,9 +4241,9 @@ function handleModalBackdropClick() {
                   class="size-4 shrink-0 text-rose-500"
                 />
                 <span>
-                  พบข้อมูลที่ไม่ตรงเงื่อนไขหรือไม่พบในระบบ
-                  <strong>{{ importProgress.summary.invalid }}</strong> รายการ
-                  (ระบบจะข้ามรายการเหล่านี้อัตโนมัติ)
+                  {{ $t('students.someRowsAreInvalidOrNot') }}
+                  <strong>{{ importProgress.summary.invalid }}</strong>
+                  {{ $t('students.rowsTheyWillBeSkipped') }}
                 </span>
               </div>
             </div>
@@ -4037,24 +4253,33 @@ function handleModalBackdropClick() {
         <div
           v-if="parsedRows.length"
           class="max-h-[40dvh] w-full overflow-auto rounded-xl border border-default"
-          aria-label="ผลตรวจสอบรายแถวก่อนนำเข้า"
+          :aria-label="$t('students.rowCheckBeforeImport')"
         >
           <table class="w-full min-w-[680px] text-left text-xs">
             <thead class="bg-muted text-highlighted">
               <tr>
-                <th class="p-3">ยืนยัน</th>
-                <th class="p-3">นักศึกษา / แถว</th>
-                <th class="p-3">ข้อมูลและส่วนต่าง</th>
-                <th class="p-3">สถานะ / ปัญหา</th>
+                <th class="p-3">{{ $t('students.confirm') }}</th>
+                <th class="p-3">{{ $t('students.studentRow') }}</th>
+                <th class="p-3">{{ $t('students.dataAndChanges') }}</th>
+                <th class="p-3">{{ $t('students.statusIssue') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-default">
-              <tr v-for="row in parsedRows" :key="row.id">
+              <tr
+                v-for="row in sortedParsedRows"
+                :key="row.id"
+                :class="row.issues.length > 0 ? 'bg-rose-500/5' : ''"
+              >
                 <td class="p-3 align-top">
                   <input
                     v-model="row.selected"
                     type="checkbox"
-                    :aria-label="`ยืนยันแถว ${row.sheet}/${row.rowNumber}`"
+                    :aria-label="
+                      $t('students.confirmRowP0P1', {
+                        p0: row.sheet,
+                        p1: row.rowNumber
+                      })
+                    "
                     :disabled="
                       isExcelImporting ||
                       row.status !== 'pending' ||
@@ -4074,7 +4299,8 @@ function handleModalBackdropClick() {
                       row.student?.evaluatorName || row.student?.evaluatorEmail
                     "
                   >
-                    ผู้ประเมิน: {{ row.student?.evaluatorName }}
+                    {{ $t('students.evaluator') }}
+                    {{ row.student?.evaluatorName }}
                     {{ row.student?.evaluatorEmail }}
                   </p>
                   <p v-for="change in row.changes" :key="change.field">
@@ -4084,7 +4310,7 @@ function handleModalBackdropClick() {
                   </p>
                   <details>
                     <summary class="cursor-pointer">
-                      ดูข้อมูลที่จะนำเข้า
+                      {{ $t('students.viewTheDataToImport') }}
                     </summary>
                     <p v-for="(value, field) in row.student ?? {}" :key="field">
                       {{ importFieldLabel(field) }}:
@@ -4095,21 +4321,21 @@ function handleModalBackdropClick() {
                 <td class="p-3 align-top space-y-1">
                   <span>{{
                     row.status === 'committed'
-                      ? 'บันทึกแล้ว'
+                      ? $t('students.saved')
                       : row.action === 'create'
-                        ? 'เพิ่มใหม่'
+                        ? $t('students.new')
                         : row.action === 'update'
-                          ? 'อัปเดต'
+                          ? $t('students.update')
                           : row.action === 'unchanged'
-                            ? 'ข้อมูลตรงเดิม'
-                            : 'ข้อมูลไม่ผ่าน'
+                            ? $t('students.unchanged')
+                            : $t('students.invalid')
                   }}</span>
                   <p
                     v-for="issue in row.issues"
                     :key="issue.code"
                     class="text-error"
                   >
-                    {{ importIssueText(issue) }}
+                    {{ importIssueText(issue, row.student) }}
                   </p>
                   <p
                     v-for="warning in row.warnings"
@@ -4131,7 +4357,7 @@ function handleModalBackdropClick() {
             v-if="importProgress.status === 'completed'"
             color="primary"
             icon="i-lucide-check"
-            label="เสร็จสิ้นและปิดหน้าต่าง"
+            :label="$t('students.finishAndClose')"
             @click="
               () => {
                 isExcelModalOpen = false
@@ -4143,7 +4369,7 @@ function handleModalBackdropClick() {
             <UButton
               color="neutral"
               :disabled="isExcelImporting"
-              label="ยกเลิก"
+              :label="$t('students.cancel')"
               variant="outline"
               @click="isExcelModalOpen = false"
             />
@@ -4151,7 +4377,7 @@ function handleModalBackdropClick() {
               v-if="parsedRows.length > 0"
               color="primary"
               icon="i-lucide-upload"
-              :label="`ยืนยันนำเข้าข้อมูล (${selectedImportCount} รายการ)`"
+              :label="$t('students.importP0', { p0: selectedImportCount })"
               :loading="isExcelImporting"
               :disabled="selectedImportCount === 0 || isExcelImporting"
               @click="handleExecuteExcelImport"
@@ -4167,7 +4393,7 @@ function handleModalBackdropClick() {
     <AppModal
       v-if="isIncompleteAlertModalOpen"
       :open="true"
-      title="ไม่สามารถส่งแบบประเมินได้"
+      :title="$t('students.cannotSendTheEvaluation')"
       :ui="{
         content: 'w-[calc(100%-2rem)] max-w-lg overflow-y-auto'
       }"
@@ -4191,15 +4417,15 @@ function handleModalBackdropClick() {
           </div>
           <div class="space-y-1">
             <h3 class="text-base font-semibold text-highlighted">
-              ไม่สามารถส่งแบบประเมินได้
+              {{ $t('students.cannotSendTheEvaluation') }}
             </h3>
             <p class="text-xs text-muted">
-              ข้อมูลของนักศึกษา
+              {{ $t('students.theDetailsOf') }}
               <span class="font-semibold text-highlighted">
                 {{ incompleteWarningStudent?.studentId }}
                 {{ getStudentName(incompleteWarningStudent) }}
               </span>
-              ยังไม่ครบถ้วนตามเกณฑ์ที่กำหนด
+              {{ $t('students.areIncomplete') }}
             </p>
           </div>
         </div>
@@ -4208,7 +4434,7 @@ function handleModalBackdropClick() {
           class="rounded-xl border border-default bg-muted/20 p-4 space-y-2.5"
         >
           <p class="text-xs font-semibold text-highlighted">
-            รายการข้อมูลสำคัญที่ยังขาด:
+            {{ $t('students.missingDetails') }}
           </p>
           <ul class="space-y-1.5 text-xs">
             <li
@@ -4220,12 +4446,11 @@ function handleModalBackdropClick() {
                 name="i-lucide-x-circle"
                 class="size-4 shrink-0 text-red-500"
               />
-              <span>ขาด{{ item.label }}</span>
+              <span>{{ $t('students.missing') }}{{ item.label }}</span>
             </li>
           </ul>
           <p class="text-[11px] text-muted pt-2 border-t border-default/50">
-            * ต้องมีรหัสนักศึกษา, ชื่อสถานประกอบการ, อีเมลผู้ประเมิน
-            และอาจารย์ที่ปรึกษา จึงจะสามารถส่งอีเมลแบบประเมินได้
+            {{ $t('students.theStudentIdOrganizationNameEvaluator') }}
           </p>
         </div>
 
@@ -4235,14 +4460,14 @@ function handleModalBackdropClick() {
             variant="subtle"
             @click="isIncompleteAlertModalOpen = false"
           >
-            ปิด
+            {{ $t('students.close2') }}
           </UButton>
           <UButton
             color="primary"
             icon="i-lucide-pencil"
             @click="triggerEditFromIncompleteModal"
           >
-            ไปแก้ไขข้อมูล
+            {{ $t('students.editDetails') }}
           </UButton>
         </div>
       </div>
@@ -4254,7 +4479,7 @@ function handleModalBackdropClick() {
     <AppModal
       v-if="isEditModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('students.manage')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-5xl lg:max-w-6xl xl:max-w-7xl max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -4282,19 +4507,18 @@ function handleModalBackdropClick() {
             </span>
             <div>
               <h2 class="text-xl font-bold text-highlighted tracking-tight">
-                แก้ไขข้อมูลนักศึกษา
+                {{ $t('students.editStudent') }}
                 <span class="font-mono text-primary font-bold ml-1"
                   >({{ editForm.studentId }})</span
                 >
               </h2>
               <p class="text-xs sm:text-sm text-muted mt-0.5">
-                แก้ไขข้อมูลส่วนตัว สำนักวิชา หลักสูตร
-                และข้อมูลการฝึกงานของนักศึกษา
+                {{ $t('students.editTheStudentSPersonalSchool') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('students.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -4317,7 +4541,7 @@ function handleModalBackdropClick() {
                   name="i-lucide-building-2"
                   class="size-4.5 text-primary"
                 />
-                <span>ข้อมูลสถานประกอบการ (Internship & Workplace Info)</span>
+                <span>{{ $t('students.organizationAndWorkplace') }}</span>
               </div>
 
               <!-- 1. สถานประกอบการ -->
@@ -4325,11 +4549,11 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สถานประกอบการ (Company / หน่วยงานที่ฝึกงาน)
+                  {{ $t('students.organization2') }}
                 </label>
                 <UInput
                   v-model="editForm.company"
-                  placeholder="เช่น บริษัท ดิจิทัล โซลูชั่นส์ จำกัด หรือ สวทช."
+                  :placeholder="$t('students.eGDigitalSolutionsCoLtd')"
                   size="lg"
                   class="w-full"
                   icon="i-lucide-building-2"
@@ -4341,11 +4565,11 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  ชื่อผู้ประเมิน (Evaluator Name)
+                  {{ $t('students.evaluatorName') }}
                 </label>
                 <UInput
                   v-model="editForm.evaluatorName"
-                  placeholder="เช่น นายสมบูรณ์ หัวหน้างาน"
+                  :placeholder="$t('students.eGSomboonSupervisor')"
                   size="lg"
                   class="w-full"
                   icon="i-lucide-user-check"
@@ -4357,64 +4581,70 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  อีเมลผู้ประเมิน / HR (Evaluator Email)
+                  {{ $t('students.evaluatorHrEmail') }}
                 </label>
                 <UInput
                   v-model="editForm.evaluatorEmail"
                   type="email"
-                  placeholder="เช่น evaluator@workplace.co.th หรือ hr@company.com"
+                  :placeholder="$t('students.eGEvaluatorWorkplaceCoTh')"
                   size="lg"
                   class="w-full font-mono"
                   icon="i-lucide-mail"
                 />
                 <p class="text-[11px] text-muted mt-1">
-                  อีเมลผู้ดูแลหรือฝ่ายบุคคลของสถานประกอบการสำหรับรับลิงก์ทำแบบประเมิน
+                  {{ $t('students.theSupervisorOrHrEmailThat') }}
                 </p>
               </div>
 
               <!-- 4. สาขา / ที่ตั้งสถานประกอบการ -->
               <div class="space-y-3 rounded-lg border border-default p-3">
                 <h3 class="font-semibold text-highlighted">
-                  อาจารย์มหาวิทยาลัย (แยกจากผู้ประเมินสถานประกอบการ)
+                  {{
+                    $t('students.universityAdvisorsSeparateFromTheOrganization')
+                  }}
                 </h3>
                 <div class="space-y-2">
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <UFormField label="ชื่ออาจารย์ผู้ประสานงาน">
+                    <UFormField :label="$t('students.coordinatingAdvisorName')">
                       <UInput
                         v-model="editForm.advisorName"
                         class="w-full"
-                        aria-label="ชื่ออาจารย์ผู้ประสานงาน"
-                        placeholder="เช่น อาจารย์ ดร.วราลักษณ์ ช่องดารากุล"
+                        :aria-label="$t('students.coordinatingAdvisorName')"
+                        :placeholder="$t('students.eGDrWaralak')"
                       />
                     </UFormField>
-                    <UFormField label="อีเมลอาจารย์ผู้ประสานงาน">
+                    <UFormField
+                      :label="$t('students.coordinatingAdvisorEmail')"
+                    >
                       <UInput
                         v-model="editForm.advisorEmail"
                         type="email"
                         class="w-full"
-                        aria-label="อีเมลอาจารย์ผู้ประสานงาน"
-                        placeholder="เช่น waralak@mfu.ac.th"
+                        :aria-label="$t('students.coordinatingAdvisorEmail')"
+                        :placeholder="$t('students.eGWaralakMfuAcTh')"
                       />
                     </UFormField>
                   </div>
                   <div
                     class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-default/50"
                   >
-                    <UFormField label="ชื่ออาจารย์นิเทศ / ที่ปรึกษา">
+                    <UFormField :label="$t('students.supervisingAdvisorName')">
                       <UInput
                         v-model="editForm.siteVisitAdvisorName"
                         class="w-full"
-                        aria-label="ชื่ออาจารย์นิเทศ / ที่ปรึกษา"
-                        placeholder="เช่น อาจารย์ ดร.วราลักษณ์ ช่องดารากุล"
+                        :aria-label="$t('students.supervisingAdvisorName')"
+                        :placeholder="$t('students.eGDrWaralak')"
                       />
                     </UFormField>
-                    <UFormField label="อีเมลอาจารย์นิเทศ / ที่ปรึกษา">
+                    <UFormField
+                      :label="$t('students.supervisingAdvisorEmail2')"
+                    >
                       <UInput
                         v-model="editForm.siteVisitAdvisorEmail"
                         type="email"
                         class="w-full"
-                        aria-label="อีเมลอาจารย์นิเทศ / ที่ปรึกษา"
-                        placeholder="เช่น waralak@mfu.ac.th"
+                        :aria-label="$t('students.supervisingAdvisorEmail2')"
+                        :placeholder="$t('students.eGWaralakMfuAcTh')"
                       />
                     </UFormField>
                   </div>
@@ -4424,11 +4654,11 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สาขา / ที่ตั้งสถานประกอบการ (Branch / Location)
+                  {{ $t('students.branchLocation') }}
                 </label>
                 <UInput
                   v-model="editForm.companyAddress"
-                  placeholder="เช่น สำนักงานใหญ่ หรือ 99/1 ถ.พหลโยธิน"
+                  :placeholder="$t('students.eGHeadOfficeOr99')"
                   size="lg"
                   class="w-full"
                   icon="i-lucide-map-pin"
@@ -4440,14 +4670,14 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  จังหวัดที่ฝึกงาน (Province)
+                  {{ $t('students.province2') }}
                 </label>
                 <SearchableSelect
                   v-model="editForm.province"
                   :options="editProvinceSelectOptions"
                   control-class="h-11 rounded-xl text-sm"
-                  search-placeholder="ค้นหาจังหวัด…"
-                  placeholder="-- ไม่ระบุ / เลือกจังหวัด --"
+                  :search-placeholder="$t('students.searchProvinces')"
+                  :placeholder="$t('students.noneChooseAProvince')"
                 />
               </div>
             </div>
@@ -4460,7 +4690,7 @@ function handleModalBackdropClick() {
                 class="flex items-center gap-2.5 pb-3 border-b border-default text-xs font-bold uppercase tracking-wider text-primary"
               >
                 <UIcon name="i-lucide-user" class="size-4.5 text-primary" />
-                <span>ข้อมูลส่วนตัวและการศึกษา (Personal & Academic Info)</span>
+                <span>{{ $t('students.personalAndAcademicDetails') }}</span>
               </div>
 
               <!-- 1. รหัสนักศึกษา (Readonly) -->
@@ -4468,7 +4698,7 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  รหัสนักศึกษา (Student ID)
+                  {{ $t('students.studentId') }}
                 </label>
                 <UInput
                   v-model="editForm.studentId"
@@ -4485,7 +4715,7 @@ function handleModalBackdropClick() {
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    ปีการศึกษา (Academic Year)
+                    {{ $t('students.academicYear') }}
                   </label>
                   <UInput
                     v-model.number="editForm.academicYear"
@@ -4500,7 +4730,7 @@ function handleModalBackdropClick() {
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    ปีที่เข้าศึกษา (Admission Year)
+                    {{ $t('students.admissionYear') }}
                   </label>
                   <UInput
                     v-model.number="editForm.admissionYear"
@@ -4518,11 +4748,12 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  ชื่อ-นามสกุล (Full Name) <span class="text-rose-500">*</span>
+                  {{ $t('students.fullName') }}
+                  <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="editForm.name"
-                  placeholder="เช่น นายกิตติศักดิ์ พัฒนา"
+                  :placeholder="$t('students.eGKittisakPhatthana')"
                   size="lg"
                   class="w-full"
                   required
@@ -4534,20 +4765,20 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  อีเมลนักศึกษา (Student Email / ลำดวนเมล)
+                  {{ $t('students.studentEmailLamduanMail') }}
                   <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="editForm.email"
                   type="email"
-                  placeholder="เช่น student@lamduan.mfu.ac.th"
+                  :placeholder="$t('students.eGStudentLamduanMfuAc')"
                   size="lg"
                   class="w-full font-mono"
                   icon="i-lucide-graduation-cap"
                   required
                 />
                 <p class="text-[11px] text-muted mt-1">
-                  อีเมลทางการมหาวิทยาลัยแม่ฟ้าหลวง (@lamduan.mfu.ac.th)
+                  {{ $t('students.officialMfuEmailLamduanMfuAc') }}
                 </p>
               </div>
 
@@ -4556,13 +4787,14 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สำนักวิชา (School) <span class="text-rose-500">*</span>
+                  {{ $t('students.school') }}
+                  <span class="text-rose-500">*</span>
                 </label>
                 <PaginatedLookupSelect
                   :model-value="editForm.schoolId"
                   api-path="/academic/schools"
                   id-query-param="schoolIds"
-                  label="สำนักวิชา"
+                  :label="$t('students.school')"
                   required
                   control-class="h-11 rounded-xl text-sm focus:border-primary focus:ring-2 focus:ring-primary/20"
                   @update:model-value="setEditSchool"
@@ -4574,14 +4806,14 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สาขาวิชา / หลักสูตร (Program)
+                  {{ $t('students.program2') }}
                   <span class="text-rose-500">*</span>
                 </label>
                 <PaginatedLookupSelect
                   v-model="editForm.programId"
                   api-path="/academic/programs"
                   id-query-param="programIds"
-                  label="สาขาวิชา / หลักสูตร"
+                  :label="$t('students.program2')"
                   required
                   :query="
                     editForm.schoolId ? { schoolId: editForm.schoolId } : {}
@@ -4595,14 +4827,14 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  รายวิชาที่ฝึกงาน (Course)
+                  {{ $t('students.internshipCourse') }}
                 </label>
                 <PaginatedLookupSelect
                   v-model="editForm.courseId"
                   api-path="/academic/courses"
                   id-query-param="courseIds"
-                  label="รายวิชาที่ฝึกงาน"
-                  empty-label="-- ไม่ระบุรายวิชา --"
+                  :label="$t('students.internshipCourse')"
+                  :empty-label="$t('students.noCourse')"
                   :query="
                     editForm.programId ? { programId: editForm.programId } : {}
                   "
@@ -4615,14 +4847,14 @@ function handleModalBackdropClick() {
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  ภาคการศึกษา (Semester)
+                  {{ $t('students.semester') }}
                 </label>
                 <SearchableSelect
                   v-model="editForm.semester"
                   :options="editSemesterSelectOptions"
                   control-class="h-11 rounded-xl text-sm"
-                  search-placeholder="ค้นหาภาคการศึกษา…"
-                  placeholder="-- เลือกภาคการศึกษา --"
+                  :search-placeholder="$t('students.searchTerms')"
+                  :placeholder="$t('students.chooseATerm')"
                 />
               </div>
             </div>
@@ -4634,7 +4866,7 @@ function handleModalBackdropClick() {
           >
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('students.cancel')"
               size="lg"
               variant="outline"
               @click="isEditModalOpen = false"
@@ -4642,7 +4874,7 @@ function handleModalBackdropClick() {
             <UButton
               color="primary"
               icon="i-lucide-save"
-              label="บันทึกการแก้ไข"
+              :label="$t('students.saveChanges')"
               size="lg"
               :loading="isEditSubmitting"
               type="submit"
@@ -4658,7 +4890,7 @@ function handleModalBackdropClick() {
     <AppModal
       v-if="isSendEmailModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('students.manage')"
       :ui="{
         content: [
           'w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto',
@@ -4709,8 +4941,8 @@ function handleModalBackdropClick() {
                 <h2 class="text-base sm:text-lg font-bold text-highlighted">
                   {{
                     sendEmailModalMode === 'bulk'
-                      ? 'ส่งแบบประเมินผลการฝึกงานหลายคน (Bulk Evaluation Dispatch)'
-                      : 'ส่งแบบประเมินผลการฝึกงานทางอีเมล'
+                      ? $t('students.sendEvaluationsToSeveralStudents')
+                      : $t('students.sendTheInternshipEvaluationByEmail')
                   }}
                 </h2>
                 <UBadge
@@ -4719,7 +4951,9 @@ function handleModalBackdropClick() {
                   size="xs"
                   :label="
                     sendEmailModalMode === 'bulk'
-                      ? `เลือกอยู่ ${bulkModalStudents.length} คน`
+                      ? $t('students.p0Selected', {
+                          p0: bulkModalStudents.length
+                        })
                       : 'Evaluation Dispatch'
                   "
                 />
@@ -4727,20 +4961,20 @@ function handleModalBackdropClick() {
                   color="warning"
                   variant="subtle"
                   size="xs"
-                  label="คิวส่งคำเชิญ"
+                  :label="$t('students.invitationQueue')"
                 />
               </div>
               <p class="text-xs text-muted">
                 <template v-if="sendEmailModalMode === 'bulk'">
-                  ส่งลิงก์แบบประเมินให้แก่ผู้ดูแล /
-                  สถานประกอบการของนักศึกษาที่เลือกจำนวน
+                  {{ $t('students.sendTheEvaluationLinkToThe') }}
                   <strong class="text-highlighted"
-                    >{{ bulkModalStudents.length }} คน</strong
+                    >{{ bulkModalStudents.length }}
+                    {{ $t('students.students') }}</strong
                   >
-                  พร้อมกัน
+                  {{ $t('students.atOnce') }}
                 </template>
                 <template v-else>
-                  ส่งลิงก์แบบประเมินให้แก่ผู้ดูแล / สถานประกอบการสำหรับนักศึกษา
+                  {{ $t('students.sendTheEvaluationLinkToThe2') }}
                   <strong class="text-highlighted">
                     {{ getStudentName(sendModalStudent) }} ({{
                       sendModalStudent?.studentId
@@ -4751,7 +4985,7 @@ function handleModalBackdropClick() {
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('students.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -4775,9 +5009,8 @@ function handleModalBackdropClick() {
             class="size-4 shrink-0 text-amber-500"
           />
           <span
-            ><strong>การส่งคำเชิญ:</strong> ระบบรับคำขอเข้าคิวก่อนส่งอีเมล
-            ติดตามผลจากสถานะ Delivery และใช้ลิงก์/PIN
-            จากอีเมลที่ผู้ประเมินได้รับ</span
+            ><strong>{{ $t('students.invitations') }}</strong>
+            {{ $t('students.requestsAreQueuedBeforeSendingFollow') }}</span
           >
         </div>
 
@@ -4802,10 +5035,10 @@ function handleModalBackdropClick() {
 
           <div class="space-y-2">
             <h3 class="text-xl font-bold text-highlighted">
-              กำลังส่งแบบประเมิน...
+              {{ $t('students.sendingEvaluations') }}
             </h3>
             <p class="text-sm text-muted max-w-sm mx-auto leading-relaxed">
-              ระบบกำลังสร้างชุดข้อสอบและส่งลิงก์แบบประเมินไปยัง
+              {{ $t('students.creatingTheFormsAndSendingThe') }}
               <span class="font-mono font-semibold text-highlighted block mt-1">
                 {{ sendEmailForm.recipientEmail }}
               </span>
@@ -4819,7 +5052,7 @@ function handleModalBackdropClick() {
               name="i-lucide-loader-2"
               class="size-3.5 animate-spin text-primary"
             />
-            <span>กรุณารอสักครู่ ระบบกำลังประมวลผล...</span>
+            <span>{{ $t('students.pleaseWait') }}</span>
           </div>
         </div>
 
@@ -4831,7 +5064,7 @@ function handleModalBackdropClick() {
           <!-- Top 'X' Close Button -->
           <div class="flex justify-end -mt-2 -mr-2">
             <UButton
-              aria-label="ปิดหน้าต่าง"
+              :aria-label="$t('students.close')"
               color="neutral"
               icon="i-lucide-x"
               size="sm"
@@ -4888,12 +5121,12 @@ function handleModalBackdropClick() {
               {{
                 sendEmailSuccessData.status === 'sent' ||
                 sendEmailSuccessData.status === 'completed'
-                  ? 'ส่งคำเชิญเรียบร้อยแล้ว'
+                  ? $t('students.invitationSent')
                   : sendEmailSuccessData.status === 'failed' ||
                       (!sendEmailSuccessData.success &&
                         sendEmailSuccessData.status !== 'queued')
-                    ? 'สร้างคำเชิญแล้ว (ส่งอีเมลไม่สำเร็จ)'
-                    : 'เข้าคิวส่งคำเชิญแล้ว'
+                    ? $t('students.invitationCreatedEmailNotSent')
+                    : $t('students.invitationQueued')
               }}
             </h3>
             <p
@@ -4904,13 +5137,13 @@ function handleModalBackdropClick() {
               "
               class="text-xs text-amber-600 dark:text-amber-400 max-w-md mx-auto leading-relaxed"
             >
-              ระบบไม่สามารถส่งอีเมลไปยัง
+              {{ $t('students.theEmailCouldNotBeSent') }}
               <strong class="font-mono">{{
                 sendEmailSuccessData.recipientEmail
               }}</strong>
-              ได้เนื่องจากเซิร์ฟเวอร์ SMTP ไม่ตอบสนองหรือไม่ได้เชื่อมต่อ
-              แต่คุณสามารถ<strong>คัดลอกลิงก์และรหัส PIN ด้านล่าง</strong
-              >นี้เพื่อส่งให้ผู้ประเมินได้โดยตรง
+              {{ $t('students.becauseTheSmtpServerDidNot')
+              }}<strong>{{ $t('students.copyTheLinkAndPinBelow') }}</strong
+              >{{ $t('students.toSendThemToTheEvaluator') }}
             </p>
             <p
               v-else
@@ -4919,17 +5152,17 @@ function handleModalBackdropClick() {
               {{
                 sendEmailSuccessData.status === 'sent' ||
                 sendEmailSuccessData.status === 'completed'
-                  ? 'ระบบจัดส่งลิงก์แบบประเมินและรหัส PIN สำหรับนักศึกษา'
-                  : 'ระบบรับคำขอและเข้าคิวส่งลิงก์แบบประเมินสำหรับนักศึกษา'
+                  ? $t('students.theEvaluationLinkAndPinFor')
+                  : $t('students.theEvaluationLinkForTheStudent')
               }}
               <strong class="text-highlighted font-semibold">{{
                 sendEmailSuccessData.studentName
               }}</strong>
-              ไปยังอีเมล
+              {{ $t('students.to') }}
               <strong class="text-highlighted font-mono">{{
                 sendEmailSuccessData.recipientEmail
               }}</strong>
-              เรียบร้อยแล้ว
+              {{ $t('students.successfully') }}
             </p>
           </div>
 
@@ -4938,10 +5171,12 @@ function handleModalBackdropClick() {
             class="rounded-xl border border-default bg-muted/20 p-3.5 text-left space-y-2 max-w-md mx-auto shadow-2xs"
           >
             <div class="flex items-center justify-between text-xs">
-              <span class="font-semibold text-highlighted"
-                >ลิงก์สำหรับทำแบบประเมิน:</span
-              >
-              <span class="text-[11px] text-muted">คลิกเพื่อคัดลอก</span>
+              <span class="font-semibold text-highlighted">{{
+                $t('students.evaluationLink')
+              }}</span>
+              <span class="text-[11px] text-muted">{{
+                $t('students.clickToCopy')
+              }}</span>
             </div>
             <div class="flex items-center gap-2">
               <input
@@ -4953,7 +5188,7 @@ function handleModalBackdropClick() {
                 color="primary"
                 variant="subtle"
                 icon="i-lucide-copy"
-                label="คัดลอก"
+                :label="$t('students.copy')"
                 size="xs"
                 @click="copyInvitationLink(sendEmailSuccessData.invitationUrl)"
               />
@@ -4973,9 +5208,11 @@ function handleModalBackdropClick() {
                   name="i-lucide-key-round"
                   class="size-3.5 text-emerald-600 dark:text-emerald-400"
                 />
-                รหัส PIN สำหรับเข้าประเมิน (16 หลัก):
+                {{ $t('students.evaluationPin16Digits') }}
               </span>
-              <span class="text-[11px] text-muted">คลิกเพื่อคัดลอก PIN</span>
+              <span class="text-[11px] text-muted">{{
+                $t('students.clickToCopyThePin')
+              }}</span>
             </div>
             <div class="flex items-center gap-2">
               <input
@@ -4987,7 +5224,7 @@ function handleModalBackdropClick() {
                 color="primary"
                 variant="subtle"
                 icon="i-lucide-copy"
-                label="คัดลอก PIN"
+                :label="$t('students.copyPin')"
                 size="xs"
                 @click="copyPin(sendEmailSuccessData.pin)"
               />
@@ -5000,7 +5237,7 @@ function handleModalBackdropClick() {
               color="primary"
               size="lg"
               block
-              label="ตกลง (เสร็จสิ้น)"
+              :label="$t('students.okDone')"
               icon="i-lucide-check"
               @click="finishAndCloseSendModal"
             />
@@ -5010,7 +5247,7 @@ function handleModalBackdropClick() {
                 variant="ghost"
                 size="xs"
                 icon="i-lucide-external-link"
-                label="ทดลองเปิดทำแบบประเมิน"
+                :label="$t('students.openTheEvaluation')"
                 target="_blank"
                 rel="noopener noreferrer"
                 :to="sendEmailSuccessData.invitationUrl"
@@ -5021,7 +5258,7 @@ function handleModalBackdropClick() {
                 variant="ghost"
                 size="xs"
                 icon="i-lucide-clipboard-check"
-                label="ดูรายการในหน้าการประเมิน"
+                :label="$t('students.viewInEvaluations')"
                 :to="$localePath('/app/evaluations')"
                 @click="finishAndCloseSendModal"
               />
@@ -5044,21 +5281,24 @@ function handleModalBackdropClick() {
             </div>
             <div class="space-y-1">
               <h3 class="text-xl font-bold text-highlighted">
-                ส่งอีเมลแบบประเมินกลุ่มเรียบร้อยแล้ว
+                {{ $t('students.groupEvaluationEmailsSent') }}
               </h3>
               <p class="text-xs text-muted">
-                ส่งสำเร็จทั้งหมด
+                {{ $t('students.sent2') }}
                 <strong
                   class="text-emerald-600 dark:text-emerald-400 font-bold"
                 >
                   {{ bulkSendSuccessData.totalSent }}
                 </strong>
-                จาก {{ bulkSendSuccessData.items.length }} รายการ
+                {{ $t('students.of2') }} {{ bulkSendSuccessData.items.length }}
+                {{ $t('students.items') }}
                 <span
                   v-if="bulkSendSuccessData.failedCount > 0"
                   class="text-rose-500 font-semibold ml-1"
                 >
-                  (ผิดพลาด {{ bulkSendSuccessData.failedCount }} รายการ)
+                  {{ $t('students.failed2') }}
+                  {{ bulkSendSuccessData.failedCount }}
+                  {{ $t('students.items2') }}
                 </span>
               </p>
             </div>
@@ -5074,12 +5314,20 @@ function handleModalBackdropClick() {
                   class="border-b border-default bg-muted/40 font-semibold text-highlighted sticky top-0 bg-default z-10"
                 >
                   <tr>
-                    <th class="py-2.5 px-3">นักศึกษา</th>
-                    <th class="py-2.5 px-3">สถานประกอบการ</th>
-                    <th class="py-2.5 px-3">ผู้รับ / อีเมล</th>
-                    <th class="py-2.5 px-3">รหัส PIN</th>
-                    <th class="py-2.5 px-3 text-center">สถานะ</th>
-                    <th class="py-2.5 px-3 text-right">การดำเนินการ</th>
+                    <th class="py-2.5 px-3">{{ $t('students.students2') }}</th>
+                    <th class="py-2.5 px-3">
+                      {{ $t('students.organization') }}
+                    </th>
+                    <th class="py-2.5 px-3">
+                      {{ $t('students.recipientEmail') }}
+                    </th>
+                    <th class="py-2.5 px-3">{{ $t('students.pin') }}</th>
+                    <th class="py-2.5 px-3 text-center">
+                      {{ $t('students.status') }}
+                    </th>
+                    <th class="py-2.5 px-3 text-right">
+                      {{ $t('students.actions2') }}
+                    </th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-default">
@@ -5118,7 +5366,7 @@ function handleModalBackdropClick() {
                           variant="ghost"
                           size="xs"
                           icon="i-lucide-copy"
-                          title="คัดลอก PIN"
+                          :title="$t('students.copyPin')"
                           @click="copyPin(item.pin)"
                         />
                       </div>
@@ -5130,7 +5378,7 @@ function handleModalBackdropClick() {
                         color="success"
                         variant="subtle"
                         size="xs"
-                        label="ส่งสำเร็จ"
+                        :label="$t('students.sent')"
                         icon="i-lucide-check"
                       />
                       <UBadge
@@ -5138,7 +5386,7 @@ function handleModalBackdropClick() {
                         color="error"
                         variant="subtle"
                         size="xs"
-                        label="ส่งไม่สำเร็จ"
+                        :label="$t('students.failed')"
                         icon="i-lucide-alert-circle"
                         :title="item.error"
                       />
@@ -5153,7 +5401,7 @@ function handleModalBackdropClick() {
                           variant="ghost"
                           size="xs"
                           icon="i-lucide-copy"
-                          title="คัดลอกลิงก์แบบประเมิน"
+                          :title="$t('students.copyEvaluationLink')"
                           @click="copyInvitationLink(item.invitationUrl)"
                         />
                         <UButton
@@ -5161,14 +5409,14 @@ function handleModalBackdropClick() {
                           variant="subtle"
                           size="xs"
                           icon="i-lucide-external-link"
-                          label="เปิดลิงก์"
+                          :label="$t('students.openLink')"
                           target="_blank"
                           rel="noopener noreferrer"
                           :to="item.invitationUrl"
                         />
                       </div>
                       <span v-else class="text-[11px] text-rose-500 font-mono">
-                        {{ item.error || 'ผิดพลาด' }}
+                        {{ item.error || $t('students.failed3') }}
                       </span>
                     </td>
                   </tr>
@@ -5181,7 +5429,7 @@ function handleModalBackdropClick() {
             <UButton
               color="neutral"
               icon="i-lucide-clipboard-check"
-              label="ดูรายการในหน้าการประเมิน"
+              :label="$t('students.viewInEvaluations')"
               size="md"
               variant="outline"
               :to="$localePath('/app/evaluations')"
@@ -5190,7 +5438,7 @@ function handleModalBackdropClick() {
             <UButton
               color="primary"
               icon="i-lucide-check"
-              label="ตกลง (เสร็จสิ้น)"
+              :label="$t('students.okDone')"
               size="md"
               @click="finishAndCloseSendModal"
             />
@@ -5213,19 +5461,20 @@ function handleModalBackdropClick() {
                 class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary"
               >
                 <UIcon name="i-lucide-clipboard-list" class="size-4" />
-                <span>1. แบบประเมิน (Form)</span>
+                <span>{{ $t('students.n1Form') }}</span>
               </div>
               <span class="text-[11px] text-muted font-medium"
-                >{{ evaluationFormsData?.meta.total ?? 0 }} แบบ</span
+                >{{ evaluationFormsData?.meta.total ?? 0 }}
+                {{ $t('students.forms') }}</span
               >
             </div>
 
             <UInput
               v-model="competencyFormSearch"
               icon="i-lucide-search"
-              placeholder="ค้นหาแบบประเมิน…"
+              :placeholder="$t('students.searchForms')"
               size="sm"
-              aria-label="ค้นหาแบบประเมิน"
+              :aria-label="$t('students.searchForms2')"
             />
 
             <!-- List of Forms -->
@@ -5252,7 +5501,9 @@ function handleModalBackdropClick() {
                           form.status === 'active' ? 'success' : 'neutral'
                         "
                         :label="
-                          form.status === 'active' ? 'พร้อมใช้งาน' : 'ฉบับร่าง'
+                          form.status === 'active'
+                            ? $t('students.ready')
+                            : $t('students.draft')
                         "
                         size="xs"
                         variant="subtle"
@@ -5283,12 +5534,12 @@ function handleModalBackdropClick() {
                   name="i-lucide-file-question"
                   class="size-8 mx-auto text-muted"
                 />
-                <p>ยังไม่มีแบบประเมินในระบบ</p>
+                <p>{{ $t('students.thereAreNoFormsYet') }}</p>
                 <NuxtLink
                   :to="$localePath('/app/evaluations/forms')"
                   class="text-primary hover:underline block"
                 >
-                  คลิกเพื่อไปสร้างแบบประเมิน
+                  {{ $t('students.clickToCreateAForm') }}
                 </NuxtLink>
               </div>
             </div>
@@ -5296,7 +5547,7 @@ function handleModalBackdropClick() {
               <UButton
                 color="neutral"
                 icon="i-lucide-chevron-left"
-                label="ก่อนหน้า"
+                :label="$t('students.previous')"
                 size="xs"
                 variant="outline"
                 :disabled="competencyFormPage <= 1 || evaluationFormsPending"
@@ -5310,7 +5561,7 @@ function handleModalBackdropClick() {
               <UButton
                 color="neutral"
                 trailing-icon="i-lucide-chevron-right"
-                label="ถัดไป"
+                :label="$t('students.next')"
                 size="xs"
                 variant="outline"
                 :disabled="
@@ -5337,8 +5588,10 @@ function handleModalBackdropClick() {
                 <span>
                   {{
                     sendEmailModalMode === 'bulk'
-                      ? `2. ข้อมูลผู้รับ (${bulkModalStudents.length} คน)`
-                      : '2. ข้อมูลผู้รับและเกณฑ์'
+                      ? $t('students.n2RecipientsP0', {
+                          p0: bulkModalStudents.length
+                        })
+                      : $t('students.n2RecipientAndCriteria')
                   }}
                 </span>
               </div>
@@ -5346,7 +5599,8 @@ function handleModalBackdropClick() {
                 v-if="selectedCompetencyVersion"
                 class="text-[11px] text-muted font-medium"
               >
-                {{ selectedCompetencyVersion.sections?.length || 0 }} หมวดเกณฑ์
+                {{ selectedCompetencyVersion.sections?.length || 0 }}
+                {{ $t('students.criteriaSection') }}
               </span>
             </div>
 
@@ -5357,12 +5611,12 @@ function handleModalBackdropClick() {
             >
               <div class="space-y-1.5">
                 <label class="block text-xs font-semibold text-highlighted">
-                  อีเมลผู้รับ (ผู้ประเมิน / HR)
+                  {{ $t('students.recipientEmailEvaluatorHr') }}
                   <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="sendEmailForm.recipientEmail"
-                  placeholder="เช่น hr@company.com"
+                  :placeholder="$t('students.eGHrCompanyCom')"
                   icon="i-lucide-mail"
                   size="md"
                   class="w-full"
@@ -5372,11 +5626,11 @@ function handleModalBackdropClick() {
 
               <div class="space-y-1.5">
                 <label class="block text-xs font-semibold text-highlighted">
-                  ผู้ประเมิน
+                  {{ $t('students.evaluator2') }}
                 </label>
                 <UInput
                   v-model="sendEmailForm.evaluatorName"
-                  placeholder="เช่น นายสมบูรณ์ ผู้ประเมิน"
+                  :placeholder="$t('students.eGSomboonEvaluator')"
                   icon="i-lucide-user"
                   size="md"
                   class="w-full"
@@ -5386,21 +5640,25 @@ function handleModalBackdropClick() {
               <div class="grid grid-cols-2 gap-3 pt-1">
                 <div class="space-y-1">
                   <label class="block text-xs font-medium text-muted">
-                    กำหนดส่งภายใน
+                    {{ $t('students.dueWithin') }}
                   </label>
                   <select
                     v-model="sendEmailForm.deadlineDays"
                     class="w-full h-9 rounded-lg border border-default bg-default px-3 text-xs text-highlighted focus:border-primary focus:outline-none"
                   >
-                    <option :value="7">7 วัน</option>
-                    <option :value="14">14 วัน</option>
-                    <option :value="30">30 วัน (1 เดือน)</option>
-                    <option :value="60">60 วัน (2 เดือน)</option>
+                    <option :value="7">{{ $t('students.n7Days') }}</option>
+                    <option :value="14">{{ $t('students.n14Days') }}</option>
+                    <option :value="30">
+                      {{ $t('students.n30Days1Month') }}
+                    </option>
+                    <option :value="60">
+                      {{ $t('students.n60Days2Months') }}
+                    </option>
                   </select>
                 </div>
                 <div class="space-y-1">
                   <label class="block text-xs font-medium text-muted">
-                    นักศึกษา
+                    {{ $t('students.students2') }}
                   </label>
                   <div
                     class="h-9 rounded-lg border border-default bg-default/70 px-3 flex items-center text-xs text-highlighted font-medium truncate"
@@ -5424,13 +5682,13 @@ function handleModalBackdropClick() {
                     class="text-[11px] font-semibold text-muted flex items-center gap-1"
                   >
                     <UIcon name="i-lucide-zap" class="size-3 text-amber-500" />
-                    ตั้งค่าด่วนสำหรับทุกคน (Batch Quick Fill):
+                    {{ $t('students.quickFillForEveryone') }}
                   </span>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div class="flex items-center gap-1.5">
                       <UInput
                         v-model="bulkCommonEmail"
-                        placeholder="อีเมลผู้รับทุกคน"
+                        :placeholder="$t('students.recipientEmailForEveryone')"
                         size="xs"
                         class="flex-1"
                       />
@@ -5438,14 +5696,14 @@ function handleModalBackdropClick() {
                         color="primary"
                         variant="soft"
                         size="xs"
-                        label="ใช้ทุกคน"
+                        :label="$t('students.applyToAll')"
                         @click="applyBulkEmailToAll"
                       />
                     </div>
                     <div class="flex items-center gap-1.5">
                       <UInput
                         v-model="bulkCommonEvaluator"
-                        placeholder="ชื่อผู้ประเมินทุกคน"
+                        :placeholder="$t('students.evaluatorNameForEveryone')"
                         size="xs"
                         class="flex-1"
                       />
@@ -5453,7 +5711,7 @@ function handleModalBackdropClick() {
                         color="neutral"
                         variant="soft"
                         size="xs"
-                        label="ใช้ทุกคน"
+                        :label="$t('students.applyToAll')"
                         @click="applyBulkEvaluatorToAll"
                       />
                     </div>
@@ -5508,7 +5766,7 @@ function handleModalBackdropClick() {
                           color="primary"
                           variant="solid"
                           size="xs"
-                          label="กำลังดูตัวอย่าง"
+                          :label="$t('students.previewing')"
                         />
                         <button
                           v-else
@@ -5517,7 +5775,7 @@ function handleModalBackdropClick() {
                           @click="sendModalStudent = st"
                         >
                           <UIcon name="i-lucide-eye" class="size-3" />
-                          ดูตัวอย่าง
+                          {{ $t('students.preview') }}
                         </button>
                       </div>
                     </div>
@@ -5529,11 +5787,12 @@ function handleModalBackdropClick() {
                     >
                       <div class="space-y-0.5">
                         <label class="text-[11px] text-muted font-medium">
-                          อีเมลผู้รับ <span class="text-rose-500">*</span>
+                          {{ $t('students.recipientEmail2') }}
+                          <span class="text-rose-500">*</span>
                         </label>
                         <UInput
                           v-model="bulkStudentEvaluators[st.id]!.email"
-                          placeholder="เช่น hr@company.com"
+                          :placeholder="$t('students.eGHrCompanyCom')"
                           size="xs"
                           icon="i-lucide-mail"
                           class="w-full"
@@ -5542,11 +5801,11 @@ function handleModalBackdropClick() {
                       </div>
                       <div class="space-y-0.5">
                         <label class="text-[11px] text-muted font-medium">
-                          ผู้ประเมิน
+                          {{ $t('students.evaluator2') }}
                         </label>
                         <UInput
                           v-model="bulkStudentEvaluators[st.id]!.name"
-                          placeholder="ชื่อผู้ประเมิน"
+                          :placeholder="$t('students.evaluatorName')"
                           size="xs"
                           icon="i-lucide-user"
                           class="w-full"
@@ -5570,13 +5829,13 @@ function handleModalBackdropClick() {
                     name="i-lucide-list-checks"
                     class="size-3.5 text-primary"
                   />
-                  เกณฑ์การประเมินในแบบฟอร์มนี้:
+                  {{ $t('students.criteriaInThisForm') }}
                 </span>
                 <span
                   v-if="isLoadingFormVersion"
                   class="text-[11px] text-primary animate-pulse"
                 >
-                  กำลังโหลด...
+                  {{ $t('students.loading') }}
                 </span>
               </div>
 
@@ -5602,10 +5861,10 @@ function handleModalBackdropClick() {
                         "
                         :label="
                           sec.category === 'general'
-                            ? 'หมวดทั่วไป'
+                            ? $t('students.general')
                             : sec.category === 'suggestion'
-                              ? 'หมวดคำแนะนำ'
-                              : 'หมวดพิเศษ'
+                              ? $t('students.suggestions')
+                              : $t('students.specialized')
                         "
                         size="xs"
                         variant="subtle"
@@ -5616,7 +5875,8 @@ function handleModalBackdropClick() {
                       }}</strong>
                     </div>
                     <span class="text-[11px] text-muted shrink-0"
-                      >{{ sec.questions?.length || 0 }} ข้อ</span
+                      >{{ sec.questions?.length || 0 }}
+                      {{ $t('students.questions') }}</span
                     >
                   </div>
                   <ul
@@ -5633,8 +5893,9 @@ function handleModalBackdropClick() {
                       v-if="(sec.questions?.length || 0) > 2"
                       class="text-primary italic"
                     >
-                      และข้ออื่นๆ อีก
-                      {{ (sec.questions?.length || 0) - 2 }} ข้อ...
+                      {{ $t('students.and') }}
+                      {{ (sec.questions?.length || 0) - 2 }}
+                      {{ $t('students.more') }}
                     </li>
                   </ul>
                 </div>
@@ -5645,8 +5906,8 @@ function handleModalBackdropClick() {
               >
                 {{
                   isLoadingFormVersion
-                    ? 'กำลังโหลดข้อสอบ...'
-                    : 'ไม่พบรายการคำถามในแบบฟอร์มนี้'
+                    ? $t('students.loadingQuestions')
+                    : $t('students.thisFormHasNoQuestions')
                 }}
               </div>
             </div>
@@ -5663,7 +5924,7 @@ function handleModalBackdropClick() {
                 class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary"
               >
                 <UIcon name="i-lucide-mail-check" class="size-4" />
-                <span>3. ตัวอย่างจดหมายที่จะส่ง</span>
+                <span>{{ $t('students.n3EmailPreview') }}</span>
               </div>
 
               <div class="flex items-center gap-2">
@@ -5675,7 +5936,9 @@ function handleModalBackdropClick() {
                   "
                   class="flex items-center gap-1"
                 >
-                  <span class="text-[11px] text-muted">ตัวอย่าง:</span>
+                  <span class="text-[11px] text-muted">{{
+                    $t('students.preview2')
+                  }}</span>
                   <select
                     :value="sendModalStudent?.id"
                     class="h-7 rounded-md border border-default bg-default px-2 text-[11px] text-highlighted focus:border-primary focus:outline-none max-w-[140px] truncate"
@@ -5713,7 +5976,7 @@ function handleModalBackdropClick() {
                     "
                     @click="emailPreviewTab = 'design'"
                   >
-                    รูปแบบจดหมาย
+                    {{ $t('students.formatted') }}
                   </button>
                   <button
                     type="button"
@@ -5725,7 +5988,7 @@ function handleModalBackdropClick() {
                     "
                     @click="emailPreviewTab = 'text'"
                   >
-                    ข้อความธรรมดา
+                    {{ $t('students.plainText') }}
                   </button>
                 </div>
 
@@ -5737,9 +6000,9 @@ function handleModalBackdropClick() {
                   variant="outline"
                   size="xs"
                   icon="i-lucide-settings-2"
-                  title="ไปที่หน้าตั้งค่าจดหมาย"
+                  :title="$t('students.goToEmailTemplates')"
                 >
-                  ตั้งค่า
+                  {{ $t('students.settings') }}
                 </UButton>
               </div>
             </div>
@@ -5748,7 +6011,9 @@ function handleModalBackdropClick() {
             <div
               class="rounded-xl border border-default bg-muted/20 p-2.5 text-xs flex items-start gap-2 shadow-2xs shrink-0"
             >
-              <span class="text-muted shrink-0 font-semibold">หัวข้อ:</span>
+              <span class="text-muted shrink-0 font-semibold">{{
+                $t('students.subject')
+              }}</span>
               <span
                 class="text-highlighted font-bold line-clamp-2 break-words text-xs"
               >
@@ -5768,7 +6033,7 @@ function handleModalBackdropClick() {
                   name="i-lucide-loader-2"
                   class="size-6 animate-spin text-primary"
                 />
-                <p>กำลังโหลดรูปแบบจดหมายจากระบบตั้งค่า...</p>
+                <p>{{ $t('students.loadingTheEmailTemplate') }}</p>
               </div>
 
               <!-- Visual HTML Preview -->
@@ -5778,7 +6043,7 @@ function handleModalBackdropClick() {
               >
                 <iframe
                   :srcdoc="previewEmailDocument"
-                  title="ตัวอย่างอีเมลคำเชิญประเมิน"
+                  :title="$t('students.invitationEmailPreview')"
                   sandbox=""
                   referrerpolicy="no-referrer"
                   class="block min-h-[380px] w-full border-0 bg-white"
@@ -5802,10 +6067,9 @@ function handleModalBackdropClick() {
                   เรียน
                   {{
                     (sendEmailModalMode === 'bulk' && sendModalStudent
-                      ? bulkStudentEvaluators[sendModalStudent.id]?.name
-                      : sendEmailForm.evaluatorName) ||
-                    '[ไม่ระบุชื่อผู้ประเมิน]'
-                  }},<br />
+                      ? bulkStudentEvaluators[sendModalStudent.id]?.name?.trim()
+                      : sendEmailForm.evaluatorName?.trim()) || 'ท่านที่นับถือ'
+                  }}<br />
                   มหาวิทยาลัยแม่ฟ้าหลวงขอความอนุเคราะห์ให้ท่านทำแบบประเมินผลการฝึกงานของ
                   <strong>{{ getStudentName(sendModalStudent) }}</strong> ({{
                     getProgramDisplay(
@@ -5834,12 +6098,12 @@ function handleModalBackdropClick() {
               class="size-4 text-emerald-600"
             />
             <span v-if="sendEmailModalMode === 'bulk'">
-              ระบบจะส่งอีเมลแบบประเมินพร้อมรหัส PIN ให้ผู้รับของนักศึกษาทั้งหมด
-              {{ bulkModalStudents.length }} คนแยกเป็นรายบุคคล
+              {{ $t('students.evaluationEmailsWithPinsWillBe') }}
+              {{ bulkModalStudents.length }}
+              {{ $t('students.studentsOneByOne') }}
             </span>
             <span v-else>
-              ระบบจะแนบลิงก์และรหัส PIN
-              สำหรับเข้าทำแบบประเมินให้สถานประกอบการโดยอัตโนมัติ
+              {{ $t('students.theLinkAndPinAreAdded') }}
             </span>
           </div>
 
@@ -5854,7 +6118,7 @@ function handleModalBackdropClick() {
                 class="size-4 animate-spin text-primary"
               />
               <span class="text-xs font-medium text-highlighted">
-                กำลังส่ง {{ bulkSendProgress.current }}/{{
+                {{ $t('students.sending') }} {{ bulkSendProgress.current }}/{{
                   bulkSendProgress.total
                 }}:
                 <span
@@ -5867,7 +6131,7 @@ function handleModalBackdropClick() {
 
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('students.cancel')"
               variant="outline"
               size="md"
               :disabled="isSendingEvaluationEmail"
@@ -5879,7 +6143,7 @@ function handleModalBackdropClick() {
               v-if="sendEmailModalMode === 'single'"
               color="primary"
               icon="i-lucide-send"
-              label="ยืนยันและส่งอีเมล (Confirm & Send)"
+              :label="$t('students.confirmAndSend')"
               size="md"
               :loading="isSendingEvaluationEmail"
               :disabled="
@@ -5895,7 +6159,11 @@ function handleModalBackdropClick() {
               v-else
               color="primary"
               icon="i-lucide-send"
-              :label="`ยืนยันและส่งทั้งหมด (${bulkModalStudents.length} คน)`"
+              :label="
+                $t('students.confirmAndSendAllP0', {
+                  p0: bulkModalStudents.length
+                })
+              "
               size="md"
               :loading="isSendingEvaluationEmail"
               :disabled="
@@ -5912,7 +6180,7 @@ function handleModalBackdropClick() {
 
     <AppModal
       :open="Boolean(completionStudent)"
-      title="จบการฝึกงาน"
+      :title="$t('students.completeInternship')"
       @update:open="
         (value) => {
           if (!value && !completingPlacement) completionStudent = null
@@ -5920,27 +6188,27 @@ function handleModalBackdropClick() {
       "
     >
       <div class="space-y-4 p-6">
-        <h2 class="text-lg font-semibold">จบการฝึกงาน</h2>
+        <h2 class="text-lg font-semibold">
+          {{ $t('students.completeInternship') }}
+        </h2>
         <p>
           {{ completionStudent?.studentId }} —
           {{ getStudentName(completionStudent) }}
         </p>
         <p class="text-sm text-muted">
-          ยืนยันวันที่สิ้นสุดจริง เวลาไทย
-          ระบบจะตรวจว่าทุกงานประเมินส่งผลสุดท้ายแล้ว และบันทึกเหตุผลใน Audit
-          การจบการฝึกงานไม่เปลี่ยนคะแนน
+          {{ $t('students.confirmTheActualEndDateThailand') }}
         </p>
         <p v-if="completionPlacement" class="text-sm">
-          เริ่มฝึกงาน:
+          {{ $t('students.started') }}
           {{
-            new Date(completionPlacement.startsAt).toLocaleString('th-TH', {
+            new Date(completionPlacement.startsAt).toLocaleString(dateLocale, {
               timeZone: 'Asia/Bangkok'
             })
           }}
         </p>
-        <label class="block" for="completion-ends-at"
-          >วันที่และเวลาสิ้นสุดจริง (Asia/Bangkok)</label
-        >
+        <label class="block" for="completion-ends-at">{{
+          $t('students.actualEndDateAndTimeAsia')
+        }}</label>
         <UInput
           id="completion-ends-at"
           v-model="completionEndsAt"
@@ -5948,9 +6216,9 @@ function handleModalBackdropClick() {
           class="w-full"
           :disabled="completingPlacement"
         />
-        <label class="block" for="completion-reason"
-          >เหตุผลและการตรวจรับการฝึกงาน</label
-        >
+        <label class="block" for="completion-reason">{{
+          $t('students.reasonAndInternshipSignOff')
+        }}</label>
         <UTextarea
           id="completion-reason"
           v-model="completionReason"
@@ -5961,13 +6229,13 @@ function handleModalBackdropClick() {
         <UAlert v-if="completionError" :title="completionError" color="error" />
         <div class="flex justify-end gap-3">
           <UButton
-            label="ยกเลิก"
+            :label="$t('students.cancel')"
             variant="ghost"
             :disabled="completingPlacement"
             @click="completionStudent = null"
           />
           <UButton
-            label="ยืนยันจบการฝึกงาน"
+            :label="$t('students.confirmCompletion')"
             :loading="completingPlacement"
             :disabled="
               !completionPlacement ||

@@ -138,14 +138,12 @@ test('program school filter does not change course reference names or counts', a
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'รีเฟรช', exact: true }).click()
   await expect(
-    page.getByRole('button', { name: 'สำนักวิชา (Schools) 2', exact: true })
+    page.getByRole('button', { name: 'สำนักวิชา 2', exact: true })
   ).toBeVisible()
-  await page
-    .getByRole('button', { name: /สาขาวิชา \/ หลักสูตร \(Programs\)/ })
-    .click()
+  await page.getByRole('button', { name: /^สาขาวิชา \/ หลักสูตร \d/ }).click()
   await page.getByLabel('สำนักวิชา:', { exact: true }).selectOption('school-b')
   await expect(page.getByRole('table')).toContainText('Program B')
-  await page.getByRole('button', { name: /รายวิชา \(Courses\)/ }).click()
+  await page.getByRole('button', { name: /^รายวิชา \d/ }).click()
   await expect(
     page.getByRole('row').filter({ hasText: 'Course A' })
   ).toContainText('Program A')

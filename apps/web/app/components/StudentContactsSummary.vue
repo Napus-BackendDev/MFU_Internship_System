@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { components } from '@internship/api-client'
 
+const { t } = useI18n()
+
 const props = withDefaults(
   defineProps<{
     student: Pick<
@@ -27,9 +29,9 @@ const labels = computed(() =>
         siteVisitAdvisor: 'Site visit / Academic advisor'
       }
     : {
-        evaluator: 'ผู้ประเมินสถานประกอบการ',
-        advisor: 'อาจารย์ผู้ประสานงาน',
-        siteVisitAdvisor: 'อาจารย์นิเทศ / ที่ปรึกษา'
+        evaluator: t('components.organizationEvaluator'),
+        advisor: t('components.coordinatingAdvisor'),
+        siteVisitAdvisor: t('components.supervisingAdvisor')
       }
 )
 

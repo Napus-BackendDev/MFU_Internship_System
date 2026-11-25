@@ -16,6 +16,8 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:18080',
     browserName: 'chromium',
     headless: true,
+    // The UI follows the browser language on first visit; selectors are Thai.
+    locale: 'th-TH',
     trace: 'retain-on-failure'
   },
   webServer: [

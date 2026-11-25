@@ -266,17 +266,11 @@ async function renderCanvasElement(
     return
   }
   if (element.type === 'table') {
-    const hard = aggregateCategory(snapshot, 'hardSkill')
-    const soft = aggregateCategory(snapshot, 'softSkill')
-    drawTable(
+    drawCompetencyTable(
       page,
       document.height,
       element,
-      [
-        ['หมวดทักษะ', 'คะแนนที่ได้ (Earned Score)', 'คะแนนเต็ม'],
-        ['Hard Skill', hard.earned, hard.max],
-        ['Soft Skill', soft.earned, soft.max]
-      ],
+      competencyRows(snapshot),
       font,
       color(element.color)
     )
@@ -301,20 +295,29 @@ async function renderCanvasElement(
     return
   }
 
+  // The designer sizes text and badges to their content when no height is
+  // stored; filling down to the page bottom drew a stripe through the page.
+  const boxHeight =
+    element.height ??
+    wrapText(text, font, element.fontSize, Math.max(1, width - padding * 2))
+      .length *
+      element.fontSize *
+      1.25 +
+      padding * 2
   if (fillColor || borderColor) {
     drawBox(
       page,
       element,
       document.height,
       width,
-      height,
+      boxHeight,
       fillColor,
       borderColor
     )
   }
   drawTextBox(page, element, document.height, text, font, {
     width,
-    height,
+    height: boxHeight,
     padding,
     color: color(element.color)
   })
@@ -624,10 +627,239 @@ async function drawPng(
   })
 }
 
+type CompetencyRowKind = 'header' | 'category' | 'item' | 'summary'
+
+interface CompetencyRow {
+  readonly kind: CompetencyRowKind
+  readonly cells: readonly [string, string, string]
+}
+
+const competencyCategories = [
+  {
+    key: 'hardSkill',
+    section: 'special',
+    title: 'Hard Skill — ทักษะวิชาชีพเฉพาะด้าน'
+  },
+  {
+    key: 'softSkill',
+    section: 'general',
+    title: 'Soft Skill — ทักษะทั่วไปและความประพฤติ'
+  }
+] as const
+
+// Each category lists its rated sub-items, then the total and the mean.
+function competencyRows(
+  snapshot: DocumentIssueSnapshotV1
+): readonly CompetencyRow[] {
+  const rows: CompetencyRow[] = [
+    {
+      kind: 'header',
+      cells: [
+        'รายการประเมิน (Competency)',
+        'คะแนนที่ได้ (Score)',
+        'คะแนนเต็ม (Max)'
+      ]
+    }
+  ]
+  for (const category of competencyCategories) {
+    rows.push({ kind: 'category', cells: [category.title, '', ''] })
+    const items = ratedItems(snapshot, category.section)
+    items.forEach((item, index) => {
+      rows.push({
+        kind: 'item',
+        cells: [
+          `${index + 1}. ${item.label}`,
+          item.answers.length > 0
+            ? formatScore(
+                item.answers.reduce((sum, value) => sum + value, 0) /
+                  item.answers.length
+              )
+            : '—',
+          item.scaleMax > 0 ? formatScore(item.scaleMax) : '—'
+        ]
+      })
+    })
+    const totals = categoryTotals(snapshot, category.key)
+    if (totals.answeredCount === 0) {
+      rows.push({
+        kind: 'summary',
+        cells:
+          items.length === 0
+            ? ['ไม่มีข้อประเมินในหมวดนี้', '—', '—']
+            : ['ค่าเฉลี่ย (Mean)', '—', '—']
+      })
+      continue
+    }
+    rows.push({
+      kind: 'summary',
+      cells: [
+        'คะแนนรวม (Total)',
+        formatScore(totals.earned),
+        formatScore(totals.max)
+      ]
+    })
+    rows.push({
+      kind: 'summary',
+      cells: [
+        'ค่าเฉลี่ย (Mean)',
+        (totals.earned / totals.answeredCount).toFixed(2),
+        formatScore(totals.max / totals.answeredCount)
+      ]
+    })
+  }
+  return rows
+}
+
+function ratedItems(
+  snapshot: DocumentIssueSnapshotV1,
+  sectionCategory: 'special' | 'general'
+): { label: string; scaleMax: number; answers: number[] }[] {
+  const items = new Map<
+    string,
+    { label: string; scaleMax: number; answers: number[] }
+  >()
+  for (const evaluation of snapshot.evaluations) {
+    for (const section of evaluation.questionSnapshot) {
+      const { category, questions } = section as {
+        category?: unknown
+        questions?: unknown
+      }
+      if (category !== sectionCategory || !Array.isArray(questions)) continue
+      for (const question of questions as {
+        id?: string
+        type?: string
+        scaleMax?: number
+        label?: { th?: string; en?: string } | string
+      }[]) {
+        if (question.type !== 'rating' || !question.id) continue
+        const label =
+          typeof question.label === 'string'
+            ? question.label
+            : question.label?.th || question.label?.en || question.id
+        const item = items.get(question.id) ?? {
+          label,
+          scaleMax: question.scaleMax ?? 0,
+          answers: []
+        }
+        const answer = evaluation.answers[question.id]
+        if (typeof answer === 'number' && Number.isFinite(answer)) {
+          item.answers.push(answer)
+        }
+        items.set(question.id, item)
+      }
+    }
+  }
+  return [...items.values()]
+}
+
+function drawCompetencyTable(
+  page: PDFPage,
+  pageHeight: number,
+  element: CanonicalCanvasElementV2,
+  rows: readonly CompetencyRow[],
+  font: PDFFont,
+  textColor: ReturnType<typeof rgb>
+): void {
+  const width = element.width ?? 0
+  if (width <= 0) throw new Error('DOCUMENT_TABLE_LAYOUT_INVALID')
+  const fontSize = element.fontSize
+  const lineHeight = fontSize * 1.25
+  const cellPadding = 4
+  // The item column carries long Thai questions, so it gets most of the width.
+  const columnWidths = [width * 0.6, width * 0.2, width * 0.2]
+  const columnLefts = [
+    element.x,
+    element.x + columnWidths[0]!,
+    element.x + columnWidths[0]! + columnWidths[1]!
+  ]
+  const rowHeights = rows.map((row) => {
+    const lines = wrapText(
+      row.cells[0],
+      font,
+      fontSize,
+      Math.max(1, columnWidths[0]! - cellPadding * 2)
+    ).length
+    return Math.max(fontSize + 12, lines * lineHeight + cellPadding * 2)
+  })
+  const grid = rgb(0.79, 0.82, 0.86)
+  const top = pageHeight - element.y
+  let cursor = top
+  rows.forEach((row, rowIndex) => {
+    const rowHeight = rowHeights[rowIndex]!
+    const shade =
+      row.kind === 'header'
+        ? rgb(0.95, 0.96, 0.97)
+        : row.kind === 'category'
+          ? rgb(0.98, 0.96, 0.92)
+          : undefined
+    if (shade) {
+      page.drawRectangle({
+        x: element.x,
+        y: cursor - rowHeight,
+        width,
+        height: rowHeight,
+        color: shade
+      })
+    }
+    row.cells.forEach((cell, columnIndex) => {
+      if (!cell) return
+      const cellWidth = columnWidths[columnIndex]!
+      const pseudoElement: CanonicalCanvasElementV2 = {
+        ...element,
+        x: columnLefts[columnIndex]!,
+        y: pageHeight - cursor,
+        width: cellWidth,
+        height: rowHeight,
+        fontWeight: row.kind === 'item' ? element.fontWeight : 'bold',
+        textAlign:
+          columnIndex === 0 && row.kind !== 'header' ? 'left' : 'center'
+      }
+      drawTextBox(page, pseudoElement, pageHeight, cell, font, {
+        width: cellWidth,
+        height: rowHeight,
+        padding: cellPadding,
+        color: textColor,
+        verticalCenter: true
+      })
+    })
+    page.drawLine({
+      start: { x: element.x, y: cursor },
+      end: { x: element.x + width, y: cursor },
+      color: grid,
+      thickness: 0.7
+    })
+    cursor -= rowHeight
+  })
+  page.drawLine({
+    start: { x: element.x, y: cursor },
+    end: { x: element.x + width, y: cursor },
+    color: grid,
+    thickness: 0.7
+  })
+  for (const x of [...columnLefts, element.x + width]) {
+    page.drawLine({
+      start: { x, y: top },
+      end: { x, y: cursor },
+      color: grid,
+      thickness: 0.7
+    })
+  }
+}
+
 function aggregateCategory(
   snapshot: DocumentIssueSnapshotV1,
   category: 'hardSkill' | 'softSkill'
 ): { earned: string; max: string } {
+  const totals = categoryTotals(snapshot, category)
+  return totals.answeredCount > 0
+    ? { earned: formatScore(totals.earned), max: formatScore(totals.max) }
+    : { earned: '—', max: '—' }
+}
+
+function categoryTotals(
+  snapshot: DocumentIssueSnapshotV1,
+  category: 'hardSkill' | 'softSkill'
+): { earned: number; max: number; answeredCount: number } {
   let earned = 0
   let max = 0
   let answeredCount = 0
@@ -645,9 +877,7 @@ function aggregateCategory(
     max += derived.max
     answeredCount += derived.answeredCount
   }
-  return answeredCount > 0
-    ? { earned: formatScore(earned), max: formatScore(max) }
-    : { earned: '—', max: '—' }
+  return { earned, max, answeredCount }
 }
 
 function scoreFromAnswers(

@@ -645,3 +645,109 @@ Runtime QA ล่าสุด Web35312/API23836 (processes.json) Mongo37027/Redi
 - ผลที่ทำจริง: dev login เลือกนักศึกษาจริงได้ (`GET /auth/dev/students` + picker), Worker ฝังใน image API ด้วย `EMBEDDED_WORKER=true`, workflow keep-warm ทุก 10 นาที, แบบฟอร์มประเมินไม่บังคับครบทุกสำนักวิชา + ปุ่มใช้เกณฑ์เดียวกันทุกหลักสูตร + ตรวจคำถามว่างและไม่สร้างชุดซ้ำ, ตัวแปรอีเมล `academic_term`/`internship_period` และแก้ถ้อยคำ, ค่าเฉลี่ยรุ่น (ต้องมีอย่างน้อย 3 คน), ลิงก์ PDF ใน Excel ชี้ `/app/document-open/:id`, ขยายตัวอักษรพื้นฐาน 106.25% และขั้นต่ำ 11px
 - เรื่องค้าง (ผู้ใช้ต้องตั้งบน Render ตาม docs/operations/render-beta-setup.md): EMBEDDED_WORKER, SMTP จริง, PUBLIC_WEB_URL, S3 ที่ใช้งานได้ จากนั้น redeploy
 - ข้อสังเกต: dev login บน prod เปิดให้ทุกคนเข้าเป็น Admin ได้อยู่แล้ว ข้อมูลนักศึกษาจริงจึงเปิดต่อสาธารณะ (เป็นการตัดสินใจเดิมของผู้ใช้สำหรับ beta)
+
+### 2026-11-13 — เล่น flow BPM ผ่าน UI ด้วยวสันต์ (ยังไม่จบ)
+
+- ผู้ใช้: ให้เล่นตาม flow ใน Excalidraw ครบด้วยวสันต์ (6631503038) ผ่าน UI และแก้บั๊กที่เจอ
+- production บล็อกการล็อกอิน Admin (ระบบสิทธิ์ของ session จัดเป็นการเข้าถึงที่ไม่ได้รับอนุญาต) จึงเล่นบน localhost แทน; dev ย้ายไปใช้ Mongo replica set ใน Docker `127.0.0.1:27018/internship_flow_20261113` (คัดลอกจาก 27017) เพราะ 27017 standalone ทำ transaction ไม่ได้
+- ผ่านแล้วผ่าน UI: สร้างวสันต์, เติมอาจารย์, แบบฟอร์มบันทึก/เผยแพร่, ส่งเชิญ (Mailpit ได้ลิงก์+PIN), ผู้ประเมินกรอก PIN/ร่าง/ส่ง, วสันต์เห็นผล Soft 4.3/Hard 4.3, ขอ PDF ได้ MFU-CERT-2569-000001 และ MFU-TR-2569-000001 ดาวน์โหลดผ่าน signed URL ได้
+- แก้แล้ว (ยังไม่ commit): ฟอร์มเพิ่มนักศึกษามีช่องอาจารย์ที่ปรึกษา, แบบฟอร์มที่ไม่มีเวอร์ชันเปิดมาพร้อมคำถามตั้งต้น, บันทึกแบบฟอร์มแล้วอยู่หน้าเดิมให้กดเผยแพร่ต่อได้
+- ค้าง: แม่แบบ Transcript ที่เปิดใช้ใน DB local เป็นหนังสือส่งตัว ต้องสร้าง/เผยแพร่ Transcript ใน Designer แล้วขอใหม่; ลำดับหมวดในหน้าผู้ประเมิน (คำแนะนำขึ้นก่อนหมวดเฉพาะ); ขั้น Export/Audit; รันชุดตรวจหลังแก้; deploy
+
+### 2026-11-15 — จัดทำวิดีโอคู่มือการใช้งานระบบสำหรับ Admin (พักรอโควต้า Gemini TTS รายวันรีเซ็ตที่ 24/28 ฉาก)
+
+- ผู้ใช้: ขอให้อัดคลิปวิดีโอคู่มือการใช้งานระบบสำหรับ Admin ฉบับสมบูรณ์ 1 คลิปเดียว อธิบายทุกหน้าแบบ Step-by-step เข้าใจง่ายสำหรับผู้ใช้ทั่วไป พร้อมเสียงพากย์ผู้ชายจาก Gemini API (ผ่าน `/grill-me` ยืนยันความละเอียด 1920×1080 โหมดสว่าง Light Mode เสียงผู้ชาย `Charon` ซิงก์ 1:1 กับการคลิกจริง พร้อมแถบคำบรรยาย/ขั้นตอนด้านล่าง และไฮไลต์เคอร์เซอร์+วงกระเพื่อมคลิก ส่งมอบที่ `docs/manual/MFU_Internship_Admin_Manual.mp4` และไดเรกทอรี artifact)
+- ผลที่ทำจริง:
+  1. **โครงสร้างพื้นฐาน dev:** เปิด WSL2 Docker (`127.0.0.1:27018/internship_flow_20261113`, Redis `6380`, Mailpit `1025/8025`, MinIO `9000`) และรัน `pnpm dev` (`http://localhost:8080` Web และ `http://localhost:8081/api/v2/health` API สถานะ 200 OK; ยังไม่แก้โค้ดระบบและไม่ commit/push/deploy)
+  2. **จัดเตรียมสคริปต์ทั้งหมดในโฟลเดอร์ชั่วคราว (`scratch/manual_video/`):**
+     - `storyboard.mjs`: สคริปต์ 28 ฉาก ครอบคลุม 7 ช่วง (1.1 เข้าสู่ระบบ/ภาพรวม/Export Excel → 2.1–2.6 ตั้งค่าพื้นฐานและผู้ใช้งาน → 3.1–3.4 สร้าง/จำลอง/เผยแพร่แบบฟอร์ม → 4.1–4.4 ทะเบียนนักศึกษา/เพิ่มรายคน/Excel Import → 5.1–5.4 รอบประเมิน/ส่งคำเชิญ+PIN 16 หลัก/ติดตามผล/ส่งแบบกลุ่ม → 6.1–6.3 จำลองฝั่งผู้ประเมินภายนอกจนจบ → 7.1–7.4 Document Studio/ดูคะแนน+PDF/Audit Logs/ศูนย์ช่วยเหลือ)
+     - `generate_tts_segments.mjs`: สังเคราะห์เสียงพากย์ผู้ชาย `Charon` พร้อมแคช WAV ด้วยแฮช SHA-256 และสลับโมเดลอัตโนมัติ
+     - `prep_demo_db.mjs`: เตรียมฐานข้อมูลทดสอบลบนักศึกษาตัวอย่าง `6631509999` ก่อนอัดจริง และตรวจชุดข้อมูลพร้อมใช้งาน (`EVAL-2026-414`, active cycle, `DEV-2026-1`, `6631503038`)
+     - `record_admin_manual.mjs`: สคริปต์ Playwright 1920×1080 Light Mode สำหรับเล่นและอัดครบ 28 ฉากพร้อมแบนเนอร์ขั้นตอนด้านล่าง, เคอร์เซอร์ไฮไลต์, จับ PIN 16 หลักจริงไปทำแบบประเมินต่อ, และบันทึก `timeline.json`
+     - `mux_final_video.mjs`: สคริปต์ FFmpeg วางไฟล์เสียงตรงตาม `audioStartOffsetMs` และเรนเดอร์ `MFU_Internship_Admin_Manual.mp4` (H.264 + AAC 192kbps) พร้อม `ffprobe`
+  3. **การสังเคราะห์เสียงพากย์ (คืบหน้า 24/28 ฉาก):**
+     - สังเคราะห์และแคชไฟล์ `.wav` + `tts_manifest.json` สำเร็จแล้ว **24 จาก 28 ฉาก** (`01_intro_login` ถึง `24_evaluator_submit_auto`, ความยาวเสียงพูดรวม `446.11` วินาที / ~`7.44` นาที ผ่านโมเดล `gemini-2.5-flash-preview-tts`, `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts`, `gemini-3.1-flash-tts-preview`)
+- สาเหตุที่พักและข้อตกลง:
+  - เหลืออีก 4 ฉาก (`25_documents_studio`, `26_generate_pdf_view`, `27_audit_logs`, `28_support_outro`) แต่ Free Tier quota ของ Gemini TTS ครบทั้ง 5 โมเดลติด HTTP `429 RESOURCE_EXHAUSTED` (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`, ลิมิต 10 ครั้ง/วัน/โมเดล; `gemini-2.5-pro-preview-tts` ลิมิต 0) รอรีเซ็ต ~15 ชม. 40 นาที (ตั้งต้นคำนวณตอน ~23:19 น.)
+  - ผู้ใช้เลือกวิธี **รอโควต้ารายวันรีเซ็ต** แล้วค่อยรันต่อจาก 24 ฉากที่แคชไว้ (เพื่อให้เสียงพากย์ทั้งคลิปเป็น Gemini `Charon` เสียงเดียวกัน 100%)
+- ขั้นตอนทำต่อเมื่อกลับมาทำต่อ (Resume):
+  1. รัน `generate_tts_segments.mjs` (ข้าม 24 ฉากที่แคชไว้แล้วอัตโนมัติ และสร้างเพิ่มอีก 4 ฉากคือ 25–28)
+  2. ตรวจให้ `localhost:8080`, `localhost:8081` และ MongoDB `27018` ยังทำงานอยู่ จากนั้นรัน `record_admin_manual.mjs`
+  3. รัน `mux_final_video.mjs` เพื่อสร้าง `docs/manual/MFU_Internship_Admin_Manual.mp4` และคัดลอกไปยัง artifact dir
+  4. ตรวจสเปกด้วย `ffprobe` และแคปภาพ keyframe หลายช่วงมาตรวจด้วยสายตา
+     (หมายเหตุความปลอดภัย: ไม่บันทึกคีย์ Gemini API ลงในไฟล์นี้หรือ repository)
+
+## 2026-11-18 — เข้างานใหม่ (ยังไม่ระบุงาน)
+
+ผู้ใช้ขอให้เข้ามาทำงานใน repo นี้ ยังไม่ระบุงาน อ่าน memory.md ส่วนล่าสุดแล้ว: งานค้างคือวิดีโอคู่มือ Admin (TTS 24/28 ฉาก รอโควต้า Gemini) และไฟล์แก้ค้าง create.vue, students.vue, docs/architecture/* ที่ยังไม่ commit ไม่แก้โค้ด ไม่รันทดสอบ ไม่ commit/push รอผู้ใช้ระบุงาน
+
+## 2026-11-18 — วางแผนคลิป Demo Main Flow (รออนุมัติ)
+
+ผู้ใช้ขอคลิปเดโม main flow เสียงผู้ชายภาษาไทยจาก Gemini พร้อม subtitle ไทย ตัดหน้า login และ outro ออก ให้พูดถึงฟีเจอร์หลักและประโยชน์ อนุญาตให้เพิ่มข้อมูลใน local DB และใช้ Gemini API (ผู้ใช้ให้คีย์ในแชต ห้ามบันทึกคีย์ลงไฟล์/repo ใช้ผ่าน env ตอนรันเท่านั้น) ผู้ใช้สั่งให้วางแผนก่อน: เสนอ 14 ฉาก (~5–6 นาที) พร้อมบทพูดแล้ว รออนุมัติ จะ reuse สคริปต์ชุดคู่มือ Admin เดิมที่ C:/Users/asus/.gemini/antigravity/brain/2df057bf-4650-4c9f-b4ff-d6448fa00df1/scratch/manual_video (storyboard/TTS/record/mux) ยังไม่แก้โค้ด ไม่รัน ไม่ commit
+
+## 2026-11-18 — เริ่มทำคลิป Demo Main Flow (กำลังทำ)
+
+ผู้ใช้เพิ่มคำสั่ง: ใส่ animation/ภาพจำลอง/ผลลัพธ์จริง (ฟอร์ม, Certificate, Transcript) ประกอบ ต้องกระชับ และต้องมี QA/QC คลิปให้สมบูรณ์ ฟังเข้าใจง่ายและทำตามได้ storyboard 13 ฉากที่ .runtime/demo-2026-11-18/video/storyboard.mjs
+
+- Stack เดโมแยก: .runtime/demo-2026-11-18/runtime.mjs (web 38082, API 38083, Mongo 57027 DB internship_demo_20261118, Mailpit 38025/SMTP 31025, S3 39000, Redis 8 ใน WSL พอร์ต 6390 DB 12 ที่เปิดใหม่เพราะ Redis บน Windows 6379 เป็นเวอร์ชัน 3.0 ใช้ BullMQ ไม่ได้) พอร์ต 8080/8081 ตอนนี้เป็นโปรเจกต์อื่น ห้ามแตะ; rebuild web ใหม่รวมไฟล์แก้ค้าง create.vue/students.vue
+- พบว่า apps/web/nuxt.config.ts routeRules proxy `/api/v2/**` ไป https://mfu-internship-api.onrender.com (จาก commit f9c9ce4) ทำให้คำขอจาก browser ของสคริปต์ staging ช่วงแรกไปถึง API บน Render: มี dev login (systemAdmin) หลายครั้ง, GET รายชื่อนักศึกษา/ดาวน์โหลดเทมเพลต, และ import-preview ที่ถูกปฏิเสธ CSRF (ไม่มีข้อมูลถูกเขียน) ไม่ได้แก้โค้ด ป้องกันต่อด้วย Playwright route ส่งทุก /api/v2 ไป API ในเครื่อง และ abort onrender.com ใน .runtime/demo-2026-11-18/lib.mjs
+- คีย์ Gemini ไม่บันทึกลงไฟล์ ใช้ผ่าน env ตอนรันเท่านั้น
+
+## 2026-11-18 — ส่งมอบคลิป Demo Main Flow
+
+- ผลลัพธ์: docs/manual/MFU_Internship_MainFlow_Demo.mp4 (1920×1080 30fps, AAC 48k, 2:33.7, 21.1 MB), .th.srt (52 cues), .QA.md (รายงาน QA/QC) — 11 ฉาก ไม่มี login/outro, เสียงไทยผู้ชาย Gemini Charon, subtitle ไทยฝังในภาพ, การ์ด animation 5 ขั้นตอน, อีเมลเชิญจริงพร้อมไฮไลต์ PIN, Certificate/Transcript PDF จริงพร้อมไฮไลต์ช่องที่เติมอัตโนมัติ
+- QA: STT ทุกฉากตรงบท (รอบแรกเจอ style prompt ถูกอ่านออกเสียง แก้แล้ว), ภาพ keyframe ครบ, peak −1.4 dB, ไม่มีช่วงเงียบ ≥2 วินาที, Gemini viewer review PASS (9/9/8/10); ข้อกล่าวหาของรีวิวรอบโมเดล lite ตรวจแล้วเป็น false positive
+- สคริปต์ทั้งหมดใน .runtime/demo-2026-11-18/ (runtime.mjs, web-local-api.mjs preload, lib.mjs, snapshot.mjs base, stage/*, video/{storyboard,tts,trim,stt,record,mux}.mjs) รันซ้ำ: เปิด redis WSL 6390 → node runtime.mjs → node snapshot.mjs restore base → video/record.mjs → video/mux.mjs
+- แก้บั๊กจริง (ยังไม่ commit): apps/api/src/members/student-import.parser.ts คอลัมน์ "อีเมลอาจารย์ผู้ประสานงาน/นิเทศ" ของเทมเพลตเดิมทับชื่ออาจารย์และ advisorEmail หาย → ตรวจหัวอีเมลก่อนหัวชื่อ + regression test ใน apps/api/test/student-import.parser.test.ts (ล้มก่อนแก้ ผ่านหลังแก้) API ทั้งชุด 475 ผ่าน/4 skip, eslint+prettier ผ่าน
+- ข้อสังเกตค้าง: apps/web/nuxt.config.ts routeRules proxy /api/v2 ไป Render (remote) ทำให้ build ในเครื่องเรียก API ระยะไกล; template นำเข้าไม่มีคอลัมน์ช่วงฝึกงาน อีเมลจึงแสดง "-"; ผู้ใช้ควร rotate คีย์ Gemini ที่ส่งในแชต
+- ไม่ commit/push/deploy; ปิด stack เดโมหลังส่งมอบ
+
+## 2026-11-18 — แก้เสียงกริ๊กตอนเปลี่ยนฉาก
+
+ผู้ใช้แจ้งว่าคลิปมีเสียงกริ๊กตอนเปลี่ยนฉาก ต้นเหตุ: Gemini 3.8 TTS ส่ง WAV สมบูรณ์ + C2PA chunk ท้ายไฟล์ แต่สคริปต์ครอบ header ซ้ำ → header ดังเป็นกริ๊กต้นท่อน และ metadata ดังเป็นเสียงแตก ~160ms ท้ายท่อน (ทุกรอยต่อฉาก) แก้: ดึงเฉพาะ data chunk (video/wavfix.mjs, tts.mjs, repair.mjs), trim ใหม่ใช้ linear gain −16 LUFS + fade 30/120ms, limiter −1dB (ปิด auto-level ที่ดันจน clip) ไม่ต้องอัดภาพใหม่ ตรวจ: clicks2.mjs ไฟล์เก่าเจอ 8 จุด ไฟล์ใหม่ 0, near-clip 0, peak −0.84 dBFS, −16.3 LUFS, STT ครบ 11 ท่อน ส่งไฟล์ใหม่ docs/manual/MFU_Internship_MainFlow_Demo.mp4 (2:33.5) อัปเดต .QA.md ไม่ commit
+
+## 2026-11-19 — แก้ไขปัญหา 5 หมวดตาม feedback ลูกค้า (Minimal-diff + ทีม QA/QC)
+
+- ผู้ใช้: สั่งแก้ไข 5 หมวดตาม feedback ลูกค้า พร้อมจัดทีม QA/QC ตรวจสอบความถูกต้องและครอบคลุม โดยกำชับให้แก้โค้ดเฉพาะจุดที่จำเป็น (ห้ามเปลี่ยนโค้ดเยอะ)
+- ทีม QA/QC ที่ใช้ (read-only เฉพาะตรวจและรายงาน):
+  - `napus-qa-backend` และ `napus-qa-frontend` ตรวจวิเคราะห์ช่องว่างก่อนแก้และสรุป Gap Matrix รายไฟล์
+  - `napus-reviewer` รีวิว diff ทั้งหมดหลังแก้ครบ 5 หมวด พบไม่มีจุด `[CRITICAL]` และชี้ 4 `[MAJOR]` ซึ่งนำมาแก้เพิ่มครบแล้ว:
+    1. **Checklist auto-detect ชีตชื่อสาขา:** เพิ่ม `schoolProgramInferred` ใน `apps/api/src/members/student-import.parser.ts` และ `student-import.service.ts` เพื่อไม่ให้ชื่อแท็บ (เช่น `SE`, `DBI`, `ENG`) ไปขวางการจับโหมด `contacts` เมื่อไม่มี `mode` และถอด `default: students` ออกจาก `/students/import-preview` ใน `docs/api/openapi.yaml`
+    2. **ความเป็นส่วนตัว `cohortMean` แยกหมวด & ปีการศึกษา:** บังคับ `student.academicYear > 0` และแยกเกณฑ์ `MIN_COHORT = 3` ของ `hardSkillMean` และ `softSkillMean` อิสระต่อกัน (พร้อมคุม `schoolId` + `programId`) เพื่อไม่ให้เปิดเผยคะแนนรายคนเมื่อบางคนไม่มี Hard Skill
+    3. **Redirect ลึกสำหรับ MFU OIDC SSO & `/en/app/`:** รวมฟังก์ชัน `isSafeAppRedirect` ใน `apps/web/app/utils/safe-invitation-path.ts` (รองรับ `/app/` และ `/en/app/`, กัน `//` และ `\\`), ใช้ทั้งฝั่งเก็บ/อ่านใน `auth.ts` และตอน refresh token หมดใน `useApi.ts`, และส่งต่อจาก `pages/index.vue` เมื่อผู้ใช้ที่ผ่าน OIDC กลับเข้า `/`
+    4. **`Placement` fallback หลังจบฝึกงาน & pattern อีเมล:** เพิ่ม `'completed'` ใน query fallback ของ `apps/worker/src/runtime/email.processor.ts` (เรียง `startsAt` ล่าสุด, เมื่อขาดวันเริ่มหรือวันสิ้นสุด) และจับรูปแบบ raw email / `[ไม่ระบุ/ไม่พบชื่อผู้ประเมิน]` ครบทั้ง API (`dispatchDeliveryDirect`) และ Worker
+- สรุปจุดที่แก้แบบจำกัดขอบเขต:
+  1. **นำเข้าข้อมูล Excel (1 ไฟล์ vs 2 ไฟล์ & จับคู่ชื่อผิด):** `apps/api/src/members/{members.controller.ts,student-import.parser.ts,student-import.service.ts}` และ `apps/web/app/pages/app/students.vue` — เปิด auto-detect โหมด contacts (รวมแท็บชื่อสาขา), อ่านหัวตาราง 2 แถวและคอลัมน์อาจารย์ซ้ำแยก `advisorEmail`/`siteVisitAdvisorEmail`, จับคู่ชื่อสำนักวิชา/สาขาแบบ fuzzy match เฉพาะคำยาวตั้งแต่ 4 ตัวอักษรและตรงเพียงหนึ่งรายการ (`SCHOOL_FUZZY_MATCHED`/`PROGRAM_FUZZY_MATCHED`), แสดงค่าที่ไม่พบจริงใน Preview พร้อมเรียงแถว `invalid` ขึ้นก่อนและรองรับทั้ง 1 ไฟล์และ 2 ไฟล์ (Checklist + Cer) พร้อมลากวางไฟล์
+  2. **แบบฟอร์มประเมิน & หน้าผู้ประเมิน:** `packages/shared-types/src/index.ts` (`sortEvaluationSections`), `apps/api/src/evaluations/{evaluations.controller.ts,evaluations.service.ts}`, `apps/api/src/correspondence/campaign.service.ts`, `apps/web/app/pages/app/evaluations/forms/create.vue` และ `apps/web/app/pages/evaluate.vue` — ทำให้สถานะสาขาที่ไม่ครบเป็นคำเตือนไม่บล็อกการบันทึก, คงปุ่ม "ใช้เกณฑ์เดียวกันทุกหลักสูตร", บังคับเรียงหมวด `Soft Skill -> Hard Skill -> Suggestion` ตั้งแต่บันทึกจนถึงหน้า `/evaluate`, และคืน error `COMPETENCY_SET_NOT_APPLICABLE` แทนการปนหมวดของสำนักอื่นเมื่อสำนักนั้นไม่มี Hard Skill
+  3. **การส่งอีเมล & แม่แบบอีเมล:** `packages/shared-types/src/email-values.ts`, `apps/api/src/correspondence/{template.service.ts,campaign.service.ts}`, `apps/api/src/members/{members.controller.ts,members.service.ts}`, `docs/api/openapi.yaml`, `packages/api-client/src/generated/openapi.ts`, `apps/worker/src/runtime/{models.ts,email.processor.ts}` และ `apps/web/app/pages/app/{students.vue,evaluations/index.vue,settings/email.vue}` — ไม่บังคับกรอกชื่อผู้ประเมินโดยใช้คำทักทาย `"ท่านที่นับถือ"` ทั้ง API, Worker และ Web preview, รองรับ `semester: 'third'` -> `"ภาคการศึกษาฤดูร้อน"`, เพิ่ม `academic_term`/`internship_period`/`deadline` (โซน `Asia/Bangkok` + fallback วันฝึกงานจาก `Placement`), และขยายตัวแปรให้คลิกใส่ในหน้า Email Settings
+  4. **Document Studio & ดาวน์โหลด PDF บนมือถือ:** `apps/web/app/pages/app/documents.vue` และ `apps/web/app/pages/app/index.vue` — ขยายข้อความ UI เล็ก (`text-[9px]`–`[11px]`) เป็น `text-xs`, ปรับแถบแท็บ Studio เป็น `grid-cols-3`, เปิดความโปร่งใสพื้นหลังถึง 100%, ลบป้ายข้อความค้างเก่าโดยคง Preview ข้อมูลจริง/รูป/พื้นหลัง/ตารางคะแนน, และปรับปุ่ม Certificate/Transcript หน้า Student เป็น `min-h-11` เรียงแนวตั้งบนมือถือพร้อมสีตามสถานะจริง
+  5. **ค่าเฉลี่ยรุ่น (Benchmark) & ลิงก์เอกสารใน Excel Export:** `apps/api/src/evaluations/evaluations.service.ts`, `{apps/api/src/reports,apps/worker/src/runtime}/student-directory-export.xlsx.ts`, `apps/web/app/components/{StudentEvaluationResult.vue,AdminStudentDirectory.vue}`, `apps/web/app/pages/app/{index.vue,document-open/[id].vue}` และ `apps/web/app/{middleware/auth.ts,utils/safe-invitation-path.ts,composables/useApi.ts}` — แก้ `cohortMean` ให้จับคู่ปี พ.ศ./ค.ศ. และนับคนไม่ซ้ำแยกเกณฑ์ `MIN_COHORT = 3` รายหมวด, แสดง Benchmark ทั้งฝั่ง Student และ Admin modal, ทำคอลัมน์ `PDF URL` ใน Excel Export เป็น Hyperlink คลิกเปิดได้จริงทั้ง 2 ชีต, และเก็บ `post_login_redirect` ปลอดภัยข้ามหน้า Login/OIDC `/` พร้อมปุ่มดาวน์โหลดซ้ำ/ข้อความ error ชัดใน `document-open/[id].vue`
+- ผลตรวจบน revision สุดท้าย (คงงานค้างเดิมครบ ไม่ commit, ไม่ push, ไม่ deploy):
+  - `pnpm --filter @internship/shared-types test`: 4 files, 18/18 passed
+  - `pnpm --filter @internship/worker test`: 18/19 files passed (1 skipped Redis: `bullmq-redis.integration.test.ts`), 74/74 non-Redis tests passed (1 skipped)
+  - `pnpm --filter @internship/web test`: 24/24 files, 103/103 tests passed
+  - `pnpm --filter @internship/api test`: 61/64 files passed (3 skipped Redis: `auth-rate-limit.redis`, `report-export-recovery.mongo-redis`, `worker-recovery.mongo-redis`), 480/480 non-Redis tests passed (4 skipped; หลังปรับ type cast `student-import.mongo.integration.test.ts` 1 จุดเพื่อแก้ lint รันซ้ำเฉพาะไฟล์นั้นผ่าน 26/26)
+  - `pnpm test:contracts`: 25/25 passed
+  - `pnpm openapi:check` และ `pnpm openapi:lint`: passed (`docs\api\openapi.yaml: validated in 82ms`)
+  - `pnpm lint`: passed (9 workspaces + root scripts, 0 errors)
+  - `pnpm typecheck`: passed (9 workspaces รวม `apps/api` และ `apps/web` `nuxt typecheck`)
+  - `pnpm build`: passed (9 workspaces รวม `apps/web` Nitro `.output`)
+- ข้อจำกัดและสิ่งที่ยังไม่ได้ตรวจ/ต้องตั้งค่าบนระบบจริง:
+  - Test ที่พึ่งพา Redis จริงถูก skip (API 4 tests / Worker 1 test) และยังไม่ได้รัน Playwright browser E2E กับ dev server บนหน้าจอจริงในรอบนี้ (รวมถึง UI drag-drop และมือถือจริง)
+  - ลิงก์คลาวด์ใน Excel Export (`/app/document-open/:id`) ต้องตั้งค่า env บน Render/Hosting ให้ตรงจริง (`PUBLIC_WEB_URL`, `S3_ENDPOINT`, `SMTP_*`, `EMBEDDED_WORKER`) ตาม `docs/operations/render-beta-setup.md` จึงจะเปิดดาวน์โหลดไฟล์บนคลาวด์ได้จริง
+  - Task Observer (Napus OS): รัน `session-start-scan.sh` ตอนเริ่ม session แล้ว ไม่มี observation ใหม่เกี่ยวกับสกิลหรือกฎของ Napus OS
+
+## 2026-11-20 — เอกสารนำเสนอระบบต่อศูนย์ DTI (proposal)
+
+ผู้ใช้ขอเอกสาร proposal โครงสร้างเดียวกับเล่ม MFU Kok Water Watch (แชต "เอกสาร", docs/proposal-dti ของโปรเจกต์นั้น) แต่เป็นระบบนี้ ผู้จัดทำ ณภัทร เสมือนโพธิ์ คนเดียว ลงวันที่ 20 พฤศจิกายน 2569 ใช้ Excalidraw ประกอบ และใช้ผู้ช่วยค้นข้อมูล (/agents)
+
+- ผลลัพธ์: docs/proposal-dti/MFU-Internship-Transcript-Proposal.docx + .pdf (21 หน้า, 13 บท + ภาคผนวก ก–ค, 20 ตาราง, 6 ภาพ) แผนภาพ diagrams/d1–d6 (.excalidraw + .png) สร้างด้วย diagrams/*.mjs + lib.mjs + render.mjs (CLI mcp-excalidraw-server → SVG → Chromium) เอกสารสร้างด้วย build_proposal.py + docxlib.py (python-docx, TH Sarabun New) และ to_pdf.ps1 (Word COM อัปเดตสารบัญ)
+- ข้อมูลจาก repo จริง + เว็บ DTI (MFU Server/Domain/SSO เข้าถึง 20 พ.ย. 2569; หน้า SSO ระบุ Internship.mfu.ac.th เชื่อม SSO แล้ว ใส่เป็นคำถามต่อศูนย์ฯ)
+- ผลตรวจวันนี้: API 480 ผ่าน/4 skip, Web 103/103, Worker 74/1 skip, packages 68, typecheck/lint/build ผ่าน; E2E ใช้ผล 13 พ.ย. (70/71)
+- ช่องสีเหลืองให้ผู้ใช้กรอก: หน่วยงานเจ้าของระบบ, ผู้ดูแลระบบ/สังกัด, ผู้ควบคุมข้อมูล/DPO, ชื่อโดเมนย่อย, หน่วยงานรับช่วงต่อ, ผู้รับผิดชอบ และจำนวนนักศึกษาต่อปี [3,000] (สมมติ)
+- ไม่ commit/push
+
+## 2026-11-20 — แก้ proposal ตามข้อมูลผู้ใช้
+
+ผู้ใช้ให้ข้อมูล: เจ้าของระบบ/หน่วยงานรับช่วงต่อ = ส่วนจัดหางานและฝึกงานของนักศึกษา มหาวิทยาลัยแม่ฟ้าหลวง; ผู้ดูแลระบบ = นายณภัทร เสมือนโพธิ์ สำนักวิชาเทคโนโลยี(ดิจิทัลประยุกต์) สาขาวิศวกรรมซอฟต์แวร์; โดเมนย่อยยังไม่มี; ผู้ควบคุมข้อมูล/DPO = ไม่มี; ผู้รับผิดชอบ = นางกิตติยา ศิริกัน; ใส่โลโก้ระบบ; เอาคำ V2 ออกทั้งเล่ม
+ทำแล้ว: ใส่โลโก้ CoEd (apps/web/public/brand/mfu-coed-logo.svg → docs/proposal-dti/logo.png) ที่ปก, แทนข้อมูลทุกช่อง, นางกิตติยาเป็นเจ้าของระบบและผู้รับผิดชอบ, ผู้รับผิดชอบข้อมูลจราจรเป็นผู้ดูแลระบบ (มอบหมายเป็นลายลักษณ์อักษร), PDPA ผู้ควบคุม/DPO = ยังไม่มีการแต่งตั้ง ขอคำแนะนำศูนย์ฯ ตรวจ PDF: V2 = 0 (เหลือเฉพาะ path /api/v2 2 จุดซึ่งเป็นเส้นทางจริง), 22 หน้า, ช่องเหลืองเหลือ [3,000] (จำนวนนักศึกษาสมมติ) และ [โทรศัพท์ / อีเมล] ของนางกิตติยา ไม่ commit

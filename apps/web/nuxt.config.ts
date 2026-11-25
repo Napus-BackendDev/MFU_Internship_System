@@ -40,7 +40,15 @@ export default defineNuxtConfig({
   },
   i18n: {
     defaultLocale: 'th',
-    detectBrowserLanguage: false,
+    // Owner decision (2026-11-24): the first visit follows the device
+    // language; a choice made with the language switcher is kept in a cookie.
+    detectBrowserLanguage: {
+      alwaysRedirect: false,
+      cookieKey: 'i18n_locale',
+      fallbackLocale: 'th',
+      redirectOn: 'root',
+      useCookie: true
+    },
     langDir: 'locales',
     locales: [
       {
@@ -56,7 +64,8 @@ export default defineNuxtConfig({
         name: 'English'
       }
     ],
-    strategy: 'prefix_except_default'
+    // URLs stay the same in both languages so existing links keep working.
+    strategy: 'no_prefix'
   },
   icon: {
     mode: 'svg',
@@ -170,6 +179,10 @@ export default defineNuxtConfig({
     }
   },
   modules: ['@nuxt/ui', '@pinia/nuxt', '@nuxtjs/i18n', '@nuxt/eslint'],
+  // Owner decision (2026-11-24): the system uses the light theme only.
+  ui: {
+    colorMode: false
+  },
   nitro: {
     devProxy: {
       '/api/v2': {

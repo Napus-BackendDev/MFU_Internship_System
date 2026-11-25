@@ -44,13 +44,15 @@ import { StudentImportService } from '../src/members/student-import.service.js'
 
 interface PreviewResponse {
   batchId: string
+  mode?: 'students' | 'contacts'
   questionFieldsDetected: string[]
   items: Array<{
     id: string
     action: 'create' | 'update' | 'unchanged' | 'invalid'
     status: string
     student?: { studentId: string; name: { th: string; en: string } }
-    issues: Array<{ code: string }>
+    issues: Array<{ code: string; message?: string }>
+    warnings?: Array<{ code: string; message: string }>
     changes: Array<{ field: string; before: unknown; after: unknown }>
   }>
 }
@@ -203,10 +205,13 @@ describe('student import on an isolated MongoDB replica set', () => {
     })
   })
 
-  function workbookBuffer(records: readonly Record<string, unknown>[]): Buffer {
+  function workbookBuffer(
+    records: readonly Record<string, unknown>[],
+    sheetName = 'Students'
+  ): Buffer {
     const workbook = XLSX.utils.book_new()
     const sheet = XLSX.utils.json_to_sheet([...records])
-    XLSX.utils.book_append_sheet(workbook, sheet, 'Students')
+    XLSX.utils.book_append_sheet(workbook, sheet, sheetName)
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer
   }
 
@@ -1003,5 +1008,101 @@ describe('student import on an isolated MongoDB replica set', () => {
     await expect(
       service.getPreview({ ...actor, id: 'other-staff' }, batch.batchId)
     ).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('fuzzy-matches 1-3 char school/program typos with warnings while rejecting UNKNOWN and silent existing-student typos', async () => {
+    await students.create({
+      studentId: '6631503099',
+      name: 'Existing Student',
+      email: 'existing@lamduan.mfu.ac.th',
+      schoolId,
+      programId,
+      academicYear: 2566,
+      semester: '1'
+    })
+
+    const typoBatch = (await service.preview(
+      actor,
+      'typo.xlsx',
+      workbookBuffer([
+        sourceRow('6631503011', {
+          'อีเมลนักศึกษา (email)': 's1@lamduan.mfu.ac.th',
+          'รหัสสำนักวิชา (schoolCode)': 'สำนักวิชาเทคโนโลยีดิจิทล',
+          'รหัสหลักสูตร (programCode)': 'วิศวกรรมซอฟตแวร์'
+        }),
+        sourceRow('6631503012', {
+          'อีเมลนักศึกษา (email)': 's2@lamduan.mfu.ac.th',
+          'รหัสสำนักวิชา (schoolCode)': 'UNKNOWN'
+        }),
+        sourceRow('6631503099', {
+          'อีเมลนักศึกษา (email)': 'existing@lamduan.mfu.ac.th',
+          'รหัสสำนักวิชา (schoolCode)': 'BADSCHOOL_XYZ'
+        })
+      ])
+    )) as PreviewResponse
+
+    expect(typoBatch.items[0]?.action).toBe('create')
+    const wCodes = typoBatch.items[0]?.warnings?.map((w) => w.code) ?? []
+    expect(wCodes).toContain('SCHOOL_FUZZY_MATCHED')
+    expect(wCodes).toContain('PROGRAM_FUZZY_MATCHED')
+
+    expect(typoBatch.items[1]?.action).toBe('invalid')
+    expect(
+      typoBatch.items[1]?.issues.find((i) => i.code === 'SCHOOL_NOT_FOUND')
+        ?.message
+    ).toContain('UNKNOWN')
+
+    expect(typoBatch.items[2]?.action).toBe('invalid')
+    expect(
+      typoBatch.items[2]?.issues.find((i) => i.code === 'SCHOOL_NOT_FOUND')
+        ?.message
+    ).toContain('BADSCHOOL_XYZ')
+  })
+
+  it('auto-detects contacts Checklist mode over HTTP when mode query param is omitted', async () => {
+    await students.create({
+      studentId: '6631503001',
+      name: 'Checklist Student',
+      email: 'checklist@lamduan.mfu.ac.th',
+      schoolId,
+      programId,
+      academicYear: 2566,
+      semester: '1'
+    })
+    const contactsBuf = workbookBuffer([
+      {
+        studentId: '6631503001',
+        evaluatorEmail: 'mentor@company.test'
+      }
+    ])
+    const res = await request(
+      app.getHttpServer() as Parameters<typeof request>[0]
+    )
+      .post('/api/v2/students/import-preview')
+      .attach('file', contactsBuf, {
+        filename: 'checklist.xlsx',
+        contentType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      })
+      .expect(201)
+
+    const body = res.body as PreviewResponse
+    expect(body.mode).toBe('contacts')
+    expect(body.items[0]).toMatchObject({
+      action: 'update',
+      student: { studentId: '6631503001' }
+    })
+
+    const tabInferredContacts = workbookBuffer(
+      [{ studentId: '6631503001', evaluatorEmail: 'mentor2@company.test' }],
+      'SE'
+    )
+    const tabPreview = (await service.preview(
+      actor,
+      'checklist-se.xlsx',
+      tabInferredContacts
+    )) as PreviewResponse
+    expect(tabPreview.mode).toBe('contacts')
+    expect(tabPreview.items[0]?.action).toBe('update')
   })
 })

@@ -328,6 +328,7 @@ export function renderStudentDirectoryExportXlsx(
     })
 
     const worksheet = XLSX.utils.aoa_to_sheet([headerRow, ...dataRows])
+    attachPdfHyperlinks(worksheet, headerRow.length - 2, dataRows.length)
 
     // Set column widths
     worksheet['!cols'] = [
@@ -428,6 +429,7 @@ export function renderStudentDirectoryExportXlsx(
   ]
 
   const sendEmailWorksheet = XLSX.utils.aoa_to_sheet(sendEmailData)
+  attachPdfHyperlinks(sendEmailWorksheet, 10, rows.length)
   sendEmailWorksheet['!cols'] = [
     { wch: 6 }, // NO.
     { wch: 14 }, // ID
@@ -446,4 +448,25 @@ export function renderStudentDirectoryExportXlsx(
   XLSX.utils.book_append_sheet(workbook, sendEmailWorksheet, 'Send Email')
 
   return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+}
+
+function attachPdfHyperlinks(
+  worksheet: XLSX.WorkSheet,
+  columnIndex: number,
+  rowCount: number
+): void {
+  for (let row = 1; row <= rowCount; row++) {
+    const addr = XLSX.utils.encode_cell({ r: row, c: columnIndex })
+    const cell = worksheet[addr] as XLSX.CellObject | undefined
+    if (
+      cell &&
+      typeof cell.v === 'string' &&
+      /^https?:\/\//i.test(cell.v.trim())
+    ) {
+      cell.l = {
+        Target: cell.v.trim(),
+        Tooltip: 'เปิดหรือดาวน์โหลดเอกสาร PDF'
+      }
+    }
+  }
 }

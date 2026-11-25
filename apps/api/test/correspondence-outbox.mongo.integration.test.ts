@@ -225,6 +225,21 @@ describe('campaign outbox on an isolated MongoDB replica set', () => {
       status: 'published',
       sections: [
         {
+          id: 'special',
+          title: { th: 'ทักษะวิชาชีพ', en: 'Hard skills' },
+          category: 'special',
+          questions: [
+            {
+              id: 'question-hard-1',
+              label: { th: 'ทักษะวิชาชีพ', en: 'Hard skill' },
+              type: 'rating',
+              required: true,
+              scaleMin: 1,
+              scaleMax: 5
+            }
+          ]
+        },
+        {
           id: 'general',
           title: { th: 'ทักษะทั่วไป', en: 'General skills' },
           category: 'general',
@@ -1196,6 +1211,31 @@ describe('campaign outbox on an isolated MongoDB replica set', () => {
       }
     }
   )
+
+  it('defaults omitted evaluatorName to ท่านที่นับถือ instead of raw email', async () => {
+    await assignments.deleteOne({ _id: assignmentId })
+    const result = (await service.sendStudentInvitation(
+      actor,
+      {
+        studentId,
+        competencySetId: 'OUTBOX',
+        recipientEmail: 'hr-noname@example.test'
+      },
+      'default-evaluator-greeting-0001'
+    )) as { invitationId: string; recipientEmail: string }
+
+    expect(result.recipientEmail).toBe('hr-noname@example.test')
+    const invitation = await invitations.findById(result.invitationId).exec()
+    expect(invitation).toBeTruthy()
+    const createdEvaluator = await evaluators
+      .findById(invitation!.evaluatorId)
+      .lean()
+      .exec()
+    expect(createdEvaluator?.name).toEqual({
+      th: 'ท่านที่นับถือ',
+      en: 'ท่านที่นับถือ'
+    })
+  })
 
   it('does not reactivate a completed Placement when sending another invitation', async () => {
     const current = await placements.findOne({ studentId }).orFail().exec()

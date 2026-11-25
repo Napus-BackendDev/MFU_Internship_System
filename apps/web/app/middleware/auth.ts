@@ -1,11 +1,11 @@
 import type { RoleKey } from '@internship/shared-types'
+import { isSafeAppRedirect } from '~/utils/safe-invitation-path'
 
 const ROUTE_ROLE_PERMISSIONS: Readonly<Record<string, readonly RoleKey[]>> = {
   '/app/users': ['systemAdmin', 'internshipStaff'],
   '/app/evaluations/forms': ['systemAdmin', 'internshipStaff'],
   '/app/audit': ['systemAdmin', 'auditor'],
   '/app/settings/smtp': ['systemAdmin'],
-  '/app/settings/ai': ['systemAdmin'],
   '/app/settings/academic': ['systemAdmin', 'internshipStaff'],
   '/app/settings/email': ['systemAdmin', 'internshipStaff'],
   '/app/settings/general': ['systemAdmin', 'internshipStaff'],
@@ -26,6 +26,12 @@ const ROUTE_ROLE_PERMISSIONS: Readonly<Record<string, readonly RoleKey[]>> = {
   ]
 }
 
+function rememberSafeRedirect(fullPath: string): void {
+  if (import.meta.client && isSafeAppRedirect(fullPath)) {
+    sessionStorage.setItem('post_login_redirect', fullPath)
+  }
+}
+
 export default defineNuxtRouteMiddleware(async (to) => {
   const auth = useAuthStore()
   const localePath = useLocalePath()
@@ -33,10 +39,28 @@ export default defineNuxtRouteMiddleware(async (to) => {
     try {
       await auth.load()
     } catch {
+      rememberSafeRedirect(to.fullPath)
       return navigateTo(localePath('/login'))
     }
   }
-  if (!auth.actor) return navigateTo(localePath('/login'))
+  if (!auth.actor) {
+    rememberSafeRedirect(to.fullPath)
+    return navigateTo(localePath('/login'))
+  }
+
+  if (import.meta.client) {
+    const savedRedirect = sessionStorage.getItem('post_login_redirect')
+    if (isSafeAppRedirect(savedRedirect) && savedRedirect !== to.fullPath) {
+      sessionStorage.removeItem('post_login_redirect')
+      return navigateTo(savedRedirect)
+    }
+    if (
+      savedRedirect === to.fullPath ||
+      (savedRedirect && !isSafeAppRedirect(savedRedirect))
+    ) {
+      sessionStorage.removeItem('post_login_redirect')
+    }
+  }
 
   const actorRoles = (auth.actor.roles ?? []) as RoleKey[]
 

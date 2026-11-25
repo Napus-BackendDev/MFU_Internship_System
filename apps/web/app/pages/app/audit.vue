@@ -1,4 +1,6 @@
 <script setup lang="ts">
+const { t } = useI18n()
+const { dateLocale } = useLocalizedText()
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface AuditItem {
@@ -17,12 +19,12 @@ const api = useApi()
 const searchQuery = ref('')
 const selectedAction = ref('all')
 const actionFilterOptions = [
-  { value: 'all', label: 'ทุก Action' },
-  { value: 'auth', label: 'การเข้าสู่ระบบ (Auth)' },
-  { value: 'create', label: 'คำขอ POST' },
-  { value: 'update', label: 'คำขอ PUT' },
-  { value: 'delete', label: 'คำขอ DELETE' },
-  { value: 'patch', label: 'คำขอ PATCH' }
+  { value: 'all', label: t('audit.allActions') },
+  { value: 'auth', label: t('audit.signIn') },
+  { value: 'create', label: t('audit.postRequests') },
+  { value: 'update', label: t('audit.putRequests') },
+  { value: 'delete', label: t('audit.deleteRequests') },
+  { value: 'patch', label: t('audit.patchRequests') }
 ]
 const page = ref(1)
 const pageSize = ref(5)
@@ -79,9 +81,11 @@ watch(pageSize, () => {
   <div class="space-y-6">
     <header>
       <p class="mfu-eyebrow">
-        Mutation evidence โดยไม่บันทึก token หรือ password
+        {{ $t('audit.recordsOfDataChangesWithoutTokens') }}
       </p>
-      <h1 class="mt-2 text-3xl font-bold text-highlighted">Audit Log</h1>
+      <h1 class="mt-2 text-3xl font-bold text-highlighted">
+        {{ $t('audit.auditLog') }}
+      </h1>
     </header>
 
     <!-- Standardized Modern Multi-Filter Card -->
@@ -98,7 +102,7 @@ watch(pageSize, () => {
             v-model="searchQuery"
             class="w-full"
             icon="i-lucide-fingerprint"
-            placeholder="ค้นหา Request ID..."
+            :placeholder="$t('audit.searchRequestId')"
             size="md"
           >
             <template #trailing>
@@ -106,7 +110,7 @@ watch(pageSize, () => {
                 v-if="searchQuery"
                 type="button"
                 class="text-muted hover:text-highlighted cursor-pointer p-0.5"
-                title="ล้างคำค้นหา"
+                :title="$t('audit.clearSearch')"
                 @click="clearSearch"
               >
                 <UIcon name="i-lucide-x" class="size-4" />
@@ -120,19 +124,19 @@ watch(pageSize, () => {
           <label
             for="audit-action-filter"
             class="text-xs font-semibold text-muted whitespace-nowrap"
-            >หมวด Action:</label
+            >{{ $t('audit.actionType2') }}</label
           >
           <SearchableSelect
             v-model="selectedAction"
             :options="actionFilterOptions"
-            search-placeholder="ค้นหาหมวด Action…"
-            aria-label="หมวด Action"
+            :search-placeholder="$t('audit.searchActionType')"
+            :aria-label="$t('audit.actionType')"
           />
         </div>
 
         <UButton
           icon="i-lucide-search"
-          label="ค้นหา"
+          :label="$t('audit.search')"
           :loading="pending"
           size="md"
           type="submit"
@@ -148,11 +152,11 @@ watch(pageSize, () => {
             class="inline-flex items-center gap-1.5 font-medium text-highlighted"
           >
             <UIcon name="i-lucide-filter" class="size-3.5 text-primary" />
-            <span>ผลการตรวจสอบ:</span>
+            <span>{{ $t('audit.results') }}</span>
             <span class="font-bold text-primary">{{
               data?.meta?.total ?? filteredItems.length
             }}</span>
-            รายการ
+            {{ $t('audit.items') }}
           </span>
         </div>
 
@@ -163,7 +167,7 @@ watch(pageSize, () => {
           @click="resetFilters"
         >
           <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
-          <span>ล้างตัวกรองทั้งหมด</span>
+          <span>{{ $t('audit.clearAllFilters') }}</span>
         </button>
       </div>
     </div>
@@ -171,7 +175,7 @@ watch(pageSize, () => {
       v-if="error"
       color="error"
       icon="i-lucide-shield-alert"
-      title="ไม่มีสิทธิ์หรือโหลด Audit ไม่สำเร็จ"
+      :title="$t('audit.noAccessOrTheAuditLog')"
       variant="soft"
     />
     <UCard :ui="{ body: 'p-0 sm:p-0' }"
@@ -179,17 +183,17 @@ watch(pageSize, () => {
         <table class="data-table">
           <thead>
             <tr>
-              <th>เวลา</th>
-              <th>Actor</th>
-              <th>Action</th>
-              <th>Request ID</th>
+              <th>{{ $t('audit.time') }}</th>
+              <th>{{ $t('audit.actor') }}</th>
+              <th>{{ $t('audit.action') }}</th>
+              <th>{{ $t('audit.requestId') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in filteredItems" :key="item.id">
               <td class="whitespace-nowrap">
                 {{
-                  new Date(item.occurredAt).toLocaleString('th-TH', {
+                  new Date(item.occurredAt).toLocaleString(dateLocale, {
                     timeZone: 'Asia/Bangkok'
                   })
                 }}
@@ -200,7 +204,7 @@ watch(pageSize, () => {
             </tr>
             <tr v-if="!pending && !filteredItems.length">
               <td class="py-12 text-center text-muted" colspan="4">
-                ไม่พบ Audit event
+                {{ $t('audit.noAuditEventsFound') }}
               </td>
             </tr>
           </tbody>
@@ -211,7 +215,7 @@ watch(pageSize, () => {
         v-model:page="page"
         v-model:page-size="pageSize"
         :total="data?.meta?.total ?? data?.items?.length ?? 0"
-        items-name="รายการ"
+        :items-name="$t('audit.items')"
       />
     </UCard>
   </div>

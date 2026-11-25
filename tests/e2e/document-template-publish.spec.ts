@@ -59,9 +59,10 @@ for (const publisher of [
     await expect(
       page.getByRole('button', { name: 'เผยแพร่แม่แบบ', exact: true })
     ).toHaveCount(0)
+    // The disabled "PDF not ready" placeholder was removed once PDF export shipped.
     await expect(
       page.getByRole('button', { name: 'PDF ยังไม่พร้อมออก' })
-    ).toBeDisabled()
+    ).toHaveCount(0)
   })
 }
 
@@ -87,7 +88,7 @@ test('Coordinator sees Published metadata only and cannot manage document templa
   ).toHaveCount(0)
   const templateRow = page
     .getByRole('row')
-    .filter({ hasText: 'E2E-TRANSCRIPT' })
+    .filter({ hasText: 'แบบบันทึกผลการฝึกงานทดสอบ' })
   await expect(templateRow).toContainText('เผยแพร่แล้ว')
   await expect(templateRow).not.toContainText('ฉบับร่าง')
 })

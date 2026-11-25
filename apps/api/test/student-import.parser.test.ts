@@ -54,6 +54,46 @@ describe('student import workbook parser', () => {
     })
   })
 
+  it('maps advisor and site-visit advisor name/email columns of the downloaded template', () => {
+    const parsed = parseStudentWorkbook(
+      workbookBuffer([
+        {
+          name: 'Student_Template',
+          rows: [
+            [
+              'รหัสนักศึกษา (studentId)',
+              'ชื่อ-นามสกุล (name)',
+              'อีเมลนักศึกษา (email)',
+              'รหัสสำนักวิชา (schoolCode)',
+              'รหัสหลักสูตร (programCode)',
+              'ชื่ออาจารย์ผู้ประสานงาน (advisorName)',
+              'อีเมลอาจารย์ผู้ประสานงาน (advisorEmail)',
+              'ชื่ออาจารย์นิเทศ (siteVisitAdvisorName)',
+              'อีเมลอาจารย์นิเทศ (siteVisitAdvisorEmail)'
+            ],
+            [
+              '6631503992',
+              'QA Student',
+              'student@example.test',
+              'IT',
+              'SE',
+              'QA Advisor',
+              'advisor@example.test',
+              'QA Site Visitor',
+              'visitor@example.test'
+            ]
+          ]
+        }
+      ])
+    )
+    expect(parsed.rows[0]).toMatchObject({
+      advisorName: 'QA Advisor',
+      advisorEmail: 'advisor@example.test',
+      siteVisitAdvisorName: 'QA Site Visitor',
+      siteVisitAdvisorEmail: 'visitor@example.test'
+    })
+  })
+
   it.each(['', 'invalid-email'])(
     'never replaces invalid student email %s with an evaluator email',
     (email) => {
@@ -387,5 +427,33 @@ describe('internship period parsing', () => {
     const row = parseStudentWorkbook(buffer).rows[0]
     expect(row?.internshipStartsAt).toBe('2025-08-03T17:00:00.000Z')
     expect(row?.internshipEndsAt).toBe('2025-11-21T16:59:59.000Z')
+  })
+
+  it('reads upper row on 2-row merged headers and keeps duplicate advisor email columns separate', () => {
+    const buffer = workbookBuffer([
+      {
+        name: 'SE',
+        rows: [
+          [
+            'รหัสนักศึกษา\nStudent ID',
+            'ชื่อ-สกุล\nName-Surname',
+            'อีเมลนักศึกษา\nStudent Email',
+            'อีเมลอาจารย์\nAdvisor Email',
+            'อีเมลอาจารย์\nAdvisor Email'
+          ],
+          ['', '', '', '', ''],
+          [
+            '6631503088',
+            'นาย ทดสอบ สองแถว',
+            '6631503088@lamduan.mfu.ac.th',
+            'coord@mfu.ac.th',
+            'visit@mfu.ac.th'
+          ]
+        ]
+      }
+    ])
+    const row = parseStudentWorkbook(buffer).rows[0]
+    expect(row?.advisorEmail).toBe('coord@mfu.ac.th')
+    expect(row?.siteVisitAdvisorEmail).toBe('visit@mfu.ac.th')
   })
 })

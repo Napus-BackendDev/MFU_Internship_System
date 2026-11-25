@@ -22,7 +22,7 @@ const routes = [
 for (const width of [360, 768, 1280]) {
   for (const locale of ['th', 'en']) {
     for (const theme of ['light', 'dark'] as const) {
-      test(`all routes: ${width}px ${locale} ${theme}`, async ({
+      test(`all routes: ${width}px ${locale} prefers ${theme}, renders light`, async ({
         page,
         context
       }, testInfo) => {
@@ -33,7 +33,9 @@ for (const width of [360, 768, 1280]) {
             name: 'nuxt-color-mode',
             value: theme,
             url: 'http://127.0.0.1:18080'
-          }
+          },
+          // The language is a cookie choice; URLs are the same in both.
+          { name: 'i18n_locale', value: locale, url: 'http://127.0.0.1:18080' }
         ])
         await page.addInitScript((mode) => {
           if (window.top === window)
@@ -43,14 +45,14 @@ for (const width of [360, 768, 1280]) {
         const errors: string[] = []
         page.on('pageerror', (error) => errors.push(error.message))
         for (const route of routes) {
-          const path =
-            locale === 'en' ? `/en${route === '/' ? '' : route}` : route
+          const path = route
           await page.goto(path)
           await page.waitForLoadState('networkidle')
           await expect(page).toHaveURL(`http://127.0.0.1:18080${path}`)
-          if (theme === 'dark')
-            await expect(page.locator('html')).toHaveClass(/dark/)
-          else await expect(page.locator('html')).not.toHaveClass(/dark/)
+          await expect(page.locator('html')).toHaveAttribute('lang', locale)
+          // Owner decision (2026-11-24): light theme only, whatever the
+          // browser or a previously stored preference asks for.
+          await expect(page.locator('html')).not.toHaveClass(/dark/)
           await expect(page.locator('h1')).toHaveCount(1)
           await expect(page.locator('h1')).toBeVisible()
           expect(
@@ -61,7 +63,9 @@ for (const width of [360, 768, 1280]) {
           ).toBe(true)
           if (route === '/app/students') {
             await page
-              .getByRole('button', { name: 'เพิ่มข้อมูลด้วยตัวเอง' })
+              .getByRole('button', {
+                name: locale === 'en' ? 'Add manually' : 'เพิ่มข้อมูลด้วยตัวเอง'
+              })
               .click()
             await expect(page.getByRole('dialog')).toBeVisible()
             expect(
@@ -102,7 +106,10 @@ for (const role of roles) {
     await context.addCookies([
       { name: 'e2e-actor', value: role, url: 'http://127.0.0.1:18080' }
     ])
-    for (const prefix of ['', '/en']) {
+    for (const locale of ['th', 'en']) {
+      await context.addCookies([
+        { name: 'i18n_locale', value: locale, url: 'http://127.0.0.1:18080' }
+      ])
       for (const [route, allowed] of [
         ['/app/settings/smtp', ['admin']],
         ['/app/users', ['admin', 'staff']],
@@ -121,11 +128,11 @@ for (const role of roles) {
         ['/app', roles],
         ['/app/support', roles]
       ] as const) {
-        await page.goto(`${prefix}${route}`)
+        await page.goto(route)
         await page.waitForLoadState('networkidle')
         const permitted = (allowed as readonly string[]).includes(role)
         await expect(page).toHaveURL(
-          `http://127.0.0.1:18080${prefix}${permitted ? route : '/app'}`
+          `http://127.0.0.1:18080${permitted ? route : '/app'}`
         )
         if (role === 'student' && (!permitted || route === '/app')) {
           await expect(page.locator('h1')).toHaveText('นักศึกษาทดสอบ')
@@ -162,9 +169,7 @@ test('general settings preserve failures, retry, and prevent saving unloaded con
   await expect(
     page.getByText('โหลดข้อมูลจังหวัดไม่สำเร็จ', { exact: true })
   ).toHaveCount(0)
-  await page
-    .getByRole('button', { name: 'ประเภทสถานประกอบการ (Company Types)' })
-    .click()
+  await page.getByRole('button', { name: /^ประเภทสถานประกอบการ \d/ }).click()
   await expect(
     page.getByRole('button', { name: 'บันทึกประเภทสถานประกอบการ' }).last()
   ).toBeDisabled()
@@ -182,23 +187,28 @@ test('dropdown labels, keyboard, required validation and modal focus', async ({
 }) => {
   await page.goto('/app/audit')
   await page.waitForLoadState('networkidle')
-  const trigger = page.getByRole('button', { name: 'หมวด Action', exact: true })
+  const trigger = page.getByRole('button', {
+    name: 'ประเภทการกระทำ',
+    exact: true
+  })
   await trigger.focus()
   await trigger.press('ArrowDown')
   const search = page.getByRole('searchbox', {
-    name: 'หมวด Action ค้นหา',
+    name: 'ประเภทการกระทำ ค้นหา',
     exact: true
   })
   await expect(search).toBeFocused()
-  await search.fill('Auth')
+  await search.fill('ระบบ')
   await expect(
-    page.getByRole('button', { name: 'ล้างการค้นหา: หมวด Action' })
+    page.getByRole('button', { name: 'ล้างการค้นหา: ประเภทการกระทำ' })
   ).toBeVisible()
-  await page.getByRole('button', { name: 'ล้างการค้นหา: หมวด Action' }).click()
+  await page
+    .getByRole('button', { name: 'ล้างการค้นหา: ประเภทการกระทำ' })
+    .click()
   await expect(search).toBeFocused()
   await search.press('ArrowDown')
   await expect(
-    page.getByRole('button', { name: 'ทุก Action', exact: true })
+    page.getByRole('button', { name: 'ทุกการกระทำ', exact: true })
   ).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
@@ -208,7 +218,9 @@ test('dropdown labels, keyboard, required validation and modal focus', async ({
   await expect(trigger).toBeFocused()
   await page.goto('/app/students')
   await page.waitForLoadState('networkidle')
-  const add = page.getByRole('button', { name: 'เพิ่มข้อมูลด้วยตัวเอง' })
+  const add = page.getByRole('button', {
+    name: 'เพิ่มข้อมูลด้วยตัวเอง'
+  })
   await add.click()
   const dialog = page.getByRole('dialog')
   const school = dialog.getByRole('button', { name: 'สำนักวิชา', exact: true })
@@ -240,12 +252,25 @@ test('dropdown labels, keyboard, required validation and modal focus', async ({
   await expect(add).toBeFocused()
 })
 
+// Support has no backend (owner decision, 7603a0d): it prepares an email draft
+// for the person to send, so the page must never claim staff received it.
 test('support does not report delivery without a backend', async ({ page }) => {
   await page.goto('/app/support')
-  await expect(page.getByText('ช่องทางส่งคำขอยังไม่พร้อมใช้งาน')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page
+    .getByPlaceholder('ระบุหัวข้อเรื่องที่ต้องการติดต่อ...')
+    .fill('QA subject')
+  await page
+    .getByPlaceholder('อธิบายรายละเอียดปัญหาหรือคำถามที่ต้องการให้ช่วยเหลือ...')
+    .fill('QA message')
+  await page
+    .getByRole('button', { name: 'ส่งข้อความถึงฝ่ายสนับสนุน', exact: true })
+    .click()
+  const draft = page.getByRole('dialog')
+  await expect(draft).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'ส่งข้อความถึงฝ่ายสนับสนุน' })
-  ).toBeDisabled()
+    draft.getByRole('link', { name: /เปิดส่งด้วย Gmail/ })
+  ).toHaveAttribute('href', /mail\.google\.com.*QA%20subject/)
   await expect(
     page.getByText('เจ้าหน้าที่ผู้ดูแลระบบได้รับข้อความแล้ว')
   ).toHaveCount(0)
@@ -283,7 +308,7 @@ test('email and academic errors remain retryable without editing unloaded data',
   await page
     .getByRole('link', { name: 'สำนักวิชาและหลักสูตร', exact: true })
     .click()
-  await page.getByRole('button', { name: /^รายวิชา \(Courses\)/ }).click()
+  await page.getByRole('button', { name: /^รายวิชา \d/ }).click()
   await expect(
     page.getByRole('button', { name: 'ลองโหลดรายวิชาใหม่' })
   ).toBeVisible()
@@ -414,10 +439,14 @@ test('SMTP failure hides unloaded settings and retry restores the editor', async
   expect(writes).toBe(0)
 })
 
-test('failed session refresh preserves the English login route', async ({
+test('failed session refresh keeps English on the login page', async ({
+  context,
   page
 }) => {
-  await page.goto('/en/app/support')
+  await context.addCookies([
+    { name: 'i18n_locale', value: 'en', url: 'http://127.0.0.1:18080' }
+  ])
+  await page.goto('/app/support')
   await page.waitForLoadState('networkidle')
   await page.route('**/api/v2/system-settings/provinces', (route) =>
     route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } })
@@ -425,8 +454,31 @@ test('failed session refresh preserves the English login route', async ({
   await page.route('**/api/v2/auth/refresh', (route) =>
     route.fulfill({ status: 401, json: { code: 'SESSION_EXPIRED' } })
   )
-  await page.getByRole('link', { name: 'ตั้งค่าระบบ', exact: true }).click()
-  await expect(page).toHaveURL('http://127.0.0.1:18080/en/login')
+  await page.getByRole('link', { name: 'System settings', exact: true }).click()
+  await expect(page).toHaveURL('http://127.0.0.1:18080/login')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+})
+
+test('language switcher changes the UI language and remembers it', async ({
+  page
+}) => {
+  await page.goto('/app/support')
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'th')
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  // The switch reloads the page; wait for hydration before the next click.
+  await page.waitForLoadState('networkidle')
+  await expect(
+    page.getByRole('link', { name: 'Help and support' }).first()
+  ).toBeVisible()
+  await page.reload()
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await page
+    .getByRole('button', { name: 'ภาษาไทย (Thai)', exact: true })
+    .click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'th')
 })
 
 test('mobile menu opens, navigates, and returns focus after Escape', async ({
@@ -435,7 +487,7 @@ test('mobile menu opens, navigates, and returns focus after Escape', async ({
   test.setTimeout(60_000)
   for (const width of [360, 768]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/en/app/support')
+    await page.goto('/app/support')
     await page.waitForLoadState('networkidle')
     const toggle = page.getByRole('button', {
       name: 'เปิดเมนูหลัก',
@@ -450,7 +502,7 @@ test('mobile menu opens, navigates, and returns focus after Escape', async ({
     await expect(toggle).toBeFocused()
     await toggle.click()
     await menu.getByRole('link', { name: 'นักศึกษา', exact: true }).click()
-    await expect(page).toHaveURL('http://127.0.0.1:18080/en/app/students')
+    await expect(page).toHaveURL('http://127.0.0.1:18080/app/students')
     await expect(menu).toHaveCount(0)
     expect(
       await page.evaluate(
@@ -462,6 +514,6 @@ test('mobile menu opens, navigates, and returns focus after Escape', async ({
     )
     await toggle.click()
     await menu.getByRole('button', { name: 'ออกจากระบบ', exact: true }).click()
-    await expect(page).toHaveURL('http://127.0.0.1:18080/en/login')
+    await expect(page).toHaveURL('http://127.0.0.1:18080/login')
   }
 })

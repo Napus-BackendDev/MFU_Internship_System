@@ -18,6 +18,7 @@ import { UseInterceptors, UploadedFile } from '@nestjs/common'
 
 import { RequirePermissions } from '../auth/auth.decorators.js'
 import type { AuthenticatedRequest } from '../common/http.js'
+import { decodeUploadFilename } from '../common/upload-filename.js'
 import { MembersService } from './members.service.js'
 import { StudentImportService } from './student-import.service.js'
 
@@ -146,6 +147,8 @@ const studentSchema = z.object({
     .optional(),
   admissionYear: z.number().int().min(2000).optional(),
   academicYear: z.number().int().min(2000).optional(),
+  internshipStartsAt: z.coerce.date().optional(),
+  internshipEndsAt: z.coerce.date().optional(),
   status: z.enum(['active', 'archived']).default('active')
 })
 const organizationSchema = z.object({
@@ -232,30 +235,14 @@ export class MembersController {
         }
       ])
     }
-    const decodedFilename = (() => {
-      if (/[\u0E00-\u0E7F]/.test(file.originalname)) {
-        return file.originalname
-      }
-      try {
-        const fixed = Buffer.from(file.originalname, 'latin1').toString('utf8')
-        if (
-          fixed &&
-          !fixed.includes('\ufffd') &&
-          !/[\u00C0-\u00FF]/.test(fixed)
-        )
-          return fixed
-      } catch {
-        // ignore
-      }
-      return file.originalname
-    })()
+    const decodedFilename = decodeUploadFilename(file.originalname)
     return this.importService.preview(
       request.actor!,
       decodedFilename,
       file.buffer,
       z
         .object({
-          mode: z.enum(['students', 'contacts']).default('students'),
+          mode: z.enum(['students', 'contacts']).optional(),
           academicTermId: z
             .string()
             .regex(/^[a-f\d]{24}$/i)

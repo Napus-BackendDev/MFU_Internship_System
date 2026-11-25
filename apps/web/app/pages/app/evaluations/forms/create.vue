@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import { sortEvaluationSections } from '@internship/shared-types'
+import { friendlyApiMessage } from '~/utils/api-error'
+
+const { t } = useI18n()
+const { localized, messageLocale } = useLocalizedText()
 
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
@@ -234,10 +239,13 @@ const formInfoSchema = z.object({
   code: z
     .string()
     .trim()
-    .min(1, 'กรุณาระบุรหัสแบบฟอร์ม')
-    .max(40, 'รหัสต้องไม่เกิน 40 ตัวอักษร'),
-  nameTh: z.string().trim().min(1, 'กรุณาระบุชื่อแบบฟอร์มภาษาไทย'),
-  nameEn: z.string().trim().min(1, 'กรุณาระบุชื่อแบบฟอร์มภาษาอังกฤษ')
+    .min(1, t('formEditor.pleaseEnterTheFormCode'))
+    .max(40, t('formEditor.theCodeMustBe40Characters')),
+  nameTh: z.string().trim().min(1, t('formEditor.pleaseEnterTheThaiFormName')),
+  nameEn: z
+    .string()
+    .trim()
+    .min(1, t('formEditor.pleaseEnterTheEnglishFormName'))
 })
 
 function getSchoolSection(schoolId: string): Section | undefined {
@@ -300,7 +308,7 @@ function isProgramAssignedToAnotherSection(
 
 function getSchoolProgramStatus(schoolId: string): SchoolProgramStatus {
   const school = schoolMap.value.get(schoolId)
-  const schoolName = school?.name.th || 'ไม่ทราบสำนักวิชา'
+  const schoolName = school?.name.th || t('formEditor.unknownSchool')
   const schoolCode = school?.schoolCode || ''
   const programs = getSchoolPrograms(schoolId)
   const sections = getSchoolSections(schoolId)
@@ -792,7 +800,8 @@ const SCHOOL_PRESETS: Record<string, PresetCriteria> = {
 
 function initNewForm() {
   editorForm.isNew = true
-  editorForm.code = `EVAL-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`
+  // The code is internal only (not shown); time-based so new forms do not collide.
+  editorForm.code = `EVAL-${Date.now().toString(36).toUpperCase()}`
   editorForm.nameTh = ''
   editorForm.nameEn = ''
 
@@ -876,7 +885,7 @@ function initNewForm() {
           en: 'Student Strengths and Commendable Professional Qualities'
         },
         type: 'text',
-        required: false,
+        required: true,
         weight: 0
       },
       {
@@ -886,7 +895,7 @@ function initNewForm() {
           en: 'Areas for Improvement and Guidance for Future Career Growth'
         },
         type: 'text',
-        required: false,
+        required: true,
         weight: 0
       }
     ]
@@ -941,7 +950,7 @@ function addQuestion(section: Section) {
     id: `q_${Date.now()}`,
     label: { th: '', en: '' },
     type: section.category === 'suggestion' ? 'text' : 'rating',
-    required: section.category !== 'suggestion',
+    required: true,
     weight: section.category === 'suggestion' ? 0 : 1,
     scaleMin: 1,
     scaleMax: 5
@@ -1012,8 +1021,10 @@ function applySchoolPreset(school: School, silent = false) {
 
   if (!silent) {
     toast.add({
-      title: 'โหลดแม่แบบสำเร็จ',
-      description: `เพิ่มเกณฑ์มาตรฐานสำหรับ ${school.name.th} เรียบร้อยแล้ว`,
+      title: t('formEditor.templateLoaded'),
+      description: t('formEditor.addedTheStandardCriteriaForP0', {
+        p0: school.name.th
+      }),
       color: 'success'
     })
   }
@@ -1027,8 +1038,10 @@ function applyAllSchoolPresets() {
     appliedCount++
   }
   toast.add({
-    title: 'โหลดแม่แบบครบทุกสำนักวิชาแล้ว',
-    description: `อัปเดตเกณฑ์มาตรฐานครบ ${appliedCount} สำนักวิชาเรียบร้อยแล้ว`,
+    title: t('formEditor.templatesLoadedForEverySchool'),
+    description: t('formEditor.updatedTheStandardCriteriaForP0', {
+      p0: appliedCount
+    }),
     color: 'success'
   })
 }
@@ -1176,8 +1189,10 @@ function useSharedCriteriaForSchool(schoolId: string): void {
     (section) => !removed.has(section.id)
   )
   toast.add({
-    title: 'ใช้เกณฑ์เดียวกันทุกหลักสูตรแล้ว',
-    description: `ทุกหลักสูตรใน${school?.name.th || 'สำนักวิชานี้'}ใช้เกณฑ์ชุดเดียวกัน`,
+    title: t('formEditor.sameCriteriaForEveryProgram'),
+    description: t('formEditor.everyProgramInP0NowUses', {
+      p0: localized(school?.name) || t('formEditor.thisSchool')
+    }),
     color: 'success'
   })
 }
@@ -1199,8 +1214,8 @@ function handleExecuteCopyCriteria() {
   const sourceSec = getSchoolSection(copySourceSchoolId.value)
   if (!sourceSec || !sourceSec.questions.length) {
     toast.add({
-      title: 'ไม่มีเกณฑ์ต้นฉบับ',
-      description: 'สำนักวิชาต้นทางยังไม่มีข้อคำถามให้คัดลอก',
+      title: t('formEditor.noSourceCriteria'),
+      description: t('formEditor.theSourceSchoolHasNoQuestions'),
       color: 'warning'
     })
     return
@@ -1231,8 +1246,11 @@ function handleExecuteCopyCriteria() {
 
   isCopyModalOpen.value = false
   toast.add({
-    title: 'คัดลอกเกณฑ์สำเร็จ!',
-    description: `คัดลอก ${sourceSec.questions.length} ข้อคำถามมายัง ${targetSchool.name.th} เรียบร้อยแล้ว`,
+    title: t('formEditor.criteriaCopied'),
+    description: t('formEditor.copiedP0QuestionsToP1', {
+      p0: sourceSec.questions.length,
+      p1: targetSchool.name.th
+    }),
     color: 'success'
   })
 }
@@ -1247,8 +1265,10 @@ async function handleSaveForm() {
 
   if (!infoValidation.success) {
     toast.add({
-      title: 'ข้อมูลไม่ถูกต้อง',
-      description: infoValidation.error.issues[0]?.message ?? 'กรุณากรอกข้อมูล',
+      title: t('formEditor.invalidData'),
+      description:
+        infoValidation.error.issues[0]?.message ??
+        t('formEditor.pleaseFillInTheDetails'),
       color: 'error'
     })
     return
@@ -1256,8 +1276,8 @@ async function handleSaveForm() {
 
   if (editorForm.sections.length === 0) {
     toast.add({
-      title: 'กรุณาเพิ่มหมวดคำถาม',
-      description: 'แบบฟอร์มต้องมีหมวดคำถามอย่างน้อย 1 หมวด',
+      title: t('formEditor.pleaseAddASection'),
+      description: t('formEditor.theFormNeedsAtLeastOne'),
       color: 'error'
     })
     return
@@ -1266,24 +1286,28 @@ async function handleSaveForm() {
   for (const [i, sec] of editorForm.sections.entries()) {
     if (!sec.title.th.trim()) {
       toast.add({
-        title: 'ชื่อหมวดคำถามไม่ถูกต้อง',
-        description: `กรุณากรอกชื่อภาษาไทยสำหรับหมวดที่ ${i + 1}`,
+        title: t('formEditor.invalidSectionName'),
+        description: t('formEditor.pleaseEnterTheThaiNameOf', { p0: i + 1 }),
         color: 'error'
       })
       return
     }
     if (sec.category === 'special' && !sec.schoolId) {
       toast.add({
-        title: 'หมวดพิเศษต้องเลือกสำนักวิชา',
-        description: `กรุณาเลือกสำนักวิชาสังกัดสำหรับหมวด "${sec.title.th}"`,
+        title: t('formEditor.aSpecializedSectionNeedsASchool'),
+        description: t('formEditor.pleaseChooseTheSchoolForThe', {
+          p0: sec.title.th
+        }),
         color: 'error'
       })
       return
     }
     if (sec.questions.length === 0) {
       toast.add({
-        title: 'หมวดคำถามว่างเปล่า',
-        description: `หมวด "${sec.title.th}" ต้องมีข้อคำถามอย่างน้อย 1 ข้อ`,
+        title: t('formEditor.emptySection'),
+        description: t('formEditor.theSectionP0NeedsAtLeast', {
+          p0: sec.title.th
+        }),
         color: 'error'
       })
       return
@@ -1291,16 +1315,21 @@ async function handleSaveForm() {
     for (const [qIdx, q] of sec.questions.entries()) {
       if (!q.label.th.trim()) {
         toast.add({
-          title: 'ข้อคำถามยังไม่มีข้อความ',
-          description: `กรุณากรอกข้อคำถามภาษาไทยข้อที่ ${qIdx + 1} ในหมวด "${sec.title.th}" หรือลบข้อนั้นออก`,
+          title: t('formEditor.aQuestionHasNoText'),
+          description: t('formEditor.enterTheThaiTextForQuestion', {
+            p0: qIdx + 1,
+            p1: sec.title.th
+          }),
           color: 'error'
         })
         return
       }
       if (q.type === 'rating' && q.weight !== undefined && q.weight > 2) {
         toast.add({
-          title: 'ค่าน้ำหนักไม่ถูกต้อง',
-          description: `ข้อคำถาม "${q.label.th || q.label.en}" มีค่าน้ำหนักมากกว่า 2 (ระบบกำหนดน้ำหนักต้องไม่เกิน 2)`,
+          title: t('formEditor.invalidWeight'),
+          description: t('formEditor.theQuestionP0HasAWeight', {
+            p0: q.label.th || q.label.en
+          }),
           color: 'error'
         })
         return
@@ -1334,56 +1363,61 @@ async function handleSaveForm() {
       })
     }
 
-    const sectionsPayload = editorForm.sections.map((sec, sIdx) => ({
-      id: sec.id || `sec_${sIdx + 1}`,
-      title: {
-        th: sec.title.th.trim(),
-        en: sec.title.en.trim() || sec.title.th.trim()
-      },
-      category: sec.category,
-      schoolId: sec.category === 'special' ? sec.schoolId : undefined,
-      programId: sec.category === 'special' ? sec.programId : undefined,
-      questions: sec.questions.map((q, qIdx) => ({
-        id: q.id || `q_${sIdx + 1}_${qIdx + 1}`,
-        // English is optional for staff; the API stores the Thai text in its place.
-        label: {
-          th: q.label.th.trim(),
-          en: q.label.en.trim() || q.label.th.trim()
+    const sectionsPayload = sortEvaluationSections(editorForm.sections).map(
+      (sec, sIdx) => ({
+        id: sec.id || `sec_${sIdx + 1}`,
+        title: {
+          th: sec.title.th.trim(),
+          en: sec.title.en.trim() || sec.title.th.trim()
         },
-        type: q.type,
-        required: q.required,
-        weight: q.type === 'rating' ? (q.weight ?? 1) : undefined,
-        scaleMin: q.type === 'rating' ? (q.scaleMin ?? 1) : undefined,
-        scaleMax: q.type === 'rating' ? (q.scaleMax ?? 5) : undefined
-      }))
-    }))
+        category: sec.category,
+        schoolId:
+          sec.category === 'special' ? sec.schoolId || undefined : undefined,
+        programId:
+          sec.category === 'special' ? sec.programId || undefined : undefined,
+        questions: sec.questions.map((q, qIdx) => ({
+          id: q.id || `q_${sIdx + 1}_${qIdx + 1}`,
+          // English is optional for staff; the API stores the Thai text in its place.
+          label: {
+            th: q.label.th.trim(),
+            en: q.label.en.trim() || q.label.th.trim()
+          },
+          type: q.type,
+          required: true,
+          weight: q.type === 'rating' ? (q.weight ?? 1) : undefined,
+          scaleMin: q.type === 'rating' ? (q.scaleMin ?? 1) : undefined,
+          scaleMax: q.type === 'rating' ? (q.scaleMax ?? 5) : undefined
+        }))
+      })
+    )
 
-    if (selectedVersion.value && selectedVersion.value.status === 'draft') {
-      await api(`/competency-set-versions/${selectedVersion.value.id}`, {
-        method: 'PATCH',
-        body: { sections: sectionsPayload }
-      })
-    } else {
-      await api(`/competency-sets/${formId}/versions`, {
-        method: 'POST',
-        body: { sections: sectionsPayload }
-      })
-    }
+    // Stay in the editor on the saved Draft so it can be published right away.
+    selectedVersion.value =
+      selectedVersion.value && selectedVersion.value.status === 'draft'
+        ? await api<CompetencyVersion>(
+            `/competency-set-versions/${selectedVersion.value.id}`,
+            { method: 'PATCH', body: { sections: sectionsPayload } }
+          )
+        : await api<CompetencyVersion>(`/competency-sets/${formId}/versions`, {
+            method: 'POST',
+            body: { sections: sectionsPayload }
+          })
 
     toast.add({
-      title: 'บันทึกแบบฟอร์มสำเร็จ',
-      description: `แบบฟอร์ม ${editorForm.nameTh} ถูกบันทึกเรียบร้อยแล้ว`,
+      title: t('formEditor.formSaved'),
+      description: t('formEditor.savedP0AsADraftClick', {
+        p0: editorForm.nameTh
+      }),
       color: 'success'
     })
-
-    await navigateTo('/app/evaluations/forms')
   } catch (err: unknown) {
     const errorMsg =
-      err && typeof err === 'object' && 'message' in err
+      friendlyApiMessage(err, messageLocale.value) ??
+      (err && typeof err === 'object' && 'message' in err
         ? String(err.message)
-        : 'เกิดข้อผิดพลาดในการบันทึกแบบฟอร์ม'
+        : t('formEditor.couldNotSaveTheForm'))
     toast.add({
-      title: 'บันทึกไม่สำเร็จ',
+      title: t('formEditor.saveFailed'),
       description: errorMsg,
       color: 'error'
     })
@@ -1399,18 +1433,19 @@ async function handlePublishVersion(versionId: string) {
       method: 'POST'
     })
     toast.add({
-      title: 'เผยแพร่แบบฟอร์มสำเร็จ',
-      description: 'แบบฟอร์มนี้เปิดใช้งานสำหรับรอบประเมินแล้ว',
+      title: t('formEditor.formPublished'),
+      description: t('formEditor.theFormCanNowBeUsed'),
       color: 'success'
     })
     await navigateTo('/app/evaluations/forms')
   } catch (err: unknown) {
     const errorMsg =
-      err && typeof err === 'object' && 'message' in err
+      friendlyApiMessage(err, messageLocale.value) ??
+      (err && typeof err === 'object' && 'message' in err
         ? String(err.message)
-        : 'เกิดข้อผิดพลาดในการเผยแพร่แบบฟอร์ม'
+        : t('formEditor.couldNotPublishTheForm'))
     toast.add({
-      title: 'เผยแพร่ไม่สำเร็จ',
+      title: t('formEditor.publishFailed'),
       description: errorMsg,
       color: 'error'
     })
@@ -1448,8 +1483,14 @@ onMounted(async () => {
           programId: sec.programId || ''
         }))
       } else {
-        selectedVersion.value = null
-        editorForm.sections = []
+        // A set whose first save failed has no version; start from the same
+        // default questions a new form gets instead of an empty editor.
+        initNewForm()
+        selectedForm.value = form
+        editorForm.isNew = false
+        editorForm.code = form.code
+        editorForm.nameTh = form.name.th
+        editorForm.nameEn = form.name.en
       }
       ensureGeneralSection()
 
@@ -1458,8 +1499,8 @@ onMounted(async () => {
       }
     } catch {
       toast.add({
-        title: 'โหลดแบบฟอร์มไม่สำเร็จ',
-        description: 'ไม่พบข้อมูลแบบฟอร์มที่ระบุ',
+        title: t('formEditor.couldNotLoadTheForm'),
+        description: t('formEditor.theFormWasNotFound'),
         color: 'error'
       })
       initNewForm()
@@ -1486,8 +1527,8 @@ onMounted(async () => {
           color="neutral"
           size="sm"
           class="shrink-0"
-          aria-label="กลับไปหน้ารายการแบบฟอร์ม"
-          title="กลับไปหน้ารายการแบบฟอร์ม"
+          :aria-label="$t('formEditor.backToForms')"
+          :title="$t('formEditor.backToForms')"
         />
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
@@ -1499,20 +1540,25 @@ onMounted(async () => {
             <h1 class="text-xl sm:text-2xl font-bold text-highlighted truncate">
               {{
                 editorForm.isNew
-                  ? 'สร้างแบบฟอร์มการประเมินใหม่'
-                  : `แก้ไขแบบฟอร์ม: ${editorForm.code}`
+                  ? $t('formEditor.createANewEvaluationForm')
+                  : $t('formEditor.editFormP0', {
+                      p0: editorForm.nameTh || editorForm.code
+                    })
               }}
             </h1>
             <UBadge
               :color="editorForm.isNew ? 'primary' : 'neutral'"
-              :label="editorForm.isNew ? 'แบบร่างใหม่' : editorForm.code"
+              :label="
+                editorForm.isNew
+                  ? $t('formEditor.newDraft')
+                  : $t('formEditor.editing')
+              "
               size="xs"
               variant="subtle"
             />
           </div>
           <p class="mt-1 text-xs sm:text-sm text-muted">
-            กำหนดเกณฑ์ประเมินสมรรถนะ หมวดทั่วไป (Core), หมวดเฉพาะสำนักวิชา
-            (School Hub) และหมวดคำแนะนำ (Suggestion)
+            {{ $t('formEditor.setTheGeneralSchoolSpecificAnd') }}
           </p>
         </div>
       </div>
@@ -1521,7 +1567,7 @@ onMounted(async () => {
         <UButton
           color="neutral"
           icon="i-lucide-eye"
-          label="จำลองมุมมองจริง (Live Simulator)"
+          :label="$t('formEditor.livePreview')"
           size="sm"
           variant="outline"
           @click="editorActiveTab = 'simulator'"
@@ -1529,7 +1575,11 @@ onMounted(async () => {
         <UButton
           color="primary"
           icon="i-lucide-save"
-          :label="editorForm.isNew ? 'บันทึกแบบฟอร์ม' : 'บันทึกการแก้ไข'"
+          :label="
+            editorForm.isNew
+              ? $t('formEditor.saveForm')
+              : $t('formEditor.saveChanges')
+          "
           :loading="saving"
           size="sm"
           @click="handleSaveForm"
@@ -1568,9 +1618,13 @@ onMounted(async () => {
               >1</span
             >
             <UIcon name="i-lucide-layers" class="size-4 text-primary" />
-            <span>ข้อมูลแบบฟอร์ม & หมวดทั่วไป (Core)</span>
+            <span>{{ $t('formEditor.formDetailsGeneralSection') }}</span>
             <UBadge
-              :label="`${generalSection?.questions.length || 0} ข้อ`"
+              :label="
+                $t('formEditor.p0Questions', {
+                  p0: generalSection?.questions.length || 0
+                })
+              "
               size="xs"
               variant="subtle"
             />
@@ -1597,10 +1651,15 @@ onMounted(async () => {
               >2</span
             >
             <UIcon name="i-lucide-sparkles" class="size-4 text-secondary" />
-            <span>หมวดเฉพาะสำนักวิชา (School Hub)</span>
+            <span>{{ $t('formEditor.schoolSections') }}</span>
             <UBadge
               :color="configuredSchoolsCount > 0 ? 'secondary' : 'neutral'"
-              :label="`เลือกไว้ ${configuredSchoolsCount} สำนักวิชา (${specialSections.length} หมวด)`"
+              :label="
+                $t('formEditor.p0SchoolsSelectedP1Sections', {
+                  p0: configuredSchoolsCount,
+                  p1: specialSections.length
+                })
+              "
               size="xs"
               variant="subtle"
             />
@@ -1630,9 +1689,11 @@ onMounted(async () => {
               name="i-lucide-message-square"
               class="size-4 text-amber-500"
             />
-            <span>หมวดคำแนะนำ (Suggestion)</span>
+            <span>{{ $t('formEditor.suggestionSection') }}</span>
             <UBadge
-              :label="`${suggestionSections.length} หมวด`"
+              :label="
+                $t('formEditor.p0Sections', { p0: suggestionSections.length })
+              "
               size="xs"
               color="warning"
               variant="subtle"
@@ -1652,7 +1713,7 @@ onMounted(async () => {
           @click="editorActiveTab = 'simulator'"
         >
           <UIcon name="i-lucide-eye" class="size-3.5" />
-          <span>จำลองมุมมองจริง (Live Simulator)</span>
+          <span>{{ $t('formEditor.livePreview') }}</span>
         </button>
       </div>
     </div>
@@ -1666,7 +1727,7 @@ onMounted(async () => {
           name="i-lucide-loader"
           class="size-8 animate-spin mx-auto mb-3"
         />
-        <p class="font-medium">กำลังโหลดข้อมูลแบบฟอร์ม...</p>
+        <p class="font-medium">{{ $t('formEditor.loadingTheForm') }}</p>
       </div>
 
       <!-- ================================================================= -->
@@ -1680,45 +1741,28 @@ onMounted(async () => {
               class="text-xs font-bold text-highlighted flex items-center gap-2"
             >
               <UIcon name="i-lucide-info" class="size-4 text-primary" />
-              <span>ข้อมูลทั่วไปของแบบฟอร์ม (Form Information)</span>
+              <span>{{ $t('formEditor.formInformation') }}</span>
             </h3>
             <span class="text-[11px] text-muted">
-              ทุกคนในทุกสำนักวิชาจะได้รับเกณฑ์ในหมวดนี้เหมือนกันทั้งหมด (General
-              Core Competencies)
+              {{ $t('formEditor.everyStudentInEverySchoolGets') }}
             </span>
           </div>
 
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label
-                for="form-code-input"
-                class="block text-xs font-semibold text-highlighted"
-              >
-                รหัสแบบฟอร์ม <span class="text-error">*</span>
-              </label>
-              <input
-                id="form-code-input"
-                v-model="editorForm.code"
-                type="text"
-                aria-label="รหัสแบบฟอร์ม"
-                :disabled="!editorForm.isNew"
-                placeholder="เช่น EVAL-2026-ALL"
-                class="mt-1 h-9 w-full rounded-lg border border-default bg-default px-3 font-mono text-xs uppercase text-highlighted focus:border-primary focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
-              />
-            </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label
                 for="form-name-th-input"
                 class="block text-xs font-semibold text-highlighted"
               >
-                ชื่อแบบฟอร์มภาษาไทย <span class="text-error">*</span>
+                {{ $t('formEditor.thaiFormName') }}
+                <span class="text-error">*</span>
               </label>
               <input
                 id="form-name-th-input"
                 v-model="editorForm.nameTh"
                 type="text"
-                aria-label="ชื่อแบบฟอร์มภาษาไทย"
-                placeholder="เช่น แบบประเมินการฝึกงานประจำปี 2026"
+                :aria-label="$t('formEditor.thaiFormName')"
+                :placeholder="$t('formEditor.eG2026')"
                 class="mt-1 h-9 w-full rounded-lg border border-default bg-default px-3 text-xs text-highlighted focus:border-primary focus:outline-none"
               />
             </div>
@@ -1727,14 +1771,15 @@ onMounted(async () => {
                 for="form-name-en-input"
                 class="block text-xs font-semibold text-highlighted"
               >
-                ชื่อแบบฟอร์มภาษาอังกฤษ <span class="text-error">*</span>
+                {{ $t('formEditor.englishFormName') }}
+                <span class="text-error">*</span>
               </label>
               <input
                 id="form-name-en-input"
                 v-model="editorForm.nameEn"
                 type="text"
-                aria-label="ชื่อแบบฟอร์มภาษาอังกฤษ"
-                placeholder="เช่น Internship Evaluation Form 2026"
+                :aria-label="$t('formEditor.englishFormName')"
+                :placeholder="$t('formEditor.eGInternshipEvaluationForm2026')"
                 class="mt-1 h-9 w-full rounded-lg border border-default bg-default px-3 text-xs text-highlighted focus:border-primary focus:outline-none"
               />
             </div>
@@ -1753,18 +1798,18 @@ onMounted(async () => {
               <div class="flex-1 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label class="block text-[11px] font-semibold text-primary">
-                    ชื่อหมวดทั่วไป (ภาษาไทย)
+                    {{ $t('formEditor.generalSectionNameThai') }}
                   </label>
                   <input
                     v-model="generalSection.title.th"
                     type="text"
-                    placeholder="เช่น ทักษะทางสังคมและการสื่อสาร (Soft Skills)"
+                    :placeholder="$t('formEditor.eG')"
                     class="mt-0.5 h-8 w-full rounded-md border border-default bg-default px-2.5 text-xs text-highlighted focus:border-primary focus:outline-none"
                   />
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-muted">
-                    ชื่อหมวด (ภาษาอังกฤษ)
+                    {{ $t('formEditor.sectionNameEnglish') }}
                   </label>
                   <input
                     v-model="generalSection.title.en"
@@ -1779,7 +1824,7 @@ onMounted(async () => {
                 <UButton
                   color="primary"
                   icon="i-lucide-plus"
-                  label="เพิ่มข้อคำถาม"
+                  :label="$t('formEditor.addQuestion')"
                   size="xs"
                   variant="subtle"
                   @click="addQuestion(generalSection)"
@@ -1805,7 +1850,7 @@ onMounted(async () => {
                     <input
                       v-model="q.label.th"
                       type="text"
-                      placeholder="คำถามภาษาไทย เช่น ความตรงต่อเวลาในการเข้างาน..."
+                      :placeholder="$t('formEditor.thaiQuestionEG')"
                       class="h-8 rounded-md border border-default bg-default px-2.5 text-xs text-highlighted focus:border-primary focus:outline-none"
                     />
                     <input
@@ -1820,7 +1865,7 @@ onMounted(async () => {
                     icon="i-lucide-trash-2"
                     size="xs"
                     variant="ghost"
-                    title="ลบข้อนี้"
+                    :title="$t('formEditor.deleteThisQuestion')"
                     @click="removeQuestion(generalSection, qIndex)"
                   />
                 </div>
@@ -1831,16 +1876,22 @@ onMounted(async () => {
                 >
                   <div class="flex items-center gap-3">
                     <div class="flex items-center gap-1.5">
-                      <span class="font-medium text-muted">รูปแบบ:</span>
+                      <span class="font-medium text-muted">{{
+                        $t('formEditor.type')
+                      }}</span>
                       <select
                         v-model="q.type"
                         class="h-6 rounded border border-default bg-default px-1.5 text-[11px] text-highlighted"
                       >
                         <option value="rating">
-                          ⭐️ มาตราส่วนคะแนน (Rating)
+                          {{ $t('formEditor.ratingScale') }}
                         </option>
-                        <option value="text">📝 ความเห็นปลายเปิด (Text)</option>
-                        <option value="boolean">☑️ ใช่/ไม่ใช่ (Yes/No)</option>
+                        <option value="text">
+                          {{ $t('formEditor.openText') }}
+                        </option>
+                        <option value="boolean">
+                          {{ $t('formEditor.yesNo') }}
+                        </option>
                       </select>
                     </div>
 
@@ -1848,13 +1899,15 @@ onMounted(async () => {
                       v-if="q.type === 'rating'"
                       class="flex items-center gap-1"
                     >
-                      <span class="font-medium text-muted">คะแนน:</span>
+                      <span class="font-medium text-muted">{{
+                        $t('formEditor.score')
+                      }}</span>
                       <input
                         v-model.number="q.scaleMin"
                         type="number"
                         class="h-6 w-10 rounded border border-default bg-default px-1 text-center text-[11px]"
                       />
-                      <span>ถึง</span>
+                      <span>{{ $t('formEditor.to') }}</span>
                       <input
                         v-model.number="q.scaleMax"
                         type="number"
@@ -1863,28 +1916,32 @@ onMounted(async () => {
                     </div>
 
                     <div class="flex items-center gap-1">
-                      <span class="font-medium text-muted">น้ำหนัก:</span>
+                      <span class="font-medium text-muted">{{
+                        $t('formEditor.weight')
+                      }}</span>
                       <input
                         v-model.number="q.weight"
                         type="number"
                         min="0.5"
                         max="2"
                         step="0.5"
-                        title="ค่าน้ำหนักต้องไม่เกิน 2"
+                        :title="$t('formEditor.weightMustNotExceed2')"
                         class="h-6 w-12 rounded border border-default bg-default px-1 text-center text-[11px]"
                       />
                     </div>
                   </div>
 
-                  <label class="flex items-center gap-1.5 cursor-pointer">
+                  <!-- Owner rule (2026-11-23): every question is mandatory. -->
+                  <label class="flex items-center gap-1.5">
                     <input
-                      v-model="q.required"
+                      :checked="true"
                       type="checkbox"
+                      disabled
                       class="size-3.5 rounded border-default text-primary"
                     />
-                    <span class="font-medium text-highlighted"
-                      >จำเป็นต้องตอบ</span
-                    >
+                    <span class="font-medium text-highlighted">{{
+                      $t('formEditor.required')
+                    }}</span>
                   </label>
                 </div>
               </div>
@@ -1906,13 +1963,12 @@ onMounted(async () => {
               name="i-lucide-sparkles"
               class="size-4 shrink-0 text-secondary"
             />
-            <span class="font-bold text-highlighted shrink-0"
-              >หมวดพิเศษเฉพาะสำนักวิชา (School Hub)</span
-            >
-            <span class="text-muted truncate hidden sm:inline"
-              >— ข้อคำถามจะแสดงผลเฉพาะนักศึกษาที่สังกัดสำนักวิชานั้นๆ
-              ผู้ประเมินจะเห็นเฉพาะข้อสอบตรงสาย</span
-            >
+            <span class="font-bold text-highlighted shrink-0">{{
+              $t('formEditor.schoolSpecificSections')
+            }}</span>
+            <span class="text-muted truncate hidden sm:inline">{{
+              $t('formEditor.theseQuestionsAppearOnlyForStudents')
+            }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             <UButton
@@ -1920,12 +1976,14 @@ onMounted(async () => {
               size="xs"
               variant="soft"
               icon="i-lucide-sparkles"
-              label="⚡ โหลดแม่แบบมาตรฐานทุกสำนักวิชา"
+              :label="$t('formEditor.loadStandardTemplatesForEverySchool')"
               @click="applyAllSchoolPresets"
             />
             <UBadge
               :color="configuredSchoolsCount > 0 ? 'success' : 'neutral'"
-              :label="`กำหนดแล้ว ${configuredSchoolsCount} สำนักวิชา`"
+              :label="
+                $t('formEditor.p0SchoolsSetUp', { p0: configuredSchoolsCount })
+              "
               size="xs"
               variant="subtle"
             />
@@ -1934,7 +1992,11 @@ onMounted(async () => {
                 (schoolsData?.items.length || 14) - configuredSchoolsCount > 0
               "
               color="neutral"
-              :label="`ไม่ได้ใช้ ${(schoolsData?.items.length || 14) - configuredSchoolsCount} สำนักวิชา (ไม่บังคับ)`"
+              :label="
+                $t('formEditor.p0SchoolsNotUsedOptional', {
+                  p0: (schoolsData?.items.length || 14) - configuredSchoolsCount
+                })
+              "
               size="xs"
               variant="subtle"
             />
@@ -1951,7 +2013,7 @@ onMounted(async () => {
               <UInput
                 v-model="schoolSearchQuery"
                 icon="i-lucide-search"
-                placeholder="ค้นหาสำนักวิชา..."
+                :placeholder="$t('formEditor.searchSchools')"
                 size="xs"
               />
               <div class="flex items-center gap-1 text-[11px]">
@@ -1965,7 +2027,8 @@ onMounted(async () => {
                   "
                   @click="schoolStatusFilter = 'all'"
                 >
-                  ทั้งหมด ({{ schoolsData?.items.length || 0 }})
+                  {{ $t('formEditor.all')
+                  }}{{ schoolsData?.items.length || 0 }})
                 </button>
                 <button
                   type="button"
@@ -1977,7 +2040,8 @@ onMounted(async () => {
                   "
                   @click="schoolStatusFilter = 'configured'"
                 >
-                  มีเกณฑ์ ({{ configuredSchoolsCount }})
+                  {{ $t('formEditor.withCriteria')
+                  }}{{ configuredSchoolsCount }})
                 </button>
                 <button
                   type="button"
@@ -1989,7 +2053,8 @@ onMounted(async () => {
                   "
                   @click="schoolStatusFilter = 'unconfigured'"
                 >
-                  ยังไม่ตั้ง ({{
+                  {{ $t('formEditor.notSet')
+                  }}{{
                     (schoolsData?.items.length || 0) - configuredSchoolsCount
                   }})
                 </button>
@@ -2030,7 +2095,7 @@ onMounted(async () => {
                           : 'text-highlighted'
                       "
                     >
-                      {{ school.name.th }}
+                      {{ localized(school.name) }}
                     </p>
                   </div>
                 </div>
@@ -2041,8 +2106,13 @@ onMounted(async () => {
                       isSchoolConfigured(school.id) &&
                       !getSchoolProgramStatus(school.id).isComplete
                     "
-                    color="error"
-                    :label="`⚠️ ขาด ${getSchoolProgramStatus(school.id).missingPrograms.length} สาขา`"
+                    color="warning"
+                    :label="
+                      $t('formEditor.p0ProgramsMissing', {
+                        p0: getSchoolProgramStatus(school.id).missingPrograms
+                          .length
+                      })
+                    "
                     size="xs"
                     variant="subtle"
                   />
@@ -2052,18 +2122,31 @@ onMounted(async () => {
                       getSchoolProgramStatus(school.id).isAllProgramsMode
                     "
                     color="success"
-                    :label="`ทุกหลักสูตร (${getSchoolQuestionsCount(school.id)})`"
+                    :label="
+                      $t('formEditor.allProgramsP0', {
+                        p0: getSchoolQuestionsCount(school.id)
+                      })
+                    "
                     size="xs"
                     variant="subtle"
                   />
                   <UBadge
                     v-else-if="isSchoolConfigured(school.id)"
                     color="success"
-                    :label="`ครบ ${getSchoolProgramStatus(school.id).configuredProgramsCount}/${getSchoolProgramStatus(school.id).totalPrograms} (${getSchoolQuestionsCount(school.id)})`"
+                    :label="
+                      $t('formEditor.completeP0P1P2', {
+                        p0: getSchoolProgramStatus(school.id)
+                          .configuredProgramsCount,
+                        p1: getSchoolProgramStatus(school.id).totalPrograms,
+                        p2: getSchoolQuestionsCount(school.id)
+                      })
+                    "
                     size="xs"
                     variant="subtle"
                   />
-                  <span v-else class="text-[11px] text-muted">ว่าง</span>
+                  <span v-else class="text-[11px] text-muted">{{
+                    $t('formEditor.empty')
+                  }}</span>
                 </div>
               </button>
             </div>
@@ -2088,7 +2171,10 @@ onMounted(async () => {
                   <h4
                     class="text-sm font-bold text-highlighted flex items-center gap-2"
                   >
-                    <span>สำนักวิชา{{ currentHubSchool.name.th }}</span>
+                    <span
+                      >{{ $t('formEditor.school')
+                      }}{{ localized(currentHubSchool.name) }}</span
+                    >
                     <UBadge
                       :color="
                         isSchoolConfigured(currentHubSchool.id)
@@ -2097,8 +2183,10 @@ onMounted(async () => {
                       "
                       :label="
                         isSchoolConfigured(currentHubSchool.id)
-                          ? `กำหนดแล้ว ${getSchoolQuestionsCount(currentHubSchool.id)} ข้อ`
-                          : 'ยังไม่กำหนดเกณฑ์'
+                          ? $t('formEditor.p0QuestionsSet', {
+                              p0: getSchoolQuestionsCount(currentHubSchool.id)
+                            })
+                          : $t('formEditor.noCriteriaYet')
                       "
                       size="xs"
                       variant="soft"
@@ -2118,10 +2206,10 @@ onMounted(async () => {
                   "
                   color="neutral"
                   icon="i-lucide-x"
-                  label="ไม่ใช้สำนักวิชานี้"
+                  :label="$t('formEditor.doNotUseThisSchool')"
                   size="xs"
                   variant="ghost"
-                  title="นำเกณฑ์ของสำนักวิชานี้ออกจากแบบฟอร์ม"
+                  :title="$t('formEditor.removeThisSchoolSCriteriaFrom')"
                   @click="
                     currentHubSchool &&
                     removeSchoolFromForm(currentHubSchool.id)
@@ -2130,10 +2218,10 @@ onMounted(async () => {
                 <UButton
                   color="secondary"
                   icon="i-lucide-sparkles"
-                  label="โหลดแม่แบบมาตรฐาน"
+                  :label="$t('formEditor.loadStandardTemplate')"
                   size="xs"
                   variant="subtle"
-                  title="เติมข้อคำถามมาตรฐานสำหรับสำนักวิชานี้อัตโนมัติ"
+                  :title="$t('formEditor.fillInStandardQuestionsForThis')"
                   @click="
                     currentHubSchool && applySchoolPreset(currentHubSchool)
                   "
@@ -2142,7 +2230,7 @@ onMounted(async () => {
                   v-if="schoolsWithCriteria.length > 0"
                   color="neutral"
                   icon="i-lucide-copy"
-                  label="คัดลอกจากสำนักวิชาอื่น..."
+                  :label="$t('formEditor.copyFromAnotherSchool')"
                   size="xs"
                   variant="outline"
                   @click="openCopyCriteriaModal"
@@ -2154,16 +2242,20 @@ onMounted(async () => {
                   "
                   color="warning"
                   icon="i-lucide-plus"
-                  :label="`เพิ่มหลักสูตร (${unassignedProgramsForCurrentSchool.length} ที่เหลือ)`"
+                  :label="
+                    $t('formEditor.addProgramP0Left', {
+                      p0: unassignedProgramsForCurrentSchool.length
+                    })
+                  "
                   size="xs"
                   variant="subtle"
-                  title="เพิ่มหมวดเกณฑ์สำหรับหลักสูตรอื่นในสำนักวิชานี้"
+                  :title="$t('formEditor.addASectionForAnotherProgram')"
                   @click="addProgramSectionForSchool(currentHubSchool.id)"
                 />
                 <UButton
                   color="primary"
                   icon="i-lucide-plus"
-                  label="เพิ่มคำถาม"
+                  :label="$t('formEditor.addQuestion2')"
                   size="xs"
                   @click="
                     currentHubSchool &&
@@ -2192,17 +2284,20 @@ onMounted(async () => {
                 />
                 <div class="min-w-0">
                   <p class="font-bold text-highlighted">
-                    สำนักวิชานี้ยังกำหนดหลักสูตรไม่ครบ (กำหนดแล้ว
+                    {{ $t('formEditor.notEveryProgramInThisSchool') }}
                     {{ currentHubSchoolStatus.configuredProgramsCount }}/{{
                       currentHubSchoolStatus.totalPrograms
                     }}
-                    หลักสูตร) —
-                    <span class="text-error font-semibold"
-                      >ถ้าไม่ครบจะไม่สามารถไปต่อได้</span
+                    {{ $t('formEditor.programs') }}
+                    <span
+                      class="text-amber-600 dark:text-amber-400 font-semibold"
+                      >{{
+                        $t('formEditor.programsWithoutCriteriaUseOnlyThe')
+                      }}</span
                     >
                   </p>
                   <p class="text-muted text-[11px] truncate">
-                    ยังขาดหลักสูตร:
+                    {{ $t('formEditor.missingPrograms') }}
                     <strong
                       class="text-amber-600 dark:text-amber-400 font-semibold"
                     >
@@ -2220,7 +2315,7 @@ onMounted(async () => {
                 icon="i-lucide-globe"
                 size="xs"
                 variant="soft"
-                label="ใช้เกณฑ์เดียวกันทุกหลักสูตร"
+                :label="$t('formEditor.useTheSameCriteriaForEvery')"
                 @click="useSharedCriteriaForSchool(currentHubSchool.id)"
               />
               <UButton
@@ -2228,7 +2323,12 @@ onMounted(async () => {
                 color="warning"
                 icon="i-lucide-plus"
                 size="xs"
-                :label="`เพิ่ม: [${currentHubSchoolStatus.missingPrograms[0]?.programCode}] ${currentHubSchoolStatus.missingPrograms[0]?.name.th}`"
+                :label="
+                  $t('formEditor.addP0P1', {
+                    p0: currentHubSchoolStatus.missingPrograms[0]?.programCode,
+                    p1: currentHubSchoolStatus.missingPrograms[0]?.name.th
+                  })
+                "
                 @click="
                   addProgramSectionForSchool(
                     currentHubSchool.id,
@@ -2253,11 +2353,14 @@ onMounted(async () => {
                   class="size-4 text-primary shrink-0"
                 />
                 <span>
-                  เกณฑ์นี้มีผลครอบคลุม<strong>ทุกหลักสูตรในสำนักวิชา</strong>
-                  ({{ currentHubSchoolStatus.totalPrograms }} หลักสูตร)
+                  {{ $t('formEditor.theseCriteriaCover')
+                  }}<strong>{{
+                    $t('formEditor.everyProgramInTheSchool')
+                  }}</strong>
+                  ({{ currentHubSchoolStatus.totalPrograms }}
+                  {{ $t('formEditor.programs2') }}
                   <em>
-                    — หากต้องการแยกข้อสอบเฉพาะสาขา
-                    ให้เปลี่ยนตัวเลือกหลักสูตรด้านล่าง
+                    {{ $t('formEditor.toSetSeparateQuestionsPerProgram') }}
                   </em>
                 </span>
               </div>
@@ -2278,11 +2381,21 @@ onMounted(async () => {
               >
                 <UIcon name="i-lucide-check-circle" class="size-4 shrink-0" />
                 <span>
-                  กำหนดเกณฑ์ครบถ้วนทุกหลักสูตรของสำนักวิชาแล้ว ({{
+                  {{ $t('formEditor.everyProgramInTheSchoolHas')
+                  }}{{ currentHubSchoolStatus.totalPrograms }}/{{
                     currentHubSchoolStatus.totalPrograms
-                  }}/{{ currentHubSchoolStatus.totalPrograms }} หลักสูตร)
+                  }}
+                  {{ $t('formEditor.programs2') }}
                 </span>
               </div>
+              <UButton
+                color="primary"
+                icon="i-lucide-globe"
+                size="xs"
+                variant="soft"
+                :label="$t('formEditor.useTheSameCriteriaForEvery')"
+                @click="useSharedCriteriaForSchool(currentHubSchool.id)"
+              />
             </div>
 
             <!-- Empty State -->
@@ -2299,13 +2412,11 @@ onMounted(async () => {
               </span>
               <div class="max-w-md space-y-1">
                 <h5 class="text-sm font-bold text-highlighted">
-                  ยังไม่ได้กำหนดเกณฑ์เฉพาะทางสำหรับสำนักวิชา{{
-                    currentHubSchool.name.th
-                  }}
+                  {{ $t('formEditor.noSpecializedCriteriaForTheSchool')
+                  }}{{ localized(currentHubSchool.name) }}
                 </h5>
                 <p class="text-xs text-muted leading-relaxed">
-                  นักศึกษาสำนักวิชานี้จะได้รับการประเมินเฉพาะในหมวดทั่วไปและหมวดคำแนะนำ
-                  หรือคุณสามารถเพิ่มเกณฑ์เฉพาะทางวิชาชีพได้ทันที:
+                  {{ $t('formEditor.studentsOfThisSchoolAreEvaluated') }}
                 </p>
               </div>
               <div
@@ -2314,7 +2425,11 @@ onMounted(async () => {
                 <UButton
                   color="secondary"
                   icon="i-lucide-sparkles"
-                  :label="`⚡ โหลดแม่แบบมาตรฐานสำหรับ ${currentHubSchool?.schoolCode || ''}`"
+                  :label="
+                    $t('formEditor.loadTheStandardTemplateForP0', {
+                      p0: currentHubSchool?.schoolCode || ''
+                    })
+                  "
                   size="xs"
                   @click="
                     currentHubSchool && applySchoolPreset(currentHubSchool)
@@ -2323,7 +2438,7 @@ onMounted(async () => {
                 <UButton
                   color="primary"
                   icon="i-lucide-plus"
-                  label="เพิ่มข้อคำถามแรกด้วยตนเอง"
+                  :label="$t('formEditor.addTheFirstQuestionYourself')"
                   size="xs"
                   variant="outline"
                   @click="
@@ -2335,7 +2450,7 @@ onMounted(async () => {
                   v-if="schoolsWithCriteria.length > 0"
                   color="neutral"
                   icon="i-lucide-copy"
-                  label="คัดลอกจากสำนักวิชาอื่น..."
+                  :label="$t('formEditor.copyFromAnotherSchool')"
                   size="xs"
                   variant="ghost"
                   @click="openCopyCriteriaModal"
@@ -2366,7 +2481,9 @@ onMounted(async () => {
                       <label
                         class="block text-[11px] font-semibold text-secondary flex items-center justify-between"
                       >
-                        <span>ชื่อหมวดเฉพาะทาง (ภาษาไทย)</span>
+                        <span>{{
+                          $t('formEditor.specializedSectionNameThai')
+                        }}</span>
                         <span
                           v-if="section.programId"
                           class="text-[11px] font-mono font-bold text-secondary"
@@ -2377,7 +2494,7 @@ onMounted(async () => {
                       <input
                         v-model="section.title.th"
                         type="text"
-                        placeholder="เช่น ทักษะเฉพาะทางด้านซอฟต์แวร์"
+                        :placeholder="$t('formEditor.eG2')"
                         class="mt-0.5 h-8 w-full rounded-md border border-default bg-default px-2.5 text-xs text-highlighted focus:border-secondary focus:outline-none"
                       />
                     </div>
@@ -2385,11 +2502,13 @@ onMounted(async () => {
                       <label
                         class="block text-[11px] font-semibold text-muted flex items-center justify-between"
                       >
-                        <span>หลักสูตรที่ใช้เกณฑ์นี้</span>
+                        <span>{{
+                          $t('formEditor.programUsingTheseCriteria')
+                        }}</span>
                         <span
                           v-if="!section.programId"
                           class="text-[11px] text-success font-medium"
-                          >ทุกหลักสูตร</span
+                          >{{ $t('formEditor.allPrograms') }}</span
                         >
                       </label>
                       <select
@@ -2398,7 +2517,7 @@ onMounted(async () => {
                         @change="onSectionProgramSelect(section, $event)"
                       >
                         <option value="">
-                          🌐 ทุกหลักสูตรในสำนักวิชา (ใช้เกณฑ์ร่วมกัน)
+                          {{ $t('formEditor.everyProgramInTheSchoolShared') }}
                         </option>
                         <option
                           v-for="prog in getSchoolPrograms(currentHubSchool.id)"
@@ -2411,13 +2530,13 @@ onMounted(async () => {
                             )
                           "
                         >
-                          [{{ prog.programCode }}] {{ prog.name.th }}
+                          [{{ prog.programCode }}] {{ localized(prog.name) }}
                           {{
                             isProgramAssignedToAnotherSection(
                               prog.id,
                               section.id
                             )
-                              ? ' (เลือกในหมวดอื่นแล้ว)'
+                              ? $t('formEditor.usedInAnotherSection')
                               : ''
                           }}
                         </option>
@@ -2429,7 +2548,7 @@ onMounted(async () => {
                     <UButton
                       color="secondary"
                       icon="i-lucide-plus"
-                      label="เพิ่มคำถาม"
+                      :label="$t('formEditor.addQuestion2')"
                       size="xs"
                       variant="subtle"
                       @click="addQuestion(section)"
@@ -2439,8 +2558,8 @@ onMounted(async () => {
                       icon="i-lucide-trash-2"
                       :title="
                         getSchoolSections(currentHubSchool.id).length > 1
-                          ? 'ลบหมวดหลักสูตรนี้'
-                          : 'ล้างเกณฑ์สำนักวิชานี้'
+                          ? $t('formEditor.deleteThisProgramSection')
+                          : $t('formEditor.clearThisSchoolSCriteria')
                       "
                       size="xs"
                       variant="ghost"
@@ -2467,7 +2586,9 @@ onMounted(async () => {
                         <input
                           v-model="q.label.th"
                           type="text"
-                          placeholder="ระบุข้อคำถามหรือเกณฑ์ประเมินภาษาไทย..."
+                          :placeholder="
+                            $t('formEditor.thaiQuestionOrCriterion')
+                          "
                           class="h-8 rounded-md border border-default bg-default px-2.5 text-xs text-highlighted focus:border-secondary focus:outline-none"
                         />
                         <input
@@ -2482,7 +2603,7 @@ onMounted(async () => {
                         icon="i-lucide-trash-2"
                         size="xs"
                         variant="ghost"
-                        title="ลบข้อนี้"
+                        :title="$t('formEditor.deleteThisQuestion')"
                         @click="removeQuestion(section, qIndex)"
                       />
                     </div>
@@ -2493,19 +2614,21 @@ onMounted(async () => {
                     >
                       <div class="flex items-center gap-3">
                         <div class="flex items-center gap-1.5">
-                          <span class="font-medium text-muted">รูปแบบ:</span>
+                          <span class="font-medium text-muted">{{
+                            $t('formEditor.type')
+                          }}</span>
                           <select
                             v-model="q.type"
                             class="h-6 rounded border border-default bg-default px-1.5 text-[11px] text-highlighted"
                           >
                             <option value="rating">
-                              ⭐️ มาตราส่วนคะแนน (Rating)
+                              {{ $t('formEditor.ratingScale') }}
                             </option>
                             <option value="text">
-                              📝 ความเห็นปลายเปิด (Text)
+                              {{ $t('formEditor.openText') }}
                             </option>
                             <option value="boolean">
-                              ☑️ ใช่/ไม่ใช่ (Yes/No)
+                              {{ $t('formEditor.yesNo') }}
                             </option>
                           </select>
                         </div>
@@ -2514,13 +2637,15 @@ onMounted(async () => {
                           v-if="q.type === 'rating'"
                           class="flex items-center gap-1"
                         >
-                          <span class="font-medium text-muted">คะแนน:</span>
+                          <span class="font-medium text-muted">{{
+                            $t('formEditor.score')
+                          }}</span>
                           <input
                             v-model.number="q.scaleMin"
                             type="number"
                             class="h-6 w-10 rounded border border-default bg-default px-1 text-center text-[11px]"
                           />
-                          <span>ถึง</span>
+                          <span>{{ $t('formEditor.to') }}</span>
                           <input
                             v-model.number="q.scaleMax"
                             type="number"
@@ -2529,28 +2654,32 @@ onMounted(async () => {
                         </div>
 
                         <div class="flex items-center gap-1">
-                          <span class="font-medium text-muted">น้ำหนัก:</span>
+                          <span class="font-medium text-muted">{{
+                            $t('formEditor.weight')
+                          }}</span>
                           <input
                             v-model.number="q.weight"
                             type="number"
                             min="0.5"
                             max="2"
                             step="0.5"
-                            title="ค่าน้ำหนักต้องไม่เกิน 2"
+                            :title="$t('formEditor.weightMustNotExceed2')"
                             class="h-6 w-12 rounded border border-default bg-default px-1 text-center text-[11px]"
                           />
                         </div>
                       </div>
 
-                      <label class="flex items-center gap-1.5 cursor-pointer">
+                      <!-- Owner rule (2026-11-23): every question is mandatory. -->
+                      <label class="flex items-center gap-1.5">
                         <input
-                          v-model="q.required"
+                          :checked="true"
                           type="checkbox"
+                          disabled
                           class="size-3.5 rounded border-default text-primary"
                         />
-                        <span class="font-medium text-highlighted"
-                          >จำเป็นต้องตอบ</span
-                        >
+                        <span class="font-medium text-highlighted">{{
+                          $t('formEditor.required')
+                        }}</span>
                       </label>
                     </div>
                   </div>
@@ -2574,13 +2703,12 @@ onMounted(async () => {
               name="i-lucide-message-square"
               class="size-4 shrink-0 text-amber-500"
             />
-            <span class="font-bold text-highlighted"
-              >หมวดคำแนะนำและข้อเสนอแนะ (Suggestion & Recommendations)</span
-            >
-            <span class="text-muted hidden sm:inline"
-              >— คำถามปลายเปิดสำหรับให้ผู้ประเมินบันทึกจุดเด่น สิ่งที่ควรพัฒนา
-              หรือคำแนะนำแก่นักศึกษา</span
-            >
+            <span class="font-bold text-highlighted">{{
+              $t('formEditor.suggestionsAndRecommendations')
+            }}</span>
+            <span class="text-muted hidden sm:inline">{{
+              $t('formEditor.openQuestionsWhereEvaluatorsRecordStrengths')
+            }}</span>
           </div>
         </div>
 
@@ -2595,12 +2723,12 @@ onMounted(async () => {
               class="mx-auto size-8 text-muted"
             />
             <p class="mt-2 text-sm font-semibold text-highlighted">
-              ยังไม่มีหมวดคำแนะนำในแบบฟอร์มนี้
+              {{ $t('formEditor.thisFormHasNoSuggestionSection') }}
             </p>
             <UButton
               color="warning"
               icon="i-lucide-plus"
-              label="เพิ่มหมวดคำแนะนำ"
+              :label="$t('formEditor.addSuggestionSection')"
               size="sm"
               class="mt-3"
               @click="addSection('suggestion')"
@@ -2621,23 +2749,23 @@ onMounted(async () => {
                   <label
                     class="block text-[11px] font-semibold text-amber-600 dark:text-amber-400"
                   >
-                    ชื่อหมวดภาษาไทย
+                    {{ $t('formEditor.thaiSectionName') }}
                   </label>
                   <input
                     v-model="section.title.th"
                     type="text"
-                    placeholder="เช่น หมวดคำแนะนำและข้อเสนอแนะ"
+                    :placeholder="$t('formEditor.eG3')"
                     class="mt-0.5 h-8 w-full rounded-md border border-default bg-default px-2.5 text-xs text-highlighted focus:border-amber-500 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold text-muted">
-                    ชื่อหมวดภาษาอังกฤษ
+                    {{ $t('formEditor.englishSectionName') }}
                   </label>
                   <input
                     v-model="section.title.en"
                     type="text"
-                    placeholder="เช่น Suggestions & Recommendations"
+                    :placeholder="$t('formEditor.eGSuggestionsRecommendations')"
                     class="mt-0.5 h-8 w-full rounded-md border border-default bg-default px-2.5 text-xs text-highlighted focus:border-amber-500 focus:outline-none"
                   />
                 </div>
@@ -2647,7 +2775,7 @@ onMounted(async () => {
                 <UButton
                   color="warning"
                   icon="i-lucide-plus"
-                  label="เพิ่มข้อความเห็น"
+                  :label="$t('formEditor.addCommentQuestion')"
                   size="xs"
                   variant="subtle"
                   @click="addQuestion(section)"
@@ -2672,7 +2800,7 @@ onMounted(async () => {
                     <input
                       v-model="q.label.th"
                       type="text"
-                      placeholder="เช่น จุดเด่นของนักศึกษา หรือ สิ่งที่ควรพัฒนา..."
+                      :placeholder="$t('formEditor.eG4')"
                       class="h-9 rounded-md border border-default bg-default px-2.5 text-xs text-highlighted focus:border-amber-500 focus:outline-none"
                     />
                     <input
@@ -2687,7 +2815,7 @@ onMounted(async () => {
                     icon="i-lucide-trash-2"
                     size="xs"
                     variant="ghost"
-                    title="ลบข้อนี้"
+                    :title="$t('formEditor.deleteThisQuestion')"
                     @click="removeQuestion(section, qIndex)"
                   />
                 </div>
@@ -2717,17 +2845,17 @@ onMounted(async () => {
                 class="text-sm font-bold text-highlighted flex items-center gap-2"
               >
                 <UIcon name="i-lucide-eye" class="size-4 text-primary" />
-                <span>จำลองมุมมองแบบประเมินจริง (Live Simulator)</span>
+                <span>{{ $t('formEditor.livePreview2') }}</span>
               </h4>
               <p class="text-xs text-muted">
-                สลับดูว่าผู้ประเมินของนักศึกษาในแต่ละสำนักวิชาจะเห็นข้อสอบชุดใดบ้าง
+                {{ $t('formEditor.seeWhichQuestionsEvaluatorsSeeFor') }}
               </p>
             </div>
 
             <div class="flex items-center gap-2">
-              <span class="text-xs font-semibold text-highlighted"
-                >สลับมุมมองสำนักวิชา:</span
-              >
+              <span class="text-xs font-semibold text-highlighted">{{
+                $t('formEditor.schoolView')
+              }}</span>
               <select
                 v-model="previewSelectedSchoolId"
                 class="rounded-lg border border-default bg-default px-3 py-1.5 text-xs font-bold text-primary focus:outline-none"
@@ -2737,11 +2865,13 @@ onMounted(async () => {
                   :key="sc.id"
                   :value="sc.id"
                 >
-                  [{{ sc.schoolCode }}] {{ sc.name.th }}
+                  [{{ sc.schoolCode }}] {{ localized(sc.name) }}
                   {{
                     isSchoolConfigured(sc.id)
-                      ? `(${getSchoolQuestionsCount(sc.id)} ข้อ)`
-                      : '(ไม่มีเกณฑ์)'
+                      ? $t('formEditor.p0Questions2', {
+                          p0: getSchoolQuestionsCount(sc.id)
+                        })
+                      : $t('formEditor.noCriteria')
                   }}
                 </option>
               </select>
@@ -2751,48 +2881,48 @@ onMounted(async () => {
           <!-- Quick Stats -->
           <div class="flex flex-wrap items-center gap-4 text-xs text-muted">
             <span>
-              รวมทั้งหมด:
+              {{ $t('formEditor.total') }}
               <strong class="text-highlighted">
                 {{
                   previewSections.reduce((t, s) => t + s.questions.length, 0)
                 }}
-                ข้อ
+                {{ $t('formEditor.questions') }}
               </strong>
             </span>
             <span>•</span>
             <span>
-              หมวดทั่วไป:
+              {{ $t('formEditor.general') }}
               <strong class="text-primary">
                 {{
                   previewSections
                     .filter((s) => s.category === 'general')
                     .reduce((t, s) => t + s.questions.length, 0)
                 }}
-                ข้อ
+                {{ $t('formEditor.questions') }}
               </strong>
             </span>
             <span>•</span>
             <span>
-              หมวดเฉพาะสำนักวิชา:
+              {{ $t('formEditor.schoolSpecific') }}
               <strong class="text-secondary">
                 {{
                   previewSections
                     .filter((s) => s.category === 'special')
                     .reduce((t, s) => t + s.questions.length, 0)
                 }}
-                ข้อ
+                {{ $t('formEditor.questions') }}
               </strong>
             </span>
             <span>•</span>
             <span>
-              หมวดคำแนะนำ:
+              {{ $t('formEditor.suggestions') }}
               <strong class="text-amber-500">
                 {{
                   previewSections
                     .filter((s) => s.category === 'suggestion')
                     .reduce((t, s) => t + s.questions.length, 0)
                 }}
-                ข้อ
+                {{ $t('formEditor.questions') }}
               </strong>
             </span>
           </div>
@@ -2817,10 +2947,14 @@ onMounted(async () => {
                   "
                   :label="
                     sec.category === 'general'
-                      ? 'หมวดทั่วไป'
+                      ? $t('formEditor.generalSection')
                       : sec.category === 'special'
-                        ? `เฉพาะทาง: ${schoolMap.get(sec.schoolId || '')?.schoolCode || 'School'}`
-                        : 'ข้อเสนอแนะ'
+                        ? $t('formEditor.specializedP0', {
+                            p0:
+                              schoolMap.get(sec.schoolId || '')?.schoolCode ||
+                              'School'
+                          })
+                        : $t('formEditor.feedback')
                   "
                   size="xs"
                 />
@@ -2848,8 +2982,10 @@ onMounted(async () => {
                     </span>
                     <div>
                       <p class="text-xs font-bold text-highlighted">
-                        {{ q.label.th || '(ยังไม่ได้ระบุคำถามภาษาไทย)' }}
-                        <span v-if="q.required" class="text-error">*</span>
+                        {{
+                          q.label.th || $t('formEditor.noThaiQuestionTextYet')
+                        }}
+                        <span class="text-error">*</span>
                       </p>
                       <p v-if="q.label.en" class="text-[11px] text-muted">
                         {{ q.label.en }}
@@ -2873,7 +3009,8 @@ onMounted(async () => {
                       </span>
                     </div>
                     <span class="text-[11px] text-muted ml-2">
-                      (คะแนน {{ q.scaleMin || 1 }} - {{ q.scaleMax || 5 }})
+                      {{ $t('formEditor.score2') }} {{ q.scaleMin || 1 }} -
+                      {{ q.scaleMax || 5 }})
                     </span>
                   </div>
                 </div>
@@ -2883,7 +3020,7 @@ onMounted(async () => {
                   <textarea
                     rows="3"
                     disabled
-                    placeholder="พิมพ์ความคิดเห็นหรือข้อเสนอแนะที่นี่..."
+                    :placeholder="$t('formEditor.typeCommentsOrFeedbackHere')"
                     class="w-full rounded-lg border border-default bg-muted/20 p-2.5 text-xs text-muted"
                   />
                 </div>
@@ -2896,12 +3033,14 @@ onMounted(async () => {
                   <label
                     class="flex items-center gap-1.5 text-xs cursor-pointer"
                   >
-                    <input type="radio" disabled name="demo" /> ใช่ / ผ่าน
+                    <input type="radio" disabled name="demo" />
+                    {{ $t('formEditor.yesPass') }}
                   </label>
                   <label
                     class="flex items-center gap-1.5 text-xs cursor-pointer"
                   >
-                    <input type="radio" disabled name="demo" /> ไม่ใช่ / ไม่ผ่าน
+                    <input type="radio" disabled name="demo" />
+                    {{ $t('formEditor.noFail') }}
                   </label>
                 </div>
               </div>
@@ -2919,7 +3058,7 @@ onMounted(async () => {
         <UButton
           v-if="editorActiveTab === 'general'"
           color="neutral"
-          label="ยกเลิก"
+          :label="$t('formEditor.cancel')"
           variant="outline"
           to="/app/evaluations/forms"
         />
@@ -2929,10 +3068,10 @@ onMounted(async () => {
           icon="i-lucide-arrow-left"
           :label="
             editorActiveTab === 'special'
-              ? 'ย้อนกลับ: หมวดทั่วไป (Core)'
+              ? $t('formEditor.backGeneralSection')
               : editorActiveTab === 'suggestion'
-                ? 'ย้อนกลับ: หมวดเฉพาะสำนักวิชา'
-                : 'ย้อนกลับ: หมวดคำแนะนำ'
+                ? $t('formEditor.backSchoolSections')
+                : $t('formEditor.backSuggestionSection')
           "
           variant="outline"
           @click="
@@ -2949,7 +3088,7 @@ onMounted(async () => {
           v-if="selectedVersion && selectedVersion.status === 'draft'"
           color="success"
           icon="i-lucide-circle-check"
-          label="เผยแพร่แบบฟอร์มนี้ (Publish)"
+          :label="$t('formEditor.publishThisForm')"
           :loading="publishing"
           variant="subtle"
           @click="handlePublishVersion(selectedVersion.id)"
@@ -2963,7 +3102,11 @@ onMounted(async () => {
           color="neutral"
           variant="ghost"
           icon="i-lucide-save"
-          :label="editorForm.isNew ? 'บันทึกทันที' : 'บันทึกการแก้ไข'"
+          :label="
+            editorForm.isNew
+              ? $t('formEditor.saveNow')
+              : $t('formEditor.saveChanges')
+          "
           :loading="saving"
           @click="handleSaveForm"
         />
@@ -2973,28 +3116,32 @@ onMounted(async () => {
           v-if="editorActiveTab === 'general'"
           color="secondary"
           trailing-icon="i-lucide-arrow-right"
-          label="ถัดไป: หมวดเฉพาะสำนักวิชา (School Hub)"
+          :label="$t('formEditor.nextSchoolSections')"
           @click="editorActiveTab = 'special'"
         />
         <UButton
           v-else-if="editorActiveTab === 'special'"
           color="warning"
           trailing-icon="i-lucide-arrow-right"
-          label="ถัดไป: หมวดคำแนะนำ (Suggestion)"
+          :label="$t('formEditor.nextSuggestionSection')"
           @click="handleNextFromSpecial"
         />
         <UButton
           v-else-if="editorActiveTab === 'suggestion'"
           color="primary"
           trailing-icon="i-lucide-arrow-right"
-          label="ถัดไป: จำลองมุมมองจริง (Live Simulator)"
+          :label="$t('formEditor.nextLivePreview')"
           @click="editorActiveTab = 'simulator'"
         />
         <UButton
           v-else-if="editorActiveTab === 'simulator'"
           color="primary"
           icon="i-lucide-check-circle"
-          :label="editorForm.isNew ? 'สร้างแบบฟอร์ม' : 'บันทึกการแก้ไข'"
+          :label="
+            editorForm.isNew
+              ? $t('formEditor.createForm')
+              : $t('formEditor.saveChanges')
+          "
           :loading="saving"
           @click="handleSaveForm"
         />
@@ -3005,7 +3152,7 @@ onMounted(async () => {
     <AppModal
       v-if="isCopyModalOpen"
       :open="true"
-      title="คัดลอกเกณฑ์ประเมินจากสำนักวิชาอื่น"
+      :title="$t('formEditor.copyCriteriaFromAnotherSchool')"
       :ui="{ content: 'w-full max-w-lg' }"
       @update:open="
         ($event) => {
@@ -3016,8 +3163,7 @@ onMounted(async () => {
       <div class="space-y-4 p-5">
         <div class="space-y-1">
           <p class="text-xs text-muted">
-            เลือกสำนักวิชาต้นแบบที่มีการกำหนดเกณฑ์เรียบร้อยแล้ว
-            เพื่อนำเข้าข้อคำถามมายัง
+            {{ $t('formEditor.chooseASourceSchoolThatAlready') }}
             <strong class="text-secondary">{{
               currentHubSchool?.name.th
             }}</strong>
@@ -3026,7 +3172,7 @@ onMounted(async () => {
 
         <div>
           <label class="block text-xs font-semibold text-highlighted mb-1">
-            สำนักวิชาต้นทาง
+            {{ $t('formEditor.sourceSchool') }}
           </label>
           <select
             v-model="copySourceSchoolId"
@@ -3037,10 +3183,10 @@ onMounted(async () => {
               :key="sc.id"
               :value="sc.id"
             >
-              [{{ sc.schoolCode }}] {{ sc.name.th }} ({{
+              [{{ sc.schoolCode }}] {{ localized(sc.name) }} ({{
                 getSchoolQuestionsCount(sc.id)
               }}
-              ข้อ)
+              {{ $t('formEditor.questions2') }}
             </option>
           </select>
         </div>
@@ -3050,7 +3196,7 @@ onMounted(async () => {
         >
           <UButton
             color="neutral"
-            label="ยกเลิก"
+            :label="$t('formEditor.cancel')"
             size="xs"
             variant="ghost"
             @click="isCopyModalOpen = false"
@@ -3058,7 +3204,7 @@ onMounted(async () => {
           <UButton
             color="secondary"
             icon="i-lucide-copy"
-            label="คัดลอกข้อคำถามมายังสำนักวิชานี้"
+            :label="$t('formEditor.copyQuestionsToThisSchool')"
             size="xs"
             @click="handleExecuteCopyCriteria"
           />

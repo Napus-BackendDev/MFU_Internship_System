@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { assignmentIdWithinScope } from '../src/evaluations/evaluation-assignment.scope.js'
 import { calculateCategoryScores } from '../src/evaluations/evaluation.scoring.js'
 import {
+  assertHardSkillCoverage,
   validateAnswers,
   validateCompetencySections
 } from '../src/evaluations/evaluation.validation.js'
@@ -29,7 +30,7 @@ const sections: SectionRecord[] = [
         id: 'soft-b',
         label: { th: 'ข้อสอง', en: 'Two' },
         type: 'rating',
-        required: false,
+        required: true,
         scaleMin: 1,
         scaleMax: 5
       }
@@ -59,7 +60,7 @@ const sections: SectionRecord[] = [
         id: 'situation-a',
         label: { th: 'เล่าเหตุการณ์', en: 'Describe' },
         type: 'rating',
-        required: false,
+        required: true,
         scaleMin: 1,
         scaleMax: 5
       }
@@ -79,6 +80,18 @@ const assignment: EvaluationAssignmentRecord = {
   status: 'pending',
   evaluationVersion: 1,
   questionSnapshot: sections
+}
+
+// Reads the error code a Nest HttpException carries in its response body.
+function errorCode(run: () => void): string | undefined {
+  try {
+    run()
+  } catch (error) {
+    const response = (error as { getResponse?: () => unknown }).getResponse?.()
+    const code = (response as { code?: unknown } | undefined)?.code
+    return typeof code === 'string' ? code : undefined
+  }
+  return undefined
 }
 
 describe('evaluation resource and score rules', () => {
@@ -142,5 +155,76 @@ describe('evaluation resource and score rules', () => {
     const excessiveWeight = structuredClone(sections)
     excessiveWeight[1]!.questions[0]!.weight = 2.5
     expect(() => validateCompetencySections(excessiveWeight)).toThrow()
+  })
+
+  it('refuses to publish a form without a rated Hard Skill question', () => {
+    const softOnly = sections.filter(
+      (section) => section.category !== 'special'
+    )
+    expect(errorCode(() => validateCompetencySections(softOnly))).toBe(
+      'COMPETENCY_HARD_SKILL_REQUIRED'
+    )
+  })
+
+  it('refuses to publish a form without a rated Soft Skill question', () => {
+    const hardOnly = sections.filter(
+      (section) => section.category !== 'general'
+    )
+    expect(errorCode(() => validateCompetencySections(hardOnly))).toBe(
+      'COMPETENCY_SOFT_SKILL_REQUIRED'
+    )
+  })
+
+  it('refuses to publish a question the evaluator may skip', () => {
+    const optional = structuredClone(sections)
+    optional[2]!.questions[0]!.required = false
+    expect(errorCode(() => validateCompetencySections(optional))).toBe(
+      'COMPETENCY_QUESTION_NOT_REQUIRED'
+    )
+  })
+
+  it('refuses to send a form that gives the student no Hard Skill question', () => {
+    expect(
+      errorCode(() =>
+        assertHardSkillCoverage(
+          sections.filter((section) => section.category !== 'special')
+        )
+      )
+    ).toBe('COMPETENCY_HARD_SKILL_NOT_APPLICABLE')
+    expect(() => assertHardSkillCoverage(sections)).not.toThrow()
+  })
+
+  it('treats a blank text answer as unanswered', () => {
+    const withComment = structuredClone(assignment)
+    withComment.questionSnapshot = [
+      ...sections,
+      {
+        id: 'comment',
+        title: { th: 'ข้อเสนอแนะ', en: 'Comment' },
+        category: 'suggestion',
+        questions: [
+          {
+            id: 'comment-a',
+            label: { th: 'จุดเด่น', en: 'Strengths' },
+            type: 'text',
+            required: true
+          }
+        ]
+      }
+    ]
+    const ratings = {
+      'soft-a': 3,
+      'soft-b': 4,
+      'hard-a': 5,
+      'situation-a': 2
+    }
+    expect(
+      errorCode(() =>
+        validateAnswers(withComment, { ...ratings, 'comment-a': '   ' })
+      )
+    ).toBe('EVALUATION_INCOMPLETE')
+    expect(() =>
+      validateAnswers(withComment, { ...ratings, 'comment-a': 'ดีมาก' })
+    ).not.toThrow()
   })
 })

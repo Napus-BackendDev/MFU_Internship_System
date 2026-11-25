@@ -190,6 +190,24 @@ describe('Student directory XLSX rendering (Cer PDF + Send Email Format)', () =>
     )
   })
 
+  it('attaches clickable hyperlink metadata to PDF URL cells on both sheets', () => {
+    const workbook = XLSX.read(
+      renderStudentDirectoryExportXlsx('th', [sampleRow]),
+      { type: 'buffer' }
+    )
+    const programSheet =
+      workbook.Sheets[workbook.SheetNames.find((n) => n !== 'Send Email')!]!
+    const sendEmailSheet = workbook.Sheets['Send Email']!
+    const programCell = programSheet[
+      XLSX.utils.encode_cell({ r: 1, c: 60 })
+    ] as XLSX.CellObject | undefined
+    const emailCell = sendEmailSheet[
+      XLSX.utils.encode_cell({ r: 1, c: 10 })
+    ] as XLSX.CellObject | undefined
+    expect(programCell?.l?.Target).toBe('https://example.test/cert.pdf')
+    expect(emailCell?.l?.Target).toBe('https://example.test/cert.pdf')
+  })
+
   it('produces byte-identical workbooks for the same immutable snapshot', () => {
     expect(renderStudentDirectoryExportXlsx('th', [sampleRow])).toEqual(
       renderStudentDirectoryExportXlsx('th', [sampleRow])

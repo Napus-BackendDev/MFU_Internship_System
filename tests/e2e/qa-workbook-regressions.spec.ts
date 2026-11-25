@@ -355,6 +355,8 @@ test('TC-ADM-031 repairs a legacy Published copy without deleting valid assets o
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'การจัดการเอกสาร' }).click()
   await page.getByRole('menuitem', { name: 'เปิดใน Designer' }).click()
+  // PDF font tools live in the designer's Font & PDF menu.
+  await page.getByRole('button', { name: 'ฟอนต์และ PDF' }).click()
   await page.getByRole('button', { name: 'ปรับสำเนาสำหรับ PDF' }).click()
   await page
     .getByRole('dialog', { name: 'ยืนยันปรับสำเนาสำหรับ PDF', exact: true })

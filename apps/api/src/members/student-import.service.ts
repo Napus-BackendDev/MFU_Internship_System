@@ -105,6 +105,30 @@ export class StudentImportService {
       } else {
         try {
           parsed = parseStudentWorkbook(file)
+          if (
+            !options.mode &&
+            parsed.rows.length > 0 &&
+            parsed.rows.every(
+              (r) =>
+                !r.email &&
+                ((!r.schoolReference && !r.programReference) ||
+                  Boolean(r.schoolProgramInferred)) &&
+                Boolean(
+                  r.evaluatorEmail ||
+                  r.evaluatorName ||
+                  r.advisorEmail ||
+                  r.advisorName ||
+                  r.siteVisitAdvisorEmail ||
+                  r.siteVisitAdvisorName ||
+                  r.company ||
+                  r.companyAddress ||
+                  r.province
+                )
+            )
+          ) {
+            parsed = parseStudentContactsWorkbook(file)
+            effectiveMode = 'contacts'
+          }
         } catch (innerError) {
           const innerCode =
             innerError instanceof Error ? innerError.message : ''
@@ -348,11 +372,27 @@ export class StudentImportService {
     const warnings: StudentImportIssue[] = []
     const sourcePreview = publicSourcePreview(source)
     const sourceRowHash = requestHash(source)
-    let school = source.schoolReference
-      ? findMaster(schools, source.schoolReference, ['schoolCode', 'name'])
-      : existing?.schoolId
-        ? schools.find((s) => String(s._id) === String(existing.schoolId))
-        : undefined
+    const schoolMatch = source.schoolReference
+      ? findMasterWithFuzzy(schools, source.schoolReference, [
+          'schoolCode',
+          'name'
+        ])
+      : {
+          record: existing?.schoolId
+            ? schools.find((s) => String(s._id) === String(existing.schoolId))
+            : undefined,
+          fuzzy: false
+        }
+    let school = schoolMatch.record
+    if (school && schoolMatch.fuzzy && source.schoolReference) {
+      warnings.push(
+        issue(
+          'SCHOOL_FUZZY_MATCHED',
+          'school',
+          `จับคู่สำนักวิชา "${source.schoolReference}" เป็น "${masterDisplayName(school)}"`
+        )
+      )
+    }
     let program: Record<string, unknown> | undefined
 
     if (school) {
@@ -360,22 +400,35 @@ export class StudentImportService {
       const schoolPrograms = programs.filter(
         (p) => String(p.schoolId) === schoolId
       )
-      program = source.programReference
-        ? findMaster(schoolPrograms, source.programReference, [
+      const programMatch = source.programReference
+        ? findMasterWithFuzzy(schoolPrograms, source.programReference, [
             'programCode',
             'name'
           ])
-        : existing?.programId
-          ? schoolPrograms.find(
-              (p) => String(p._id) === String(existing.programId)
-            )
-          : undefined
+        : {
+            record: existing?.programId
+              ? schoolPrograms.find(
+                  (p) => String(p._id) === String(existing.programId)
+                )
+              : undefined,
+            fuzzy: false
+          }
+      program = programMatch.record
+      if (program && programMatch.fuzzy && source.programReference) {
+        warnings.push(
+          issue(
+            'PROGRAM_FUZZY_MATCHED',
+            'program',
+            `จับคู่สาขาวิชา "${source.programReference}" เป็น "${masterDisplayName(program)}"`
+          )
+        )
+      }
       if (!program && source.programReference) {
         issues.push(
           issue(
             'PROGRAM_NOT_FOUND',
             'program',
-            'Program was not found under the selected school.'
+            `Program "${source.programReference}" was not found under the selected school.`
           )
         )
       } else if (!program && !existing?.programId) {
@@ -388,12 +441,23 @@ export class StudentImportService {
         )
       }
     } else if (!source.schoolReference && source.programReference) {
-      program = findMaster(programs, source.programReference, [
-        'programCode',
-        'name'
-      ])
+      const programMatch = findMasterWithFuzzy(
+        programs,
+        source.programReference,
+        ['programCode', 'name']
+      )
+      program = programMatch.record
       const resolvedProgram = program
       if (resolvedProgram) {
+        if (programMatch.fuzzy) {
+          warnings.push(
+            issue(
+              'PROGRAM_FUZZY_MATCHED',
+              'program',
+              `จับคู่สาขาวิชา "${source.programReference}" เป็น "${masterDisplayName(resolvedProgram)}"`
+            )
+          )
+        }
         const derived = schools.find(
           (s) => String(s._id) === String(resolvedProgram.schoolId)
         )
@@ -411,21 +475,38 @@ export class StudentImportService {
           issue(
             'PROGRAM_NOT_FOUND',
             'program',
-            'Program was not found under the selected school.'
+            `Program "${source.programReference}" was not found under the selected school.`
           )
         )
       }
     } else {
-      if (!existing?.schoolId) {
+      if (source.schoolReference || !existing?.schoolId) {
         issues.push(
-          issue('SCHOOL_NOT_FOUND', 'school', 'School is not in master data.')
+          issue(
+            'SCHOOL_NOT_FOUND',
+            'school',
+            source.schoolReference
+              ? `School "${source.schoolReference}" is not in master data.`
+              : 'School is not in master data.'
+          )
         )
       }
       if (source.programReference) {
-        program = findMaster(programs, source.programReference, [
-          'programCode',
-          'name'
-        ])
+        const programMatch = findMasterWithFuzzy(
+          programs,
+          source.programReference,
+          ['programCode', 'name']
+        )
+        program = programMatch.record
+        if (program && programMatch.fuzzy) {
+          warnings.push(
+            issue(
+              'PROGRAM_FUZZY_MATCHED',
+              'program',
+              `จับคู่สาขาวิชา "${source.programReference}" เป็น "${masterDisplayName(program)}"`
+            )
+          )
+        }
       } else if (existing?.programId) {
         program = programs.find(
           (p) => String(p._id) === String(existing.programId)
@@ -436,7 +517,9 @@ export class StudentImportService {
           issue(
             'PROGRAM_NOT_FOUND',
             'program',
-            'Program was not found under the selected school.'
+            source.programReference
+              ? `Program "${source.programReference}" was not found under the selected school.`
+              : 'Program was not found under the selected school.'
           )
         )
       }
@@ -1253,6 +1336,84 @@ function findMaster(
     )
   })
   return matches.length === 1 ? matches[0] : undefined
+}
+
+function masterDisplayName(record: Record<string, unknown>): string {
+  const codeFallback =
+    typeof record.schoolCode === 'string'
+      ? record.schoolCode
+      : typeof record.programCode === 'string'
+        ? record.programCode
+        : ''
+  const name = record.name
+  if (name && typeof name === 'object') {
+    const obj = name as Record<string, unknown>
+    const th = typeof obj.th === 'string' ? obj.th : ''
+    const en = typeof obj.en === 'string' ? obj.en : ''
+    return th || en || codeFallback
+  }
+  return typeof name === 'string' ? name : codeFallback
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length
+  const n = b.length
+  const dp = Array.from({ length: m + 1 }, (_, i) => i)
+  for (let j = 1; j <= n; j++) {
+    let prev = dp[0]!
+    dp[0] = j
+    for (let i = 1; i <= m; i++) {
+      const temp = dp[i]!
+      dp[i] =
+        a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[i]!, dp[i - 1]!)
+      prev = temp
+    }
+  }
+  return dp[m]!
+}
+
+function findMasterWithFuzzy(
+  records: readonly Record<string, unknown>[],
+  value: string,
+  fields: readonly string[]
+): { record: Record<string, unknown> | undefined; fuzzy: boolean } {
+  const exact = findMaster(records, value, fields)
+  if (exact) return { record: exact, fuzzy: false }
+  const needle = normalizeLabel(value)
+  if (needle.length < 4) return { record: undefined, fuzzy: false }
+  let bestDist = Infinity
+  let best: Record<string, unknown>[] = []
+  for (const record of records) {
+    const candidates = fields.flatMap((field) => {
+      const candidate = record[field]
+      if (candidate && typeof candidate === 'object') {
+        return Object.values(candidate as Record<string, unknown>)
+      }
+      return [candidate]
+    })
+    for (const c of candidates) {
+      const cand = normalizeMasterText(c)
+      if (cand.length < 4) continue
+      const maxAllowed = Math.min(
+        3,
+        Math.floor(Math.max(needle.length, cand.length) * 0.25)
+      )
+      if (maxAllowed < 1 || Math.abs(cand.length - needle.length) > maxAllowed)
+        continue
+      const dist = levenshtein(needle, cand)
+      if (dist <= maxAllowed) {
+        if (dist < bestDist) {
+          bestDist = dist
+          best = [record]
+        } else if (dist === bestDist && !best.includes(record)) {
+          best.push(record)
+        }
+      }
+    }
+  }
+  return best.length === 1
+    ? { record: best[0], fuzzy: true }
+    : { record: undefined, fuzzy: false }
 }
 
 function normalizeLabel(value: string): string {

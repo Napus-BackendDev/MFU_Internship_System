@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { sortEvaluationSections } from '@internship/shared-types'
 import { readEvaluationEntryCredentials } from '~/utils/evaluation-entry-link'
+
+const { t } = useI18n()
+const { localized, dateLocale } = useLocalizedText()
 
 definePageMeta({ layout: 'public' })
 
@@ -13,6 +17,8 @@ interface Question {
 }
 interface Section {
   id: string
+  category?: string
+  schoolId?: string
   title: { th: string; en: string }
   questions: Question[]
 }
@@ -47,6 +53,9 @@ const api = useApi()
 const auth = useAuthStore()
 
 const view = ref<EvaluationView>()
+const orderedSections = computed(() =>
+  sortEvaluationSections(view.value?.assignment.questionSnapshot ?? [])
+)
 const studentDisplayName = computed(() => {
   const name = view.value?.student?.name
   return (
@@ -105,7 +114,7 @@ function startLockoutCountdown(seconds: number): void {
 function formatCountdown(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60)
   const s = totalSeconds % 60
-  return `${m}:${s.toString().padStart(2, '0')} นาที`
+  return t('evaluate.p0P1Min', { p0: m, p1: s.toString().padStart(2, '0') })
 }
 
 onUnmounted(() => {
@@ -213,7 +222,7 @@ async function verifyAndLoadPin(): Promise<void> {
   if (lockoutCountdown.value > 0) return
 
   if (fullPin.value.length < 16) {
-    pinError.value = 'กรุณากรอกรหัส PIN ให้ครบ 16 ตัวอักษร'
+    pinError.value = t('evaluate.pleaseEnterAll16CharactersOf')
     return
   }
 
@@ -252,9 +261,7 @@ async function verifyAndLoadPin(): Promise<void> {
 
     pinError.value =
       apiMsg ||
-      (err instanceof Error
-        ? err.message
-        : 'รหัส PIN ไม่ถูกต้อง หรือไม่พบแบบฟอร์มที่มอบหมาย')
+      (err instanceof Error ? err.message : t('evaluate.thePinIsWrongOrNo'))
   } finally {
     pinVerifying.value = false
   }
@@ -280,8 +287,7 @@ async function loadAssignment(assignmentId: string): Promise<void> {
     submitted.value = view.value.assignment.status === 'submitted'
   } catch {
     if (generation === assignmentGeneration)
-      errorMessage.value =
-        'ไม่สามารถโหลดแบบฟอร์มได้ กรุณาตรวจสอบสิทธิ์หรือโหลดใหม่'
+      errorMessage.value = t('evaluate.couldNotLoadTheFormCheck')
   } finally {
     if (generation === assignmentGeneration) loading.value = false
   }
@@ -318,8 +324,7 @@ onMounted(async () => {
         await auth.exchangeInvitation(token)
       } catch {
         // Stay generic: the link may be used, expired, or revoked.
-        pinError.value =
-          'ลิงก์เชิญนี้ใช้งานไม่ได้ (อาจส่งผลประเมินแล้ว หมดอายุ หรือถูกยกเลิก) กรุณากรอก PIN 16 หลักจากอีเมล หรือติดต่อผู้ดูแลระบบ'
+        pinError.value = t('evaluate.thisInvitationLinkNoLongerWorks')
         return
       }
     } else if (pinParam) {
@@ -375,8 +380,7 @@ async function saveDraft(): Promise<void> {
     if (generation === assignmentGeneration) revision.value = draft.revision
   } catch {
     if (generation === assignmentGeneration)
-      errorMessage.value =
-        'บันทึกร่างไม่สำเร็จ อาจมีข้อมูลเวอร์ชันใหม่กว่า กรุณาโหลดหน้าใหม่'
+      errorMessage.value = t('evaluate.couldNotSaveTheDraftA')
   } finally {
     if (generation === assignmentGeneration) saving.value = false
   }
@@ -391,8 +395,15 @@ async function submitEvaluation(): Promise<void> {
     for (const q of section.questions) {
       if (q.required) {
         const val = answers[q.id]
-        if (val === undefined || val === null || val === '') {
-          errorMessage.value = `กรุณาตอบคำถามบังคับ: "${q.label.th}" (${section.title.th})`
+        if (
+          val === undefined ||
+          val === null ||
+          (typeof val === 'string' && val.trim() === '')
+        ) {
+          errorMessage.value = t('evaluate.pleaseAnswerTheRequiredQuestionP0', {
+            p0: localized(q.label),
+            p1: localized(section.title)
+          })
           confirming.value = false
           return
         }
@@ -416,7 +427,7 @@ async function submitEvaluation(): Promise<void> {
     const msg =
       err instanceof Error
         ? err.message
-        : 'ส่งไม่สำเร็จ กรุณาตรวจคำถามบังคับ กำหนดส่ง และสถานะ Assignment'
+        : t('evaluate.couldNotSubmitCheckTheRequired')
     errorMessage.value = msg
   } finally {
     if (generation === assignmentGeneration) submitting.value = false
@@ -439,11 +450,13 @@ function ratingValues(question: Question): readonly number[] {
     <div v-if="loading" class="grid min-h-96 place-items-center">
       <div class="text-center space-y-3">
         <UIcon
-          aria-label="กำลังโหลด"
+          :aria-label="$t('evaluate.loading')"
           class="size-9 animate-spin text-primary mx-auto"
           name="i-lucide-loader-circle"
         />
-        <p class="text-sm text-muted">กำลังโหลดข้อมูลระบบประเมิน...</p>
+        <p class="text-sm text-muted">
+          {{ $t('evaluate.loadingTheEvaluation') }}
+        </p>
       </div>
     </div>
 
@@ -457,15 +470,15 @@ function ratingValues(question: Question): readonly number[] {
         </span>
         <div>
           <h1 class="text-2xl font-bold text-highlighted">
-            ส่งผลการประเมินเรียบร้อยแล้ว
+            {{ $t('evaluate.evaluationSubmitted2') }}
           </h1>
           <p class="mt-2 text-sm text-muted max-w-md mx-auto">
-            ผลการประเมินของนักศึกษา
+            {{ $t('evaluate.theEvaluationForTheStudent') }}
             <strong class="text-highlighted">
               {{ studentDisplayName }}
               ({{ view.student?.studentId || view.assignment.studentId }})
             </strong>
-            ได้รับการบันทึกและล็อกเรียบร้อยแล้ว
+            {{ $t('evaluate.hasBeenSavedAndLocked') }}
           </p>
         </div>
 
@@ -479,15 +492,15 @@ function ratingValues(question: Question): readonly number[] {
                 name="i-lucide-clipboard-check"
                 class="size-5 text-emerald-600"
               />
-              สรุปคำตอบและผลคะแนนที่ประเมิน (Review)
+              {{ $t('evaluate.summaryOfAnswersAndScores') }}
             </h2>
             <UBadge color="success" size="xs" variant="subtle">
-              บันทึกเรียบร้อย
+              {{ $t('evaluate.saved') }}
             </UBadge>
           </div>
 
           <div
-            v-for="(section, sIdx) in view.assignment.questionSnapshot"
+            v-for="(section, sIdx) in orderedSections"
             :key="section.id"
             class="p-4 sm:p-5 rounded-xl border border-default bg-muted/20 space-y-3"
           >
@@ -499,7 +512,7 @@ function ratingValues(question: Question): readonly number[] {
               >
                 {{ sIdx + 1 }}
               </span>
-              {{ section.title.th }}
+              {{ localized(section.title) }}
             </h3>
 
             <div class="space-y-2.5 pt-1">
@@ -509,19 +522,22 @@ function ratingValues(question: Question): readonly number[] {
                 class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs border-b border-default/50 pb-2 last:border-0 last:pb-0"
               >
                 <span class="text-muted leading-relaxed sm:max-w-md">
-                  {{ qIdx + 1 }}. {{ q.label.th }}
+                  {{ qIdx + 1 }}. {{ localized(q.label) }}
                 </span>
                 <span
                   class="font-bold text-highlighted font-mono shrink-0 sm:text-right"
                 >
                   {{
                     q.type === 'rating'
-                      ? `${answers[q.id] ?? '-'} / 5.0 คะแนน`
+                      ? $t('evaluate.p0P10Points', {
+                          p0: answers[q.id] ?? '-',
+                          p1: q.scaleMax ?? 5
+                        })
                       : q.type === 'boolean'
                         ? answers[q.id]
-                          ? 'ผ่านเกณฑ์มาตรฐาน'
-                          : 'ไม่ผ่านเกณฑ์'
-                        : answers[q.id] || 'ไม่มีข้อความเพิ่มเติม'
+                          ? $t('evaluate.meetsTheStandard')
+                          : $t('evaluate.doesNotMeetTheStandard')
+                        : answers[q.id] || $t('evaluate.noAdditionalComments')
                   }}
                 </span>
               </div>
@@ -536,7 +552,7 @@ function ratingValues(question: Question): readonly number[] {
           <UButton
             color="neutral"
             icon="i-lucide-key-round"
-            label="ประเมินนักศึกษาคนอื่น (กรอกรหัส PIN)"
+            :label="$t('evaluate.evaluateAnotherStudentEnterPin')"
             size="lg"
             variant="outline"
             @click="resetPinVerification"
@@ -544,7 +560,7 @@ function ratingValues(question: Question): readonly number[] {
           <UButton
             color="primary"
             icon="i-lucide-home"
-            label="กลับหน้าหลัก"
+            :label="$t('evaluate.backToHome')"
             size="lg"
             to="/"
           />
@@ -567,14 +583,13 @@ function ratingValues(question: Question): readonly number[] {
           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary mb-2"
         >
           <UIcon name="i-lucide-shield-check" class="size-3.5" />
-          ระบบยืนยันตัวตนผู้ทำแบบฟอร์ม
+          {{ $t('evaluate.evaluatorVerification') }}
         </span>
         <h1 class="text-2xl sm:text-3xl font-bold text-highlighted">
-          สำหรับผู้ทำแบบฟอร์มประเมินการฝึกงาน
+          {{ $t('evaluate.forInternshipEvaluators') }}
         </h1>
         <p class="text-sm text-muted leading-relaxed">
-          กรุณากรอกรหัส PIN 16 หลัก
-          ที่ได้รับมอบหมายจากผู้ดูแลระบบเพื่อเข้าทำแบบประเมินสมรรถนะนักศึกษา
+          {{ $t('evaluate.enterThe16DigitPinYou') }}
         </p>
       </div>
 
@@ -589,10 +604,10 @@ function ratingValues(question: Question): readonly number[] {
               </span>
               <div>
                 <h2 class="text-base font-semibold text-highlighted">
-                  กรอกรหัสผ่าน PIN (16 หลัก)
+                  {{ $t('evaluate.enterPin16Characters') }}
                 </h2>
                 <p class="text-xs text-muted">
-                  รูปแบบ 4 ช่อง หรือช่องเดียว (กดวางรหัส 16 ตัวได้ทันที)
+                  {{ $t('evaluate.fourBoxesOrOneBoxYou') }}
                 </p>
               </div>
             </div>
@@ -600,7 +615,7 @@ function ratingValues(question: Question): readonly number[] {
             <UButton
               color="neutral"
               icon="i-lucide-arrow-left"
-              label="กลับหน้าล็อกอิน"
+              :label="$t('evaluate.backToSignIn')"
               size="xs"
               :to="$localePath('/login')"
               variant="ghost"
@@ -614,7 +629,11 @@ function ratingValues(question: Question): readonly number[] {
             v-if="lockoutCountdown > 0"
             color="warning"
             icon="i-lucide-clock"
-            :title="`ระบบระงับการตรวจสอบ PIN ชั่วคราวเนื่องจากกรอกผิดเกินจำนวนครั้ง กรุณารออีก ${formatCountdown(lockoutCountdown)} แล้วลองใหม่อีกครั้ง`"
+            :title="
+              $t('evaluate.pinChecksArePausedAfterToo', {
+                p0: formatCountdown(lockoutCountdown)
+              })
+            "
             variant="soft"
           />
           <UAlert
@@ -631,7 +650,7 @@ function ratingValues(question: Question): readonly number[] {
               <label
                 class="block text-xs font-semibold text-muted uppercase tracking-wider"
               >
-                16-Character Verification PIN
+                {{ $t('evaluate.n16CharacterVerificationPin') }}
               </label>
               <button
                 type="button"
@@ -649,8 +668,8 @@ function ratingValues(question: Question): readonly number[] {
                 />
                 {{
                   useSingleInput
-                    ? 'เปลี่ยนเป็นแบบแยก 4 ช่อง'
-                    : 'เปลี่ยนเป็นแบบช่องเดียว'
+                    ? $t('evaluate.switchToFourBoxes')
+                    : $t('evaluate.switchToOneBox')
                 }}
               </button>
             </div>
@@ -697,14 +716,14 @@ function ratingValues(question: Question): readonly number[] {
                 :disabled="lockoutCountdown > 0 || pinVerifying"
                 class="w-full h-12 text-center font-mono text-base sm:text-lg font-bold tracking-widest rounded-lg border border-default bg-muted/20 focus:border-primary focus:bg-default focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all uppercase px-4 cursor-text disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-muted/40"
                 maxlength="19"
-                placeholder="กรอก PIN 16 หลัก"
+                :placeholder="$t('evaluate.enterThe16DigitPin')"
                 spellcheck="false"
                 type="text"
                 @focus="(e) => (e.target as HTMLInputElement).select()"
                 @input="onSinglePinInput"
               />
               <p class="text-[11px] text-muted text-center">
-                กรอกหรือวางรหัส 16 ตัวอักษรติดกันได้ทันที
+                {{ $t('evaluate.typeOrPasteAll16Characters') }}
               </p>
             </div>
 
@@ -712,15 +731,16 @@ function ratingValues(question: Question): readonly number[] {
               class="flex items-center justify-between px-1 text-xs text-muted pt-1"
             >
               <span
-                >ความยาว: <strong>{{ fullPin.length }}</strong> / 16
-                ตัวอักษร</span
+                >{{ $t('evaluate.length') }}
+                <strong>{{ fullPin.length }}</strong>
+                {{ $t('evaluate.n16Characters') }}</span
               >
               <span
                 v-if="fullPin.length === 16"
                 class="text-emerald-600 font-medium inline-flex items-center gap-1"
               >
                 <UIcon name="i-lucide-check-circle-2" class="size-3.5" />
-                ครบ 16 ตัวอักษรแล้ว
+                {{ $t('evaluate.all16CharactersEntered') }}
               </span>
             </div>
           </div>
@@ -735,8 +755,10 @@ function ratingValues(question: Question): readonly number[] {
             "
             :label="
               lockoutCountdown > 0
-                ? `ระงับชั่วคราว (รออีก ${formatCountdown(lockoutCountdown)})`
-                : 'ตรวจสอบรหัส PIN และเข้าสู่แบบฟอร์ม'
+                ? $t('evaluate.pausedWaitP0', {
+                    p0: formatCountdown(lockoutCountdown)
+                  })
+                : $t('evaluate.checkPinAndOpenTheForm')
             "
             :loading="pinVerifying"
             size="lg"
@@ -765,22 +787,22 @@ function ratingValues(question: Question): readonly number[] {
               "
               :label="
                 view.assignment.status === 'submitted'
-                  ? 'ส่งผลประเมินแล้ว'
+                  ? $t('evaluate.evaluationSubmitted')
                   : view.assignment.status === 'inProgress'
-                    ? 'กำลังดำเนินการ'
-                    : 'รอทำแบบฟอร์ม'
+                    ? $t('evaluate.inProgress')
+                    : $t('evaluate.notStarted')
               "
               variant="subtle"
             />
             <span class="text-xs text-muted font-mono">
-              Assignment: {{ view.assignment.id.slice(-8) }}
+              {{ $t('evaluate.assignment') }} {{ view.assignment.id.slice(-8) }}
             </span>
           </div>
 
           <UButton
             color="neutral"
             icon="i-lucide-arrow-left"
-            label="เปลี่ยนรหัส PIN / ออกจากฟอร์มนี้"
+            :label="$t('evaluate.changePinLeaveThisForm')"
             size="xs"
             variant="ghost"
             @click="resetPinVerification"
@@ -789,17 +811,19 @@ function ratingValues(question: Question): readonly number[] {
 
         <div>
           <h1 class="text-2xl sm:text-3xl font-bold text-highlighted">
-            แบบประเมินสมรรถนะการฝึกงาน
+            {{ $t('evaluate.internshipCompetencyEvaluation') }}
           </h1>
           <p class="text-sm text-muted mt-1">
-            นักศึกษา:
+            {{ $t('evaluate.student') }}
             <strong class="text-highlighted">
               {{ studentDisplayName }}
               ({{ view.student?.studentId || view.assignment.studentId }})
             </strong>
-            · กำหนดส่งภายใน:
+            {{ $t('evaluate.dueBy') }}
             <span class="font-medium text-highlighted">
-              {{ new Date(view.assignment.deadlineAt).toLocaleString('th-TH') }}
+              {{
+                new Date(view.assignment.deadlineAt).toLocaleString(dateLocale)
+              }}
             </span>
           </p>
         </div>
@@ -815,7 +839,7 @@ function ratingValues(question: Question): readonly number[] {
 
       <!-- แบบฟอร์มประเมินตาม Sections ที่แอดมินกำหนด Snapshot ไว้ -->
       <UCard
-        v-for="(section, sectionIndex) in view.assignment.questionSnapshot"
+        v-for="(section, sectionIndex) in orderedSections"
         :key="section.id"
       >
         <template #header>
@@ -826,7 +850,7 @@ function ratingValues(question: Question): readonly number[] {
               {{ sectionIndex + 1 }}
             </span>
             <h2 class="text-base sm:text-lg font-semibold text-highlighted">
-              {{ section.title.th }}
+              {{ localized(section.title) }}
             </h2>
           </div>
         </template>
@@ -840,10 +864,10 @@ function ratingValues(question: Question): readonly number[] {
             <legend
               class="font-medium text-sm sm:text-base text-highlighted leading-relaxed"
             >
-              {{ questionIndex + 1 }}. {{ question.label.th }}
+              {{ questionIndex + 1 }}. {{ localized(question.label) }}
               <span
                 v-if="question.required"
-                aria-label="คำถามบังคับ"
+                :aria-label="$t('evaluate.requiredQuestion')"
                 class="text-error"
                 >*</span
               >
@@ -875,7 +899,7 @@ function ratingValues(question: Question): readonly number[] {
               v-else-if="question.type === 'text'"
               v-model="answers[question.id] as string"
               class="form-textarea"
-              :placeholder="'พิมพ์ข้อเสนอแนะหรือความคิดเห็น...'"
+              :placeholder="$t('evaluate.typeYourFeedbackOrComments')"
               :required="question.required"
               rows="3"
             />
@@ -890,7 +914,9 @@ function ratingValues(question: Question): readonly number[] {
                 class="size-5 accent-[var(--ui-primary)]"
                 type="checkbox"
               />
-              <span class="text-sm font-medium">ใช่ / ผ่านเกณฑ์มาตรฐาน</span>
+              <span class="text-sm font-medium">{{
+                $t('evaluate.yesMeetsTheStandard')
+              }}</span>
             </label>
           </fieldset>
         </div>
@@ -905,7 +931,7 @@ function ratingValues(question: Question): readonly number[] {
           <UButton
             color="neutral"
             icon="i-lucide-save"
-            label="บันทึกร่าง"
+            :label="$t('evaluate.saveDraft')"
             :loading="saving"
             size="lg"
             variant="outline"
@@ -914,7 +940,7 @@ function ratingValues(question: Question): readonly number[] {
           <UButton
             color="primary"
             icon="i-lucide-send"
-            label="ตรวจสอบก่อนส่ง"
+            :label="$t('evaluate.reviewBeforeSubmitting')"
             size="lg"
             @click="confirming = true"
           />
@@ -925,22 +951,24 @@ function ratingValues(question: Question): readonly number[] {
           class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
         >
           <div>
-            <p class="font-semibold text-highlighted">ยืนยันส่งผลสุดท้าย?</p>
+            <p class="font-semibold text-highlighted">
+              {{ $t('evaluate.submitTheFinalEvaluation') }}
+            </p>
             <p class="text-sm text-muted">
-              หลังส่งแล้ว ผลประเมินจะถูกล็อกและไม่สามารถแก้ไขได้
+              {{ $t('evaluate.afterSubmittingTheEvaluationIsLocked') }}
             </p>
           </div>
           <div class="flex gap-2">
             <UButton
               color="neutral"
-              label="ย้อนกลับ"
+              :label="$t('evaluate.back')"
               variant="ghost"
               @click="confirming = false"
             />
             <UButton
               color="error"
               icon="i-lucide-lock-keyhole"
-              label="ยืนยันและส่ง"
+              :label="$t('evaluate.confirmAndSubmit')"
               :loading="submitting"
               @click="submitEvaluation"
             />

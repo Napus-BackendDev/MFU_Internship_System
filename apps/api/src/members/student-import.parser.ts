@@ -17,6 +17,7 @@ export interface StudentImportSourceRow {
   readonly email: string
   readonly schoolReference: string
   readonly programReference: string
+  readonly schoolProgramInferred?: boolean
   readonly courseReference?: string
   readonly semester?: string
   readonly academicYear?: number
@@ -248,20 +249,32 @@ export function parseStudentWorkbook(buffer: Buffer): ParsedStudentWorkbook {
       continue
     }
 
-    const rawHeaders = (grid[headerRowIndex] as unknown[]).map((h) => toText(h))
-    const records: Array<{ index: number; record: Record<string, unknown> }> =
-      []
+    const prevHeaders =
+      headerRowIndex > 0 && Array.isArray(grid[headerRowIndex - 1])
+        ? (grid[headerRowIndex - 1] as unknown[]).map((h) => toText(h))
+        : []
+    const rawHeaders = (grid[headerRowIndex] as unknown[]).map(
+      (h, c) => toText(h) || prevHeaders[c] || ''
+    )
+    const records: Array<{
+      index: number
+      record: Record<string, unknown>
+      cells: Array<[string, unknown]>
+    }> = []
     for (let r = headerRowIndex + 1; r < grid.length; r++) {
       const dataRow = grid[r]
       if (!Array.isArray(dataRow) || dataRow.length === 0) continue
       const record: Record<string, unknown> = {}
+      const cells: Array<[string, unknown]> = []
       for (let c = 0; c < rawHeaders.length; c++) {
         const key = rawHeaders[c]
         if (key) {
-          record[key] = dataRow[c] ?? null
+          const val = dataRow[c] ?? null
+          record[key] = val
+          cells.push([key, val])
         }
       }
-      records.push({ index: r, record })
+      records.push({ index: r, record, cells })
     }
 
     const isTrackingSheet =
@@ -274,7 +287,7 @@ export function parseStudentWorkbook(buffer: Buffer): ParsedStudentWorkbook {
         ) &&
         Object.keys(records[0]?.record ?? {}).some((k) => /pdf\s*url/i.test(k)))
 
-    for (const { index, record } of records) {
+    for (const { index, record, cells } of records) {
       const studentIdCell = pick(record, HEADER_ALIASES.studentId)
       if (toText(studentIdCell) === '') continue
       const studentId = normalizeStudentId(studentIdCell)
@@ -294,6 +307,9 @@ export function parseStudentWorkbook(buffer: Buffer): ParsedStudentWorkbook {
       let email = rawEmailCell.toLowerCase()
       let schoolReference = toText(pick(record, HEADER_ALIASES.school))
       let programReference = toText(pick(record, HEADER_ALIASES.program))
+      const hadExplicitSchoolOrProgram = Boolean(
+        schoolReference || programReference
+      )
       if (!programReference) {
         const inferred = inferProgramFromSheet(sheetName)
         if (inferred) {
@@ -303,6 +319,9 @@ export function parseStudentWorkbook(buffer: Buffer): ParsedStudentWorkbook {
           }
         }
       }
+      const schoolProgramInferred =
+        !hadExplicitSchoolOrProgram &&
+        Boolean(schoolReference || programReference)
       const courseReference = toText(pick(record, HEADER_ALIASES.course))
       let semester = toText(pick(record, HEADER_ALIASES.semester))
       let academicYear = parseYear(pick(record, HEADER_ALIASES.academicYear))
@@ -327,7 +346,7 @@ export function parseStudentWorkbook(buffer: Buffer): ParsedStudentWorkbook {
       let siteVisitAdvisorName = ''
       let siteVisitAdvisorEmail = ''
 
-      for (const [rawKey, rawVal] of Object.entries(record)) {
+      for (const [rawKey, rawVal] of cells) {
         const valStr = toText(rawVal)
         if (!valStr || ['-', '—', 'n/a'].includes(valStr.toLowerCase()))
           continue
@@ -343,19 +362,21 @@ export function parseStudentWorkbook(buffer: Buffer): ParsedStudentWorkbook {
           if (!evaluatorEmail) evaluatorEmail = valStr.toLowerCase()
         } else if (/ชื่อผู้ประเมิน|eval(?:uator|uter).*name/.test(cleanKey)) {
           evaluatorName = valStr
+        } else if (/อีเมลอาจารย์|advisor.*email/.test(cleanKey)) {
+          // Email headers also contain the advisor name keywords, so they
+          // must be matched before the name branches below.
+          const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valStr)
+          if (isEmail && /นิเทศ|site ?visit/.test(cleanKey)) {
+            siteVisitAdvisorEmail ||= valStr.toLowerCase()
+          } else if (!advisorEmail && isEmail) {
+            advisorEmail = valStr.toLowerCase()
+          } else if (!siteVisitAdvisorEmail && isEmail) {
+            siteVisitAdvisorEmail = valStr.toLowerCase()
+          }
         } else if (/อาจารย์ผู้ประสานงาน|internship advisor/.test(cleanKey)) {
           advisorName = valStr
         } else if (/อาจารย์นิเทศ|site visit advisor/.test(cleanKey)) {
           siteVisitAdvisorName = valStr
-        } else if (/อีเมลอาจารย์|advisor.*email/.test(cleanKey)) {
-          if (!advisorEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valStr)) {
-            advisorEmail = valStr.toLowerCase()
-          } else if (
-            !siteVisitAdvisorEmail &&
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valStr)
-          ) {
-            siteVisitAdvisorEmail = valStr.toLowerCase()
-          }
         }
       }
       evaluatorEmail = correctedEvaluatorEmail || evaluatorEmail
@@ -477,6 +498,7 @@ export function parseStudentWorkbook(buffer: Buffer): ParsedStudentWorkbook {
         email,
         schoolReference,
         programReference,
+        ...(schoolProgramInferred ? { schoolProgramInferred: true } : {}),
         ...(courseReference ? { courseReference } : {}),
         ...(semester ? { semester } : {}),
         ...(academicYear !== null ? { academicYear } : {}),

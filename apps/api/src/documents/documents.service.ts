@@ -47,6 +47,7 @@ import { paginate, type PaginationInput } from '../common/pagination.js'
 import { runWithTransaction } from '../common/mongo-transaction.js'
 import { idempotencyScopeKey, requestHash } from '../common/idempotency.js'
 import { scopeFilter } from '../common/scope.js'
+import { decodeUploadFilename } from '../common/upload-filename.js'
 import {
   EvaluationAssignmentRecord,
   EvaluationRecord
@@ -229,7 +230,9 @@ export class DocumentsService {
 
     const key = `document-assets/${randomUUID()}.${detected.extension}`
     const sha256 = createHash('sha256').update(file.buffer).digest('hex')
-    const originalName = this.safeAssetName(file.originalname)
+    const originalName = this.safeAssetName(
+      decodeUploadFilename(file.originalname)
+    )
     const rightsBasis = input.rightsBasis.trim()
     if (!originalName || !rightsBasis) {
       throw new UnprocessableEntityException({

@@ -61,6 +61,7 @@ const assignmentSchema = new Schema(
   {
     studentId: { type: String, required: true },
     evaluatorId: { type: String, required: true },
+    placementId: { type: String },
     evaluationVersion: { type: Number, default: 1 },
     deadlineAt: { type: Date, required: true },
     status: { type: String, required: true },
@@ -68,6 +69,17 @@ const assignmentSchema = new Schema(
     accessPinHash: String
   },
   { collection: 'evaluationAssignments', timestamps: true }
+)
+
+const placementSchema = new Schema(
+  {
+    studentId: { type: String, required: true },
+    academicTermId: String,
+    startsAt: Date,
+    endsAt: Date,
+    status: String
+  },
+  { collection: 'placements', timestamps: true }
 )
 
 const evaluatorSchema = new Schema(
@@ -282,6 +294,7 @@ export type Delivery = InferSchemaType<typeof deliverySchema>
 export type Invitation = InferSchemaType<typeof invitationSchema>
 export type EmailVersion = InferSchemaType<typeof emailVersionSchema>
 export type Assignment = InferSchemaType<typeof assignmentSchema>
+export type Placement = InferSchemaType<typeof placementSchema>
 export type Evaluator = InferSchemaType<typeof evaluatorSchema>
 export type Student = InferSchemaType<typeof studentSchema>
 export type GeneratedDocument = InferSchemaType<typeof documentSchema>
@@ -318,6 +331,7 @@ export interface WorkerModels {
   readonly SmtpTestDelivery: Model<SmtpTestDelivery>
   readonly ReportExport: Model<ReportExport>
   readonly ReportExportSnapshot: Model<ReportExportSnapshot>
+  readonly Placement?: Model<Placement>
 }
 
 export function createModels(connection: Connection): WorkerModels {
@@ -326,6 +340,7 @@ export function createModels(connection: Connection): WorkerModels {
     Invitation: connection.model('Invitation', invitationSchema),
     EmailVersion: connection.model('EmailVersion', emailVersionSchema),
     Assignment: connection.model('Assignment', assignmentSchema),
+    Placement: connection.model('Placement', placementSchema),
     Evaluator: connection.model('Evaluator', evaluatorSchema),
     Student: connection.model('Student', studentSchema),
     GeneratedDocument: connection.model('GeneratedDocument', documentSchema),

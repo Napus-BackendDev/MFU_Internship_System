@@ -5,6 +5,9 @@ import {
 } from '~/utils/cycle-datetime'
 import { onScopeDispose, watch, type Ref } from 'vue'
 
+const { t } = useI18n()
+const { localized, dateLocale } = useLocalizedText()
+
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface LocalizedText {
@@ -457,21 +460,23 @@ function termLabel(termId: string): string {
   const term = cycleTerms.value?.find(({ id }) => id === termId)
   return term
     ? `${term.code} · ${term.semester}/${term.academicYear}`
-    : 'ไม่พบภาคเรียน'
+    : t('cycles.termNotFound')
 }
 
 function scopeLabel(cycle: EvaluationCycle): string {
-  if (!cycle.schoolId) return 'ทุกสำนักวิชา'
+  if (!cycle.schoolId) return t('cycles.allSchools')
   const school = cycleSchools.value?.find(({ id }) => id === cycle.schoolId)
   const program = cyclePrograms.value?.find(({ id }) => id === cycle.programId)
   return [
-    school?.name.th ?? 'สำนักวิชา',
-    ...(cycle.programId ? [program?.name.th ?? 'หลักสูตร'] : [])
+    localized(school?.name) || t('cycles.school'),
+    ...(cycle.programId
+      ? [localized(program?.name) || t('cycles.program')]
+      : [])
   ].join(' · ')
 }
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('th-TH', {
+  return new Intl.DateTimeFormat(dateLocale.value, {
     timeZone: 'Asia/Bangkok',
     dateStyle: 'medium',
     timeStyle: 'short'
@@ -497,9 +502,8 @@ async function createCycle(): Promise<void> {
     referenceError.value
   ) {
     toast.add({
-      title: 'ข้อมูลรอบประเมินไม่ครบหรือไม่ถูกต้อง',
-      description:
-        'ตรวจรหัส ชื่อ ภาคเรียน แบบประเมิน ขอบเขต และช่วงเวลาอีกครั้ง',
+      title: t('cycles.theCycleDetailsAreIncompleteOr'),
+      description: t('cycles.checkTheCodeNameTermForm'),
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
@@ -523,8 +527,8 @@ async function createCycle(): Promise<void> {
       }
     })
     toast.add({
-      title: 'สร้างรอบฉบับร่างแล้ว',
-      description: 'ตรวจความพร้อมก่อนเปิดใช้งานรอบ',
+      title: t('cycles.draftCycleCreated'),
+      description: t('cycles.checkReadinessBeforeOpeningTheCycle'),
       color: 'success',
       icon: 'i-lucide-check'
     })
@@ -535,8 +539,9 @@ async function createCycle(): Promise<void> {
     await refreshCycles()
   } catch (error) {
     toast.add({
-      title: 'สร้างรอบไม่สำเร็จ',
-      description: error instanceof Error ? error.message : 'กรุณาลองใหม่',
+      title: t('cycles.couldNotCreateTheCycle'),
+      description:
+        error instanceof Error ? error.message : t('cycles.pleaseTryAgain'),
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
@@ -557,8 +562,9 @@ async function previewCycle(
     return preview
   } catch (error) {
     toast.add({
-      title: 'ตรวจความพร้อมไม่สำเร็จ',
-      description: error instanceof Error ? error.message : 'กรุณาลองใหม่',
+      title: t('cycles.readinessCheckFailed'),
+      description:
+        error instanceof Error ? error.message : t('cycles.pleaseTryAgain'),
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
@@ -602,17 +608,17 @@ async function activateCycle(
     previews[cycle.id] = undefined
     await refreshCycles()
     toast.add({
-      title: 'เปิดรอบประเมินแล้ว',
+      title: t('cycles.cycleOpened'),
       color: 'success',
       icon: 'i-lucide-check'
     })
   } catch (error) {
     toast.add({
-      title: 'เปิดรอบไม่สำเร็จ',
+      title: t('cycles.couldNotOpenTheCycle'),
       description:
         error instanceof Error
           ? error.message
-          : 'ข้อมูลอ้างอิงอาจเปลี่ยน กรุณาตรวจความพร้อมใหม่',
+          : t('cycles.referenceDataMayHaveChangedPlease'),
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
@@ -638,15 +644,17 @@ async function closeCycle(
     previews[cycle.id] = undefined
     await refreshCycles()
     toast.add({
-      title: 'ปิดรอบประเมินแล้ว',
+      title: t('cycles.cycleClosed'),
       color: 'success',
       icon: 'i-lucide-check'
     })
   } catch (error) {
     toast.add({
-      title: 'ปิดรอบไม่สำเร็จ',
+      title: t('cycles.couldNotCloseTheCycle'),
       description:
-        error instanceof Error ? error.message : 'กรุณาตรวจสถานะรอบแล้วลองใหม่',
+        error instanceof Error
+          ? error.message
+          : t('cycles.checkTheCycleStatusAndTry'),
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
@@ -660,17 +668,18 @@ async function closeCycle(
   <div class="space-y-6">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p class="mfu-eyebrow">ภาคเรียน · แบบประเมิน · ช่วงเวลา · ขอบเขต</p>
-        <h1 class="mt-2 text-3xl font-bold text-highlighted">รอบประเมิน</h1>
+        <p class="mfu-eyebrow">{{ $t('cycles.termFormDatesScope') }}</p>
+        <h1 class="mt-2 text-3xl font-bold text-highlighted">
+          {{ $t('cycles.evaluationCycles') }}
+        </h1>
         <p class="mt-2 max-w-2xl text-sm text-muted">
-          สร้างรอบจากแบบประเมินที่เผยแพร่ ตรวจความพร้อมก่อนเปิด
-          และปิดรอบเมื่อสิ้นสุดการรับผล
+          {{ $t('cycles.createACycleFromAPublished') }}
         </p>
       </div>
       <UButton
         color="neutral"
         icon="i-lucide-arrow-left"
-        label="กลับไปหน้าการประเมิน"
+        :label="$t('cycles.backToEvaluations')"
         :to="$localePath('/app/evaluations')"
         variant="outline"
       />
@@ -680,22 +689,22 @@ async function closeCycle(
       v-if="referenceError"
       color="error"
       icon="i-lucide-circle-alert"
-      title="โหลดข้อมูลอ้างอิงไม่สำเร็จ"
-      description="ยังสร้างรอบไม่ได้ กรุณาลองโหลดหน้าใหม่"
+      :title="$t('cycles.couldNotLoadReferenceData')"
+      :description="$t('cycles.aCycleCannotBeCreatedYet')"
       variant="soft"
     />
     <div v-if="cycleProgramsError && cycleProgramIds" class="space-y-2">
       <UAlert
         color="warning"
         icon="i-lucide-triangle-alert"
-        title="โหลดชื่อหลักสูตรของรอบไม่สำเร็จ"
-        description="ระบบแสดงชื่อทั่วไปแทนข้อมูลที่โหลดไม่ครบ"
+        :title="$t('cycles.couldNotLoadTheCycleS')"
+        :description="$t('cycles.genericNamesAreShownWhereData')"
         variant="soft"
       />
       <UButton
         color="neutral"
         icon="i-lucide-refresh-cw"
-        label="ลองโหลดชื่อหลักสูตรอีกครั้ง"
+        :label="$t('cycles.reloadProgramNames')"
         variant="outline"
         @click="refreshCyclePrograms()"
       />
@@ -710,9 +719,11 @@ async function closeCycle(
             <UIcon name="i-lucide-calendar-plus" class="size-5" />
           </span>
           <div>
-            <h2 class="font-semibold text-highlighted">สร้างรอบประเมิน</h2>
+            <h2 class="font-semibold text-highlighted">
+              {{ $t('cycles.createCycle') }}
+            </h2>
             <p class="text-xs text-muted">
-              ระบบบันทึกเป็นฉบับร่าง ต้องตรวจและเปิดใช้งานแยกขั้นตอน
+              {{ $t('cycles.itIsSavedAsADraft') }}
             </p>
           </div>
         </div>
@@ -723,17 +734,17 @@ async function closeCycle(
         @submit.prevent="createCycle"
       >
         <label class="space-y-1 text-sm">
-          <span class="font-medium">รหัสรอบ</span>
+          <span class="font-medium">{{ $t('cycles.cycleCode') }}</span>
           <input
             v-model="draft.code"
             required
             maxlength="80"
             class="w-full rounded-lg border border-default bg-default px-3 py-2"
-            placeholder="เช่น 2026-S1-INTERNSHIP"
+            :placeholder="$t('cycles.eG2026S1Internship')"
           />
         </label>
         <label class="space-y-1 text-sm">
-          <span class="font-medium">ชื่อภาษาไทย</span>
+          <span class="font-medium">{{ $t('cycles.thaiName') }}</span>
           <input
             v-model="draft.nameTh"
             required
@@ -741,7 +752,7 @@ async function closeCycle(
           />
         </label>
         <label class="space-y-1 text-sm">
-          <span class="font-medium">ชื่อภาษาอังกฤษ</span>
+          <span class="font-medium">{{ $t('cycles.englishName') }}</span>
           <input
             v-model="draft.nameEn"
             required
@@ -749,13 +760,15 @@ async function closeCycle(
           />
         </label>
         <div class="space-y-2 text-sm">
-          <label for="cycle-term-select" class="font-medium">ภาคเรียน</label>
+          <label for="cycle-term-select" class="font-medium">{{
+            $t('cycles.term')
+          }}</label>
           <input
             id="cycle-term-search"
             v-model="termSearch"
             type="search"
-            aria-label="ค้นหารหัสภาคเรียน"
-            placeholder="ค้นหารหัสภาคเรียน"
+            :aria-label="$t('cycles.searchTermCode')"
+            :placeholder="$t('cycles.searchTermCode')"
             class="w-full rounded-lg border border-default bg-default px-3 py-2"
           />
           <select
@@ -765,35 +778,35 @@ async function closeCycle(
             :disabled="termsPending || Boolean(termsError)"
             class="w-full rounded-lg border border-default bg-default px-3 py-2"
           >
-            <option value="" disabled>เลือกภาคเรียน</option>
+            <option value="" disabled>{{ $t('cycles.chooseATerm') }}</option>
             <option v-for="term in termOptions" :key="term.id" :value="term.id">
               {{ term.code }} · {{ term.semester }}/{{ term.academicYear }}
             </option>
           </select>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs text-muted" aria-live="polite">
-              หน้า {{ termsData?.meta.page ?? termPage }} /
+              {{ $t('cycles.page') }} {{ termsData?.meta.page ?? termPage }} /
               {{ Math.max(1, termsData?.meta.totalPages ?? 0) }} ·
-              {{ termsData?.meta.total ?? 0 }} รายการ
+              {{ termsData?.meta.total ?? 0 }} {{ $t('cycles.items') }}
             </span>
             <div class="flex gap-2">
               <UButton
                 type="button"
                 color="neutral"
-                label="ก่อนหน้า"
+                :label="$t('cycles.previous')"
                 size="xs"
                 variant="outline"
-                aria-label="หน้าก่อนของภาคเรียน"
+                :aria-label="$t('cycles.previousPageOfTerms')"
                 :disabled="termPage <= 1 || termsPending"
                 @click="termPage = Math.max(1, termPage - 1)"
               />
               <UButton
                 type="button"
                 color="neutral"
-                label="ถัดไป"
+                :label="$t('cycles.next')"
                 size="xs"
                 variant="outline"
-                aria-label="หน้าถัดไปของภาคเรียน"
+                :aria-label="$t('cycles.nextPageOfTerms')"
                 :disabled="
                   termPage >= (termsData?.meta.totalPages ?? 0) || termsPending
                 "
@@ -802,11 +815,13 @@ async function closeCycle(
             </div>
           </div>
           <div v-if="termsError" class="flex items-center gap-2" role="alert">
-            <span class="text-xs text-error">โหลดภาคเรียนไม่สำเร็จ</span>
+            <span class="text-xs text-error">{{
+              $t('cycles.couldNotLoadTerms')
+            }}</span>
             <UButton
               type="button"
               color="neutral"
-              label="ลองอีกครั้ง"
+              :label="$t('cycles.tryAgain')"
               size="xs"
               variant="outline"
               @click="refreshTerms()"
@@ -815,14 +830,14 @@ async function closeCycle(
         </div>
         <div class="space-y-2 text-sm">
           <label for="cycle-competency-set-select" class="font-medium">
-            ชุดแบบประเมิน
+            {{ $t('cycles.form') }}
           </label>
           <input
             id="cycle-competency-set-search"
             v-model="competencySetSearch"
             type="search"
-            aria-label="ค้นหารหัสชุดแบบประเมิน"
-            placeholder="ค้นหารหัสชุดแบบประเมิน"
+            :aria-label="$t('cycles.searchFormCode')"
+            :placeholder="$t('cycles.searchFormCode')"
             class="w-full rounded-lg border border-default bg-default px-3 py-2"
           />
           <select
@@ -833,39 +848,40 @@ async function closeCycle(
             class="w-full rounded-lg border border-default bg-default px-3 py-2"
             @change="onCompetencySetChange"
           >
-            <option value="" disabled>เลือกชุดแบบประเมิน</option>
+            <option value="" disabled>{{ $t('cycles.chooseAForm') }}</option>
             <option
               v-for="set in competencySetOptions"
               :key="set.id"
               :value="set.id"
             >
-              {{ set.code }} · {{ set.name.th }}
+              {{ set.code }} · {{ localized(set.name) }}
             </option>
           </select>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs text-muted" aria-live="polite">
-              หน้า {{ competencySetsData?.meta.page ?? competencySetPage }} /
+              {{ $t('cycles.page') }}
+              {{ competencySetsData?.meta.page ?? competencySetPage }} /
               {{ Math.max(1, competencySetsData?.meta.totalPages ?? 0) }} ·
-              {{ competencySetsData?.meta.total ?? 0 }} รายการ
+              {{ competencySetsData?.meta.total ?? 0 }} {{ $t('cycles.items') }}
             </span>
             <div class="flex gap-2">
               <UButton
                 type="button"
                 color="neutral"
-                label="ก่อนหน้า"
+                :label="$t('cycles.previous')"
                 size="xs"
                 variant="outline"
-                aria-label="หน้าก่อนของชุดแบบประเมิน"
+                :aria-label="$t('cycles.previousPageOfForms')"
                 :disabled="competencySetPage <= 1 || competencySetsPending"
                 @click="competencySetPage = Math.max(1, competencySetPage - 1)"
               />
               <UButton
                 type="button"
                 color="neutral"
-                label="ถัดไป"
+                :label="$t('cycles.next')"
                 size="xs"
                 variant="outline"
-                aria-label="หน้าถัดไปของชุดแบบประเมิน"
+                :aria-label="$t('cycles.nextPageOfForms')"
                 :disabled="
                   competencySetPage >=
                     (competencySetsData?.meta.totalPages ?? 0) ||
@@ -880,11 +896,13 @@ async function closeCycle(
             class="flex items-center gap-2"
             role="alert"
           >
-            <span class="text-xs text-error">โหลดชุดแบบประเมินไม่สำเร็จ</span>
+            <span class="text-xs text-error">{{
+              $t('cycles.couldNotLoadForms')
+            }}</span>
             <UButton
               type="button"
               color="neutral"
-              label="ลองอีกครั้ง"
+              :label="$t('cycles.tryAgain')"
               size="xs"
               variant="outline"
               @click="refreshCompetencySets()"
@@ -892,7 +910,7 @@ async function closeCycle(
           </div>
         </div>
         <label class="space-y-1 text-sm">
-          <span class="font-medium">ฉบับที่เผยแพร่แล้ว</span>
+          <span class="font-medium">{{ $t('cycles.publishedVersion') }}</span>
           <select
             v-model="draft.competencySetVersionId"
             required
@@ -900,33 +918,38 @@ async function closeCycle(
             class="w-full rounded-lg border border-default bg-default px-3 py-2 disabled:opacity-60"
           >
             <option value="" disabled>
-              {{ versionsError ? 'โหลดฉบับไม่สำเร็จ' : 'เลือกฉบับเผยแพร่' }}
+              {{
+                versionsError
+                  ? $t('cycles.couldNotLoadVersions')
+                  : $t('cycles.chooseAPublishedVersion')
+              }}
             </option>
             <option
               v-for="version in versions"
               :key="version.id"
               :value="version.id"
             >
-              ฉบับที่ {{ version.versionNumber }}
+              {{ $t('cycles.version') }} {{ version.versionNumber }}
             </option>
           </select>
-          <span v-if="versionsError" class="text-xs text-error"
-            >โหลดฉบับไม่สำเร็จ กรุณาเลือกชุดใหม่</span
-          >
+          <span v-if="versionsError" class="text-xs text-error">{{
+            $t('cycles.couldNotLoadVersionsPleaseChoose')
+          }}</span>
         </label>
         <template
           v-if="!canCreateTenantCycle || (schoolsData?.meta.total ?? 0) > 0"
         >
           <div class="space-y-2 text-sm">
             <label for="cycle-school-select" class="font-medium"
-              >สำนักวิชา{{ canCreateTenantCycle ? ' (ไม่บังคับ)' : '' }}</label
+              >{{ $t('cycles.school')
+              }}{{ canCreateTenantCycle ? $t('cycles.optional') : '' }}</label
             >
             <input
               id="cycle-school-search"
               v-model="schoolSearch"
               type="search"
-              aria-label="ค้นหารหัสสำนักวิชา"
-              placeholder="ค้นหารหัสสำนักวิชา"
+              :aria-label="$t('cycles.searchSchoolCode')"
+              :placeholder="$t('cycles.searchSchoolCode')"
               class="w-full rounded-lg border border-default bg-default px-3 py-2"
             />
             <select
@@ -936,40 +959,45 @@ async function closeCycle(
               :disabled="schoolsPending || Boolean(schoolsError)"
               class="w-full rounded-lg border border-default bg-default px-3 py-2"
             >
-              <option v-if="canCreateTenantCycle" value="">ทุกสำนักวิชา</option>
-              <option value="" disabled>เลือกสำนักวิชา</option>
+              <option v-if="canCreateTenantCycle" value="">
+                {{ $t('cycles.allSchools') }}
+              </option>
+              <option value="" disabled>
+                {{ $t('cycles.chooseASchool') }}
+              </option>
               <option
                 v-for="school in schoolOptions"
                 :key="school.id"
                 :value="school.id"
               >
-                {{ school.schoolCode }} · {{ school.name.th }}
+                {{ school.schoolCode }} · {{ localized(school.name) }}
               </option>
             </select>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs text-muted" aria-live="polite">
-                หน้า {{ schoolsData?.meta.page ?? schoolPage }} /
+                {{ $t('cycles.page') }}
+                {{ schoolsData?.meta.page ?? schoolPage }} /
                 {{ Math.max(1, schoolsData?.meta.totalPages ?? 0) }} ·
-                {{ schoolsData?.meta.total ?? 0 }} รายการ
+                {{ schoolsData?.meta.total ?? 0 }} {{ $t('cycles.items') }}
               </span>
               <div class="flex gap-2">
                 <UButton
                   type="button"
                   color="neutral"
-                  label="ก่อนหน้า"
+                  :label="$t('cycles.previous')"
                   size="xs"
                   variant="outline"
-                  aria-label="หน้าก่อนของสำนักวิชา"
+                  :aria-label="$t('cycles.previousPageOfSchools')"
                   :disabled="schoolPage <= 1 || schoolsPending"
                   @click="schoolPage = Math.max(1, schoolPage - 1)"
                 />
                 <UButton
                   type="button"
                   color="neutral"
-                  label="ถัดไป"
+                  :label="$t('cycles.next')"
                   size="xs"
                   variant="outline"
-                  aria-label="หน้าถัดไปของสำนักวิชา"
+                  :aria-label="$t('cycles.nextPageOfSchools')"
                   :disabled="
                     schoolPage >= (schoolsData?.meta.totalPages ?? 0) ||
                     schoolsPending
@@ -983,11 +1011,13 @@ async function closeCycle(
               class="flex items-center gap-2"
               role="alert"
             >
-              <span class="text-xs text-error">โหลดสำนักวิชาไม่สำเร็จ</span>
+              <span class="text-xs text-error">{{
+                $t('cycles.couldNotLoadSchools')
+              }}</span>
               <UButton
                 type="button"
                 color="neutral"
-                label="ลองอีกครั้ง"
+                :label="$t('cycles.tryAgain')"
                 size="xs"
                 variant="outline"
                 @click="refreshSchools()"
@@ -996,22 +1026,23 @@ async function closeCycle(
           </div>
           <label v-if="draft.schoolId" class="space-y-1 text-sm">
             <span class="font-medium"
-              >หลักสูตร{{ requiresProgram ? '' : ' (ไม่บังคับ)' }}</span
+              >{{ $t('cycles.program')
+              }}{{ requiresProgram ? '' : $t('cycles.optional') }}</span
             >
             <PaginatedLookupSelect
               v-model="draft.programId"
               api-path="/academic/programs"
               id-query-param="programIds"
               :query="{ schoolId: draft.schoolId, archived: 'false' }"
-              :empty-label="'ทุกหลักสูตรในสำนักวิชา'"
+              :empty-label="$t('cycles.allProgramsInTheSchool')"
               :required="requiresProgram"
-              label="หลักสูตร"
+              :label="$t('cycles.program')"
               control-class="!text-sm !py-2"
             />
           </label>
         </template>
         <label class="space-y-1 text-sm">
-          <span class="font-medium">เปิดรับผล (เวลาไทย)</span>
+          <span class="font-medium">{{ $t('cycles.opensThailandTime') }}</span>
           <input
             v-model="draft.opensAt"
             type="datetime-local"
@@ -1020,7 +1051,7 @@ async function closeCycle(
           />
         </label>
         <label class="space-y-1 text-sm">
-          <span class="font-medium">ปิดรับผล (เวลาไทย)</span>
+          <span class="font-medium">{{ $t('cycles.closesThailandTime') }}</span>
           <input
             v-model="draft.closesAt"
             type="datetime-local"
@@ -1033,7 +1064,7 @@ async function closeCycle(
             type="submit"
             color="primary"
             icon="i-lucide-plus"
-            label="บันทึกรอบฉบับร่าง"
+            :label="$t('cycles.saveDraftCycle')"
             :loading="submitting"
             :disabled="referencesPending || Boolean(referenceError)"
           />
@@ -1045,8 +1076,8 @@ async function closeCycle(
       v-if="cyclesError"
       color="error"
       icon="i-lucide-circle-alert"
-      title="โหลดรอบประเมินไม่สำเร็จ"
-      description="ระบบไม่แสดงข้อมูลทดแทน กรุณาลองใหม่"
+      :title="$t('cycles.couldNotLoadCycles')"
+      :description="$t('cycles.noPlaceholderDataIsShownPlease')"
       variant="soft"
     />
 
@@ -1055,34 +1086,36 @@ async function closeCycle(
         class="flex flex-wrap items-center justify-between gap-3 border-b border-default px-4 py-3"
       >
         <div>
-          <h2 class="font-semibold text-highlighted">รอบที่มีอยู่</h2>
+          <h2 class="font-semibold text-highlighted">
+            {{ $t('cycles.existingCycles') }}
+          </h2>
           <p class="text-xs text-muted">
-            {{ totalCycles }} รอบ · แสดงหน้า {{ page }}
+            {{ totalCycles }} {{ $t('cycles.cyclesPage') }} {{ page }}
           </p>
           <div class="mt-3 flex flex-wrap gap-2">
             <UInput
               v-model="cycleSearch"
-              aria-label="ค้นหารอบประเมิน"
+              :aria-label="$t('cycles.searchCycles')"
               class="w-full sm:w-64"
               icon="i-lucide-search"
-              placeholder="ค้นหารหัสหรือชื่อรอบ"
+              :placeholder="$t('cycles.searchCycleCodeOrName')"
             />
             <select
               v-model="cycleStatus"
-              aria-label="กรองสถานะรอบ"
+              :aria-label="$t('cycles.filterByStatus')"
               class="rounded-lg border border-default bg-default px-3 py-2 text-sm"
             >
-              <option value="">ทุกสถานะ</option>
-              <option value="draft">ฉบับร่าง</option>
-              <option value="active">เปิดรับผล</option>
-              <option value="closed">ปิดแล้ว</option>
+              <option value="">{{ $t('cycles.allStatuses') }}</option>
+              <option value="draft">{{ $t('cycles.draft') }}</option>
+              <option value="active">{{ $t('cycles.open') }}</option>
+              <option value="closed">{{ $t('cycles.closed') }}</option>
             </select>
           </div>
         </div>
         <UButton
           color="neutral"
           icon="i-lucide-refresh-cw"
-          label="โหลดใหม่"
+          :label="$t('cycles.reload')"
           variant="outline"
           :loading="cyclesPending"
           @click="refreshCycles()"
@@ -1092,7 +1125,7 @@ async function closeCycle(
         v-if="cyclesPending && !cyclesData"
         class="p-8 text-center text-sm text-muted"
       >
-        กำลังโหลดรอบ...
+        {{ $t('cycles.loadingCycles') }}
       </div>
       <div
         v-else-if="!cyclesError && visibleCycles.length === 0"
@@ -1100,8 +1133,8 @@ async function closeCycle(
       >
         {{
           cycleSearchQuery || cycleStatus
-            ? 'ไม่พบรอบประเมินตามตัวกรอง'
-            : 'ยังไม่มีรอบประเมินในขอบเขตของคุณ'
+            ? $t('cycles.noCyclesMatchTheFilters')
+            : $t('cycles.thereAreNoCyclesInYour')
         }}
       </div>
       <div v-else class="divide-y divide-default">
@@ -1114,7 +1147,7 @@ async function closeCycle(
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="font-semibold text-highlighted">
-                  {{ cycle.name.th }}
+                  {{ localized(cycle.name) }}
                 </h3>
                 <UBadge
                   :color="
@@ -1128,10 +1161,10 @@ async function closeCycle(
                 >
                   {{
                     cycle.status === 'active'
-                      ? 'เปิดรับผล'
+                      ? $t('cycles.open')
                       : cycle.status === 'closed'
-                        ? 'ปิดแล้ว'
-                        : 'ฉบับร่าง'
+                        ? $t('cycles.closed')
+                        : $t('cycles.draft')
                   }}
                 </UBadge>
               </div>
@@ -1154,7 +1187,7 @@ async function closeCycle(
                 v-if="cycle.status === 'draft'"
                 color="neutral"
                 icon="i-lucide-shield-check"
-                label="ตรวจความพร้อม"
+                :label="$t('cycles.checkReadiness')"
                 size="sm"
                 variant="outline"
                 :loading="operationCycleId === cycle.id"
@@ -1164,7 +1197,7 @@ async function closeCycle(
                 v-if="cycle.status === 'draft'"
                 color="primary"
                 icon="i-lucide-play"
-                label="เปิดรอบ"
+                :label="$t('cycles.openCycle')"
                 size="sm"
                 :disabled="!previews[cycle.id]?.valid"
                 :loading="operationCycleId === cycle.id"
@@ -1174,7 +1207,7 @@ async function closeCycle(
                 v-if="cycle.status === 'active'"
                 color="error"
                 icon="i-lucide-lock-keyhole"
-                label="ปิดรอบ"
+                :label="$t('cycles.closeCycle')"
                 size="sm"
                 variant="outline"
                 :loading="operationCycleId === cycle.id"
@@ -1192,12 +1225,12 @@ async function closeCycle(
             "
             :title="
               previews[cycle.id]?.valid
-                ? 'รอบพร้อมเปิดใช้งาน'
-                : 'ยังเปิดรอบไม่ได้'
+                ? $t('cycles.theCycleIsReady')
+                : $t('cycles.theCycleCannotOpenYet')
             "
             :description="
               previews[cycle.id]?.valid
-                ? 'ระบบตรวจพบแบบประเมินและภาคเรียนที่ใช้ได้'
+                ? $t('cycles.aUsableFormAndTermWere')
                 : previews[cycle.id]?.issues
                     .map((issue) => issue.code)
                     .join(' · ')
@@ -1205,15 +1238,17 @@ async function closeCycle(
             variant="soft"
           />
           <p v-if="previews[cycle.id]?.readiness" class="text-xs text-muted">
-            ผู้เรียน {{ previews[cycle.id]?.readiness.candidateStudentCount }} ·
-            พร้อม {{ previews[cycle.id]?.readiness.eligibleStudentCount }} · ขาด
-            placement
-            {{ previews[cycle.id]?.readiness.missingPlacementCount }} ·
-            ขาดผู้ประเมิน
-            {{ previews[cycle.id]?.readiness.missingEvaluatorCount }} ·
-            ข้อมูลอ้างอิงไม่ครบ
+            {{ $t('cycles.students') }}
+            {{ previews[cycle.id]?.readiness.candidateStudentCount }}
+            {{ $t('cycles.ready') }}
+            {{ previews[cycle.id]?.readiness.eligibleStudentCount }}
+            {{ $t('cycles.noPlacement') }}
+            {{ previews[cycle.id]?.readiness.missingPlacementCount }}
+            {{ $t('cycles.noEvaluator') }}
+            {{ previews[cycle.id]?.readiness.missingEvaluatorCount }}
+            {{ $t('cycles.incompleteReferences') }}
             {{ previews[cycle.id]?.readiness.missingStudentDataCount }}
-            (ข้อมูลประกอบ ไม่ขัดขวางการเปิดรอบ)
+            {{ $t('cycles.forInformationDoesNotBlockOpening') }}
           </p>
         </article>
       </div>
@@ -1224,7 +1259,7 @@ async function closeCycle(
         <UButton
           color="neutral"
           icon="i-lucide-chevron-left"
-          label="ก่อนหน้า"
+          :label="$t('cycles.previous')"
           variant="outline"
           :disabled="page <= 1 || cyclesPending"
           @click="page--"
@@ -1235,7 +1270,7 @@ async function closeCycle(
         <UButton
           color="neutral"
           icon="i-lucide-chevron-right"
-          label="ถัดไป"
+          :label="$t('cycles.next')"
           trailing
           variant="outline"
           :disabled="page >= Math.ceil(totalCycles / pageSize) || cyclesPending"
@@ -1248,8 +1283,8 @@ async function closeCycle(
       :open="true"
       :title="
         cycleConfirmation.action === 'activate'
-          ? 'ยืนยันเปิดรอบประเมิน'
-          : 'ยืนยันปิดรอบประเมิน'
+          ? $t('cycles.openTheEvaluationCycle')
+          : $t('cycles.closeTheEvaluationCycle')
       "
       @update:open="
         (open) => {
@@ -1261,26 +1296,29 @@ async function closeCycle(
         <h2 class="text-lg font-semibold">
           {{
             cycleConfirmation.action === 'activate'
-              ? 'ยืนยันเปิดรอบประเมิน'
-              : 'ยืนยันปิดรอบประเมิน'
+              ? $t('cycles.openTheEvaluationCycle')
+              : $t('cycles.closeTheEvaluationCycle')
           }}
         </h2>
         <p>{{ cycleConfirmation.cycle.code }}</p>
         <p>
           {{
             cycleConfirmation.action === 'activate'
-              ? 'การเปิดรอบจะสร้างขอบเขตงานสำหรับรอบนี้'
-              : 'งานที่ยังไม่ส่งจะหมดอายุทันที และไม่สามารถเปิดรอบนี้กลับได้'
+              ? $t('cycles.openingTheCycleCreatesItsScope')
+              : $t('cycles.unsubmittedWorkExpiresAtOnceAnd')
           }}
         </p>
         <div class="flex justify-end gap-2">
           <UButton
-            label="ยกเลิก"
+            :label="$t('cycles.cancel')"
             color="neutral"
             variant="outline"
             @click="cycleConfirmation = null"
           />
-          <UButton label="ยืนยัน" @click="confirmCycleOperation" />
+          <UButton
+            :label="$t('cycles.confirm')"
+            @click="confirmCycleOperation"
+          />
         </div>
       </div>
     </AppModal>

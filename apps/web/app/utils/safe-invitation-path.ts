@@ -60,3 +60,12 @@ export function toSafeInvitationPath(value: unknown): string | null {
   const fragment = new URLSearchParams({ token, assignment })
   return `${invitationPath}#${fragment.toString()}`
 }
+
+export function isSafeAppRedirect(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^\/(?:en\/)?app(?:\/|$|\?)/.test(value) &&
+    !value.startsWith('//') &&
+    !value.includes('\\')
+  )
+}

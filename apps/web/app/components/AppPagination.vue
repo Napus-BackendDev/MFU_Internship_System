@@ -10,11 +10,14 @@ const props = withDefaults(
   }>(),
   {
     pageSize: 5,
-    itemsName: 'รายการ',
+    itemsName: '',
     pageSizeOptions: () => [5, 10, 15, 20],
     showPageSize: true
   }
 )
+
+const { t } = useI18n()
+const itemsLabel = computed(() => props.itemsName || t('common.items'))
 
 const emit = defineEmits<{
   (e: 'update:page' | 'update:pageSize', value: number): void
@@ -54,13 +57,13 @@ function onPageSizeChange(size: number): void {
   >
     <div class="flex flex-wrap items-center gap-3 text-muted">
       <div>
-        แสดง
+        {{ $t('components.showing') }}
         <span class="font-semibold text-highlighted"
           >{{ startItem }}-{{ endItem }}</span
         >
-        จากทั้งหมด
+        {{ $t('components.of') }}
         <span class="font-semibold text-highlighted">{{ total }}</span>
-        {{ itemsName }}
+        {{ itemsLabel }}
       </div>
 
       <!-- ตัวเลือกกำหนดแสดง 5 10 15 20 -->
@@ -68,7 +71,7 @@ function onPageSizeChange(size: number): void {
         v-if="showPageSize"
         class="flex items-center gap-1.5 border-l border-default pl-3"
       >
-        <span class="text-xs text-muted">แสดงหน้าละ:</span>
+        <span class="text-xs text-muted">{{ $t('components.perPage') }}</span>
         <div
           class="inline-flex items-center gap-0.5 rounded-full border border-default bg-default p-0.5 shadow-2xs"
         >
@@ -87,7 +90,7 @@ function onPageSizeChange(size: number): void {
             {{ opt }}
           </button>
         </div>
-        <span class="text-xs text-muted">{{ itemsName }}</span>
+        <span class="text-xs text-muted">{{ itemsLabel }}</span>
       </div>
     </div>
 
@@ -95,7 +98,7 @@ function onPageSizeChange(size: number): void {
       <UButton
         color="neutral"
         icon="i-lucide-chevron-left"
-        label="ก่อนหน้า"
+        :label="$t('components.previous')"
         size="xs"
         variant="subtle"
         class="rounded-full px-2.5"
@@ -138,7 +141,7 @@ function onPageSizeChange(size: number): void {
       <UButton
         color="neutral"
         trailing-icon="i-lucide-chevron-right"
-        label="ถัดไป"
+        :label="$t('components.next')"
         size="xs"
         variant="subtle"
         class="rounded-full px-2.5"

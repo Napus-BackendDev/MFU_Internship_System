@@ -1,4 +1,12 @@
-import { friendlyApiMessage } from '../utils/api-error'
+import {
+  isUserAction,
+  markReported,
+  reportActionError,
+  reportActionSuccess,
+  type MutationMethod
+} from '../utils/action-feedback'
+import { friendlyApiMessage, type MessageLocale } from '../utils/api-error'
+import { isSafeAppRedirect } from '../utils/safe-invitation-path'
 
 interface ApiRequestOptions {
   readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -7,6 +15,8 @@ interface ApiRequestOptions {
   readonly query?: Readonly<
     Record<string, string | number | boolean | undefined>
   >
+  /** false skips the automatic success/error toast for this request. */
+  readonly feedback?: boolean
 }
 
 let refreshPromise: Promise<boolean> | null = null
@@ -26,6 +36,11 @@ export async function retryAfterSessionRefresh<T>(
 export function useApi() {
   const config = useRuntimeConfig()
   const localePath = useLocalePath()
+  const nuxtApp = useNuxtApp()
+  const currentLocale = (): MessageLocale =>
+    nuxtApp.$i18n?.locale.value === 'en' ? 'en' : 'th'
+  const toastApi = (): ReturnType<typeof useToast> =>
+    nuxtApp.runWithContext(() => useToast()) as ReturnType<typeof useToast>
   const forwardedHeaders = import.meta.server
     ? useRequestHeaders(['cookie', 'x-request-id'])
     : undefined
@@ -33,9 +48,9 @@ export function useApi() {
     ? config.apiInternalBaseUrl || 'http://127.0.0.1:8081/api/v2'
     : config.public.apiBaseUrl
 
-  return async function api<T>(
+  async function request<T>(
     path: string,
-    options: ApiRequestOptions = {}
+    options: ApiRequestOptions
   ): Promise<T> {
     const execute = (): Promise<T> =>
       $fetch<T>(path, {
@@ -85,6 +100,10 @@ export function useApi() {
                 currentPath !== '/login' &&
                 !currentPath.startsWith('/evaluate')
               ) {
+                const currentFull = `${window.location.pathname}${window.location.search}`
+                if (isSafeAppRedirect(currentFull)) {
+                  sessionStorage.setItem('post_login_redirect', currentFull)
+                }
                 window.location.href = localePath('/login')
               }
               return false
@@ -102,13 +121,45 @@ export function useApi() {
       }
 
       // Callers show err.message to people; keep the technical text on the error object.
-      const friendly = friendlyApiMessage(err)
+      const friendly = friendlyApiMessage(err, currentLocale())
       if (friendly && err instanceof Error) {
         Object.defineProperty(err, 'rawMessage', {
           value: err.message,
           enumerable: false
         })
         err.message = friendly
+      }
+      throw err
+    }
+  }
+
+  return async function api<T>(
+    path: string,
+    options: ApiRequestOptions = {}
+  ): Promise<T> {
+    const notify =
+      import.meta.client &&
+      options.feedback !== false &&
+      isUserAction(options.method, path)
+    try {
+      const result = await request<T>(path, options)
+      if (notify) {
+        reportActionSuccess(
+          toastApi(),
+          options.method as MutationMethod,
+          currentLocale()
+        )
+      }
+      return result
+    } catch (err: unknown) {
+      if (notify) {
+        markReported(err)
+        reportActionError(
+          toastApi(),
+          err,
+          err instanceof Error ? err.message : undefined,
+          currentLocale()
+        )
       }
       throw err
     }

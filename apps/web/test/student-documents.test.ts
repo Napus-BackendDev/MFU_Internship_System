@@ -8,6 +8,26 @@ import {
 } from '../app/utils/student-documents.js'
 
 describe('student generated-document state', () => {
+  it('labels the document status in the UI language', () => {
+    const ready = [
+      {
+        id: 'ready-transcript',
+        documentType: 'transcript' as const,
+        status: 'ready' as const,
+        createdAt: '2026-09-01T00:00:00.000Z'
+      }
+    ]
+    expect(getStudentDocumentState(ready, 'transcript').label).toBe(
+      'พร้อมดาวน์โหลด'
+    )
+    expect(getStudentDocumentState(ready, 'transcript', 'en').label).toBe(
+      'Ready to download'
+    )
+    expect(getStudentDocumentState([], 'certificate', 'en').label).toBe(
+      'No document issued yet'
+    )
+  })
+
   it('shows the newest processing state while retaining an older ready file', () => {
     const state = getStudentDocumentState(
       [

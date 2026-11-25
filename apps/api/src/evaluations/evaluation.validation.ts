@@ -69,6 +69,56 @@ export function validateCompetencySections(
       }
     }
   }
+
+  // Owner rule (2026-11-23): every question must be answered.
+  const optional = sections
+    .flatMap((section) => section.questions)
+    .find((question) => !question.required)
+  if (optional) {
+    throw new UnprocessableEntityException({
+      code: 'COMPETENCY_QUESTION_NOT_REQUIRED',
+      message: `Question ${optional.id} must be required.`
+    })
+  }
+  // Owner rule (2026-11-23): every form scores both Hard and Soft Skills.
+  if (!hasRatedQuestion(sections, 'special')) {
+    throw new UnprocessableEntityException({
+      code: 'COMPETENCY_HARD_SKILL_REQUIRED',
+      message: 'At least one rated Hard Skill question is required.'
+    })
+  }
+  if (!hasRatedQuestion(sections, 'general')) {
+    throw new UnprocessableEntityException({
+      code: 'COMPETENCY_SOFT_SKILL_REQUIRED',
+      message: 'At least one rated Soft Skill question is required.'
+    })
+  }
+}
+
+// Hard Skill sections are scoped to a school or program, so a published form
+// can still leave a student without one; their snapshot must be refused.
+export function assertHardSkillCoverage(
+  questionSnapshot: readonly SectionRecord[]
+): void {
+  if (!hasRatedQuestion(questionSnapshot, 'special')) {
+    throw new UnprocessableEntityException({
+      code: 'COMPETENCY_HARD_SKILL_NOT_APPLICABLE',
+      message:
+        "The form has no Hard Skill question for this student's school or program."
+    })
+  }
+}
+
+function hasRatedQuestion(
+  sections: readonly SectionRecord[],
+  category: 'general' | 'special'
+): boolean {
+  // Matches calculateCategoryScores: only these categories are scored.
+  return sections.some(
+    (section) =>
+      section.category === category &&
+      section.questions.some((question) => question.type === 'rating')
+  )
 }
 
 export function validateAnswers(
@@ -96,7 +146,9 @@ export function validateAnswers(
     const answer = answers[question.id]
     if (
       question.required &&
-      (answer === undefined || answer === null || answer === '')
+      (answer === undefined ||
+        answer === null ||
+        (typeof answer === 'string' && answer.trim() === ''))
     ) {
       throw new UnprocessableEntityException({
         code: 'EVALUATION_INCOMPLETE',

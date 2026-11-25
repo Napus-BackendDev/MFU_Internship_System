@@ -1,22 +1,46 @@
 <script setup lang="ts">
+import { isSafeAppRedirect } from '~/utils/safe-invitation-path'
+
+const { t } = useI18n()
+
 definePageMeta({ layout: 'public' })
 
+onMounted(async () => {
+  const saved = sessionStorage.getItem('post_login_redirect')
+  if (!isSafeAppRedirect(saved)) return
+  const auth = useAuthStore()
+  if (!auth.loaded) {
+    try {
+      await auth.load()
+    } catch {
+      return
+    }
+  }
+  if (auth.actor) {
+    await navigateTo(saved)
+  }
+})
+
 const features = [
-  ['i-lucide-users', 'จัดการข้อมูล', 'ขอบเขตสิทธิ์ตามสำนักวิชาและหลักสูตร'],
+  [
+    'i-lucide-users',
+    t('home.dataManagement'),
+    t('home.accessScopedBySchoolAndProgram')
+  ],
   [
     'i-lucide-clipboard-check',
-    'ประเมินบนมือถือ',
-    'บันทึกร่าง ป้องกันข้อมูลทับ และส่งครั้งเดียว'
+    t('home.mobileEvaluation'),
+    t('home.saveDraftsPreventOverwritesAndSubmit')
   ],
   [
     'i-lucide-mail-check',
-    'ติดตามอีเมล',
-    'คิวส่งแบบ idempotent พร้อม retry ที่ตรวจสอบได้'
+    t('home.emailTracking'),
+    t('home.reliableSendQueueWithTraceableRetries')
   ],
   [
     'i-lucide-file-check-2',
-    'เอกสารส่วนตัว',
-    'สร้าง PDF ฝั่ง server และดาวน์โหลดด้วยลิงก์ชั่วคราว'
+    t('home.personalDocuments'),
+    t('home.pdfsGeneratedOnTheServerDownloaded')
   ]
 ] as const
 </script>
@@ -26,22 +50,23 @@ const features = [
     class="grid min-h-[calc(100dvh-4.25rem)] items-center gap-12 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:py-20"
   >
     <section class="max-w-2xl">
-      <p class="mfu-eyebrow">MFU Internship · Secure workflow</p>
+      <p class="mfu-eyebrow">{{ $t('home.mfuInternshipSecureWorkflow') }}</p>
       <div aria-hidden="true" class="mfu-section-rule mt-4" />
       <h1
         class="font-heading mt-6 text-balance text-[2.5rem] font-bold leading-[1.15] tracking-tight text-highlighted sm:text-5xl"
       >
-        ทุกขั้นตอนการฝึกงาน<br class="hidden sm:block" />อยู่ในระบบเดียว
+        {{ $t('home.everyInternshipStep') }}<br class="hidden sm:block" />{{
+          $t('home.inOneSystem')
+        }}
       </h1>
       <p class="mt-6 max-w-xl text-lg leading-8 text-muted">
-        จัดการนักศึกษา รอบประเมิน ผู้ประเมิน การสื่อสาร และเอกสารผลลัพธ์
-        ด้วยกระบวนการที่ชัดเจน ปลอดภัย และตรวจสอบย้อนหลังได้
+        {{ $t('home.manageStudentsEvaluationCyclesEvaluatorsCommunic') }}
       </p>
       <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <UButton
           class="justify-center"
           icon="i-lucide-log-in"
-          label="เข้าสู่ระบบ"
+          :label="$t('home.signIn')"
           size="xl"
           :to="$localePath('/login')"
         />
@@ -49,7 +74,7 @@ const features = [
           class="justify-center"
           color="neutral"
           icon="i-lucide-clipboard-check"
-          label="เปิดแบบประเมิน"
+          :label="$t('home.openEvaluation')"
           size="xl"
           to="/evaluate"
           variant="outline"
@@ -61,22 +86,25 @@ const features = [
           class="size-4 text-secondary"
           name="i-lucide-shield-check"
         />
-        กำหนดสิทธิ์ตามบทบาทและขอบเขตข้อมูลของผู้ใช้งาน
+        {{ $t('home.accessIsSetByEachUser') }}
       </p>
     </section>
 
-    <section aria-label="คุณสมบัติระบบ" class="mfu-surface overflow-hidden">
+    <section
+      :aria-label="$t('home.systemFeatures')"
+      class="mfu-surface overflow-hidden"
+    >
       <header class="mfu-brand-panel p-6 sm:p-8">
         <p
           class="text-xs font-semibold uppercase tracking-[0.05em] text-secondary"
         >
-          Internship operations
+          {{ $t('home.internshipOperations') }}
         </p>
         <h2 class="font-heading mt-3 text-2xl font-semibold text-highlighted">
-          ทำงานง่ายขึ้น โดยไม่ลดความปลอดภัย
+          {{ $t('home.simplerWorkWithoutLessSecurity') }}
         </h2>
         <p class="mt-3 text-sm leading-6 text-muted">
-          ออกแบบสำหรับเจ้าหน้าที่ ผู้ประเมิน และนักศึกษาในกระบวนการเดียว
+          {{ $t('home.designedForStaffEvaluatorsAndStudents') }}
         </p>
       </header>
 

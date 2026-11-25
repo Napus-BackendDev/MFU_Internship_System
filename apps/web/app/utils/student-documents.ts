@@ -110,7 +110,8 @@ export interface StudentDocumentState {
 
 export function getStudentDocumentState(
   documents: readonly StudentGeneratedDocument[],
-  documentType: StudentDocumentType
+  documentType: StudentDocumentType,
+  locale: 'th' | 'en' = 'th'
 ): StudentDocumentState {
   const matching = documents
     .filter((document) => document.documentType === documentType)
@@ -125,14 +126,23 @@ export function getStudentDocumentState(
   const latest = matching[0] ?? null
   const downloadable =
     matching.find((document) => document.status === 'ready') ?? null
-  const label = latest
-    ? {
-        queued: 'รอจัดทำ PDF',
-        processing: 'กำลังจัดทำ PDF',
-        ready: 'พร้อมดาวน์โหลด',
-        failed: 'จัดทำ PDF ไม่สำเร็จ'
-      }[latest.status]
-    : 'ยังไม่มีเอกสารที่ออกแล้ว'
+  const labels =
+    locale === 'en'
+      ? {
+          queued: 'Waiting to create PDF',
+          processing: 'Creating PDF',
+          ready: 'Ready to download',
+          failed: 'PDF creation failed',
+          none: 'No document issued yet'
+        }
+      : {
+          queued: 'รอจัดทำ PDF',
+          processing: 'กำลังจัดทำ PDF',
+          ready: 'พร้อมดาวน์โหลด',
+          failed: 'จัดทำ PDF ไม่สำเร็จ',
+          none: 'ยังไม่มีเอกสารที่ออกแล้ว'
+        }
+  const label = latest ? labels[latest.status] : labels.none
 
   return { latest, downloadable, label }
 }

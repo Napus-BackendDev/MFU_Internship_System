@@ -62,6 +62,8 @@ export type StudentCreateInput = Pick<
       | 'siteVisitAdvisorEmail'
       | 'admissionYear'
       | 'academicYear'
+      | 'internshipStartsAt'
+      | 'internshipEndsAt'
       | 'status'
     >
   >

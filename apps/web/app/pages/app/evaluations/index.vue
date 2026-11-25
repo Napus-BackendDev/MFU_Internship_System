@@ -1,6 +1,13 @@
 <script setup lang="ts">
+import {
+  formatAcademicTerm,
+  formatInternshipPeriod
+} from '@internship/shared-types'
 import { createSandboxedEmailPreviewDocument } from '~/utils/email-preview'
 import { describeInvitationActionFailure } from '~/utils/invitation-action-error'
+
+const { t } = useI18n()
+const { localized, dateLocale, messageLocale } = useLocalizedText()
 
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
@@ -46,6 +53,10 @@ interface StudentItem {
   readonly schoolId?: string
   readonly programId?: string
   readonly courseId?: string
+  readonly semester?: string
+  readonly academicYear?: number
+  readonly internshipStartsAt?: string
+  readonly internshipEndsAt?: string
 }
 
 interface EvaluatorItem {
@@ -272,15 +283,15 @@ async function copyStudentId(id: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(id)
     toast.add({
-      title: 'คัดลอกรหัสนักศึกษาแล้ว',
-      description: `รหัส: ${id}`,
+      title: t('evaluations.studentIdCopied'),
+      description: t('evaluations.idP0', { p0: id }),
       color: 'success',
       icon: 'i-lucide-check'
     })
   } catch {
     toast.add({
-      title: 'ไม่สามารถคัดลอกรหัสนักศึกษาได้',
-      description: 'โปรดลองคัดลอกรหัสนักศึกษาด้วยตนเอง',
+      title: t('evaluations.couldNotCopyTheStudentId'),
+      description: t('evaluations.pleaseCopyTheStudentIdManually'),
       color: 'error'
     })
   }
@@ -292,15 +303,15 @@ async function copyPin(pin?: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(pin)
     toast.add({
-      title: 'คัดลอก Pin สำเร็จ',
+      title: t('evaluations.pinCopied'),
       description: `Pin: ${pin}`,
       color: 'success',
       icon: 'i-lucide-check'
     })
   } catch {
     toast.add({
-      title: 'ไม่สามารถคัดลอก Pin ได้',
-      description: 'โปรดลองคัดลอก Pin ด้วยตนเอง',
+      title: t('evaluations.couldNotCopyThePin'),
+      description: t('evaluations.pleaseCopyThePinManually'),
       color: 'error'
     })
   }
@@ -321,10 +332,10 @@ function getCompany(studentId: string, evaluatorId: string): string {
   const e = getEvaluator(evaluatorId)
   if (e?.organizationId) {
     const org = getOrganization(e.organizationId)
-    if (org?.name?.th) return org.name.th
-    if (org?.name?.en) return org.name.en
+    const orgName = localized(org?.name)
+    if (orgName) return orgName
   }
-  return '[ไม่พบสถานประกอบการ]'
+  return t('evaluations.organizationNotFound')
 }
 
 function getCompanyAddress(studentId: string, evaluatorId: string): string {
@@ -362,108 +373,61 @@ const statusColor = (value: Assignment['status']) =>
     }) as const
   )[value]
 
-interface FeedbackSummary {
-  readonly feedback: string
-  readonly summary: string | null
-  readonly model: string | null
-  readonly generatedAt: string | null
-}
-
-const feedbackTarget = ref<Assignment | null>(null)
-const feedbackSummary = ref<FeedbackSummary | null>(null)
-const feedbackLoading = ref(false)
-const feedbackGenerating = ref(false)
-const feedbackError = ref<string>()
-
-async function openFeedbackSummary(item: Assignment): Promise<void> {
-  feedbackTarget.value = item
-  feedbackSummary.value = null
-  feedbackError.value = undefined
-  feedbackLoading.value = true
-  try {
-    feedbackSummary.value = await api<FeedbackSummary>(
-      `/evaluation-assignments/${item.id}/feedback-summary`
-    )
-  } catch (error: unknown) {
-    feedbackError.value =
-      error instanceof Error ? error.message : 'โหลดข้อมูล Feedback ไม่สำเร็จ'
-  } finally {
-    feedbackLoading.value = false
-  }
-}
-
-async function generateFeedbackSummary(): Promise<void> {
-  const item = feedbackTarget.value
-  if (!item) return
-  feedbackGenerating.value = true
-  feedbackError.value = undefined
-  try {
-    feedbackSummary.value = await api<FeedbackSummary>(
-      `/evaluation-assignments/${item.id}/feedback-summary`,
-      { method: 'POST' }
-    )
-  } catch (error: unknown) {
-    feedbackError.value =
-      error instanceof Error ? error.message : 'สรุป Feedback ไม่สำเร็จ'
-  } finally {
-    feedbackGenerating.value = false
-  }
-}
-
 const deliveryFailureMessages: Readonly<Record<string, string>> = {
-  RECIPIENT_DOMAIN_NOT_FOUND:
-    'ไม่พบโดเมนของอีเมลผู้รับ กรุณาตรวจการสะกดแล้วแก้ไขอีเมล',
-  RECIPIENT_REJECTED: 'เซิร์ฟเวอร์อีเมลปฏิเสธผู้รับ อีเมลนี้อาจไม่มีอยู่จริง',
-  SMTP_SEND_FAILED: 'เซิร์ฟเวอร์อีเมลขัดข้อง กรุณาลองส่งใหม่',
-  DELIVERY_SOURCE_INVALID: 'คำเชิญหรือแบบฟอร์มเปลี่ยนไปแล้ว กรุณาออกคำเชิญใหม่',
-  DELIVERY_RECIPIENT_INVALID: 'ไม่พบข้อมูลนักศึกษาหรือผู้ประเมิน'
+  RECIPIENT_DOMAIN_NOT_FOUND: t('evaluations.theRecipientSEmailDomainWas'),
+  RECIPIENT_REJECTED: t('evaluations.theMailServerRejectedTheRecipient'),
+  SMTP_SEND_FAILED: t('evaluations.theMailServerHadAProblem'),
+  DELIVERY_SOURCE_INVALID: t('evaluations.theInvitationOrFormHasChanged'),
+  DELIVERY_RECIPIENT_INVALID: t('evaluations.studentOrEvaluatorDetailsNotFound')
 }
 
 function getAssignmentStatusBadge(item: Assignment) {
   if (item.status === 'submitted') {
     return {
       color: 'success' as const,
-      label: 'ส่งผลแล้ว (Submitted)',
+      label: t('evaluations.submitted'),
       icon: 'i-lucide-check-circle-2',
-      detail: 'ผู้ประเมินส่งผลการประเมินเรียบร้อยแล้ว',
+      detail: t('evaluations.theEvaluatorHasSubmittedTheEvaluation'),
       canRetry: false
     }
   }
   if (item.status === 'inProgress') {
     return {
       color: 'info' as const,
-      label: 'กำลังทำแบบฟอร์ม (In Progress)',
+      label: t('evaluations.inProgress'),
       icon: 'i-lucide-loader',
-      detail: 'ผู้ประเมินกำลังดำเนินการทำแบบประเมิน',
+      detail: t('evaluations.theEvaluatorIsFillingInThe'),
       canRetry: false
     }
   }
   if (item.status === 'expired') {
     return {
       color: 'error' as const,
-      label: 'หมดอายุ (Expired)',
+      label: t('evaluations.expired'),
       icon: 'i-lucide-alert-circle',
-      detail: 'แบบประเมินเกินกำหนดเวลาส่ง',
+      detail: t('evaluations.theEvaluationIsPastItsDeadline'),
       canRetry: true
     }
   }
+  const sendFailedText = t('evaluations.emailNotSent')
   if (item.status === 'email_error' || item.delivery?.status === 'failed') {
     const code = item.delivery?.lastErrorCode
     return {
       color: 'error' as const,
-      label: 'ส่งอีเมลผิดพลาด (Email Error)',
+      label: t('evaluations.emailError'),
       icon: 'i-lucide-mail-warning',
-      detail: `สาเหตุ: ${(code && deliveryFailureMessages[code]) || code || 'ส่งอีเมลไม่สำเร็จ'}`,
+      detail: t('evaluations.reasonP0', {
+        p0: (code && deliveryFailureMessages[code]) || code || sendFailedText
+      }),
       canRetry: true
     }
   }
   if (item.delivery?.status === 'uncertain') {
     return {
       color: 'warning' as const,
-      label: 'ไม่ทราบผลการส่ง (Uncertain)',
+      label: t('evaluations.deliveryUncertain'),
       icon: 'i-lucide-mail-question',
-      detail:
-        'ติดต่อเซิร์ฟเวอร์อีเมลไม่จบ อาจส่งถึงหรือไม่ก็ได้ กรุณาตรวจสอบก่อนส่งซ้ำ',
+      detail: t('evaluations.theMailServerConversationDidNot'),
       canRetry: true
     }
   }
@@ -472,9 +436,11 @@ function getAssignmentStatusBadge(item: Assignment) {
       item.delivery?.recipientEmail || getEvaluator(item.evaluatorId)?.email
     return {
       color: 'success' as const,
-      label: 'ส่งแล้ว (Sent)',
+      label: t('evaluations.sent'),
       icon: 'i-lucide-mail-check',
-      detail: email ? `จัดส่งไปยัง ${email} แล้ว` : 'จัดส่งคำขอประเมินแล้ว',
+      detail: email
+        ? t('evaluations.deliveredToP0', { p0: email })
+        : t('evaluations.evaluationRequestDelivered'),
       canRetry: false
     }
   }
@@ -484,15 +450,15 @@ function getAssignmentStatusBadge(item: Assignment) {
   ) {
     return {
       color: 'warning' as const,
-      label: 'กำลังส่ง (Queued)',
+      label: t('evaluations.queued'),
       icon: 'i-lucide-clock',
-      detail: 'ระบบกำลังนำคำเชิญเข้าคิวจัดส่ง',
+      detail: t('evaluations.theInvitationIsBeingQueuedFor'),
       canRetry: false
     }
   }
   return {
     color: 'warning' as const,
-    label: 'รอการประเมิน (Pending)',
+    label: t('evaluations.pending'),
     icon: 'i-lucide-clock',
     detail: '',
     canRetry: false
@@ -500,34 +466,38 @@ function getAssignmentStatusBadge(item: Assignment) {
 }
 
 const statusOptions = [
-  { value: undefined, label: 'ทั้งหมด (All)', icon: 'i-lucide-list-filter' },
+  {
+    value: undefined,
+    label: t('evaluations.all'),
+    icon: 'i-lucide-list-filter'
+  },
   {
     value: 'sent',
-    label: 'ส่งแล้ว (Sent)',
+    label: t('evaluations.sent'),
     icon: 'i-lucide-mail-check',
     color: 'success'
   },
   {
     value: 'inProgress',
-    label: 'กำลังทำแบบฟอร์ม (In Progress)',
+    label: t('evaluations.inProgress'),
     icon: 'i-lucide-loader',
     color: 'info'
   },
   {
     value: 'submitted',
-    label: 'ส่งผลแล้ว (Submitted)',
+    label: t('evaluations.submitted'),
     icon: 'i-lucide-check-circle',
     color: 'success'
   },
   {
     value: 'email_error',
-    label: 'ส่งอีเมลผิดพลาด (Email Error)',
+    label: t('evaluations.emailError'),
     icon: 'i-lucide-mail-warning',
     color: 'error'
   },
   {
     value: 'expired',
-    label: 'หมดอายุ (Expired)',
+    label: t('evaluations.expired'),
     icon: 'i-lucide-alert-circle',
     color: 'error'
   }
@@ -651,8 +621,8 @@ const emailActionDisabled = computed(() => {
 })
 
 const previewEmailSubject = computed(() => {
-  const t = systemEmailTemplates.value[selectedEmailTemplateCode.value]
-  const sub = t?.subject || '[เทมเพลตอีเมลยังโหลดไม่สำเร็จ]'
+  const template = systemEmailTemplates.value[selectedEmailTemplateCode.value]
+  const sub = template?.subject || t('evaluations.theEmailTemplateHasNotLoaded')
 
   const rawName = emailTargetStudent.value?.name
   const sName =
@@ -662,33 +632,49 @@ const previewEmailSubject = computed(() => {
 })
 
 const previewEmailHtml = computed(() => {
-  const t = systemEmailTemplates.value[selectedEmailTemplateCode.value]
-  const body = t?.html || '<p>[เทมเพลตอีเมลยังโหลดไม่สำเร็จ]</p>'
+  const template = systemEmailTemplates.value[selectedEmailTemplateCode.value]
+  const body = template?.html || '<p>[เทมเพลตอีเมลยังโหลดไม่สำเร็จ]</p>'
 
   const rawName = emailTargetStudent.value?.name
   const sName =
     (typeof rawName === 'string' ? rawName : rawName?.th || rawName?.en) ||
     'นักศึกษา'
-  const sId = emailTargetStudent.value?.studentId || '[ไม่พบรหัสนักศึกษา]'
+  const sId =
+    emailTargetStudent.value?.studentId || t('evaluations.studentIdNotFound')
   const cName = getCompany(
     selectedAssignmentForEmail.value?.studentId || '',
     selectedAssignmentForEmail.value?.evaluatorId || ''
   )
-  const eName = evaluatorNameInput.value || '[ไม่พบชื่อผู้ประเมิน]'
-  const pin = '[PIN ส่งผ่านอีเมลคำเชิญและไม่แสดงซ้ำที่นี่]'
+  const eName = evaluatorNameInput.value.trim() || 'ท่านที่นับถือ'
+  const pin = t('evaluations.thePinIsSentInThe')
+  const academicTerm = formatAcademicTerm(
+    emailTargetStudent.value?.semester,
+    emailTargetStudent.value?.academicYear
+  )
+  const internshipPeriod = formatInternshipPeriod(
+    emailTargetStudent.value?.internshipStartsAt,
+    emailTargetStudent.value?.internshipEndsAt
+  )
   const deadline = selectedAssignmentForEmail.value?.deadlineAt
     ? new Date(selectedAssignmentForEmail.value.deadlineAt).toLocaleDateString(
         'th-TH',
-        { year: 'numeric', month: 'long', day: 'numeric' }
+        {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          timeZone: 'Asia/Bangkok'
+        }
       )
     : '-'
-  const url = '[ลิงก์คำเชิญสร้างโดยระบบเมื่อเข้าคิวส่ง]'
+  const url = t('evaluations.theInvitationLinkIsCreatedWhen')
 
   return body
     .replaceAll('{{student_name}}', sName)
     .replaceAll('{{student_id}}', sId)
     .replaceAll('{{company_name}}', cName)
     .replaceAll('{{evaluator_name}}', eName)
+    .replaceAll('{{academic_term}}', academicTerm)
+    .replaceAll('{{internship_period}}', internshipPeriod)
     .replaceAll('{{pin}}', pin)
     .replaceAll('{{deadline}}', deadline)
     .replaceAll('{{invitation_url}}', url)
@@ -704,8 +690,8 @@ async function confirmSendEmail(): Promise<void> {
   const reason = invitationReissueReason.value.trim()
   if (reissue && (reason.length < 5 || reason.length > 500)) {
     toast.add({
-      title: 'ระบุเหตุผลก่อนออกคำเชิญใหม่',
-      description: 'เหตุผลต้องมี 5–500 ตัวอักษร',
+      title: t('evaluations.giveAReasonBeforeIssuingA'),
+      description: t('evaluations.theReasonMustBe5500'),
       color: 'warning'
     })
     return
@@ -717,9 +703,8 @@ async function confirmSendEmail(): Promise<void> {
     !recipientEmailInput.value.trim()
   ) {
     toast.add({
-      title: 'ยังส่งคำเชิญไม่ได้',
-      description:
-        'ต้องมีอีเมลผู้ประเมินและเทมเพลตที่โหลดจากระบบก่อน จึงจะเข้าคิวส่งได้',
+      title: t('evaluations.cannotSendTheInvitationYet'),
+      description: t('evaluations.anEvaluatorEmailAndALoaded'),
       color: 'warning'
     })
     return
@@ -740,16 +725,18 @@ async function confirmSendEmail(): Promise<void> {
         }
       )
       toast.add({
-        title: 'ออกคำเชิญใหม่เรียบร้อยแล้ว',
-        description: `สร้าง PIN ใหม่และส่งอีเมลไปยัง ${result.recipientEmail} สำเร็จแล้ว`,
+        title: t('evaluations.newInvitationIssued'),
+        description: t('evaluations.createdANewPinAndEmailed', {
+          p0: result.recipientEmail
+        }),
         color: 'success',
         icon: 'i-lucide-check-circle'
       })
       sendEmailModalOpen.value = false
       if (!(await refreshAfterEmailAction())) {
         toast.add({
-          title: 'ส่งคำเชิญแล้ว แต่โหลดรายการไม่สำเร็จ',
-          description: 'รีเฟรชหน้าเพื่อดูสถานะล่าสุด; ไม่ต้องส่งคำสั่งซ้ำ',
+          title: t('evaluations.invitationSentButTheListCould'),
+          description: t('evaluations.refreshToSeeTheLatestStatus'),
           color: 'warning'
         })
       }
@@ -769,12 +756,15 @@ async function confirmSendEmail(): Promise<void> {
     })
 
     toast.add({
-      title: 'ส่งอีเมลเรียบร้อยแล้ว',
-      description: `จัดส่งอีเมล (${
+      title: t('evaluations.emailSent'),
+      description:
         selectedEmailTemplateCode.value === 'evaluation_reminder'
-          ? 'แจ้งเตือนการประเมิน'
-          : 'ขอความอนุเคราะห์ประเมิน'
-      }) ไปยัง ${recipientEmailInput.value} สำเร็จแล้ว`,
+          ? t('evaluations.sentTheReminderToP0', {
+              p0: recipientEmailInput.value
+            })
+          : t('evaluations.sentTheEvaluationRequestToP0', {
+              p0: recipientEmailInput.value
+            }),
       color: 'success',
       icon: 'i-lucide-check-circle'
     })
@@ -782,14 +772,14 @@ async function confirmSendEmail(): Promise<void> {
     sendEmailModalOpen.value = false
     if (!(await refreshAfterEmailAction())) {
       toast.add({
-        title: 'เข้าคิวแล้ว แต่โหลดรายการไม่สำเร็จ',
-        description: 'รีเฟรชหน้าเพื่อดูสถานะล่าสุด; ไม่ต้องส่งคำสั่งซ้ำ',
+        title: t('evaluations.queuedButTheListCouldNot'),
+        description: t('evaluations.refreshToSeeTheLatestStatus'),
         color: 'warning'
       })
     }
   } catch (error: unknown) {
     console.error('Failed to queue evaluation email')
-    const failure = describeInvitationActionFailure(error)
+    const failure = describeInvitationActionFailure(error, messageLocale.value)
     toast.add({
       title: failure.title,
       description: failure.description,
@@ -815,21 +805,25 @@ async function refreshAfterEmailAction(): Promise<boolean> {
   <div class="space-y-6">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p class="mfu-eyebrow">ติดตาม Snapshot, Draft และผลส่งสุดท้าย</p>
-        <h1 class="mt-2 text-3xl font-bold text-highlighted">การประเมิน</h1>
+        <p class="mfu-eyebrow">
+          {{ $t('evaluations.trackFormSnapshotsDraftsAndFinal') }}
+        </p>
+        <h1 class="mt-2 text-3xl font-bold text-highlighted">
+          {{ $t('evaluations.evaluations') }}
+        </h1>
       </div>
       <div class="flex items-center gap-2">
         <UButton
           color="neutral"
           icon="i-lucide-mails"
-          label="ตั้งค่าแม่แบบจดหมาย"
+          :label="$t('evaluations.emailTemplates')"
           :to="$localePath('/app/settings/email')"
           variant="outline"
         />
         <UButton
           color="primary"
           icon="i-lucide-sliders"
-          label="จัดการแบบฟอร์มประเมิน"
+          :label="$t('evaluations.manageEvaluationForms')"
           :to="$localePath('/app/evaluations/forms')"
         />
       </div>
@@ -868,14 +862,14 @@ async function refreshAfterEmailAction(): Promise<boolean> {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-building-2" class="size-3.5 text-primary" />
-            สถานประกอบการ (Company)
+            {{ $t('evaluations.organization') }}
           </label>
           <PaginatedLookupSelect
             v-model="selectedOrg"
             api-path="/organizations"
             id-query-param="organizationIds"
-            label="สถานประกอบการ"
-            empty-label="ทุกสถานประกอบการ (All Companies)"
+            :label="$t('evaluations.organization')"
+            :empty-label="$t('evaluations.allOrganizations')"
             empty-value="all"
           />
         </div>
@@ -886,13 +880,13 @@ async function refreshAfterEmailAction(): Promise<boolean> {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-search" class="size-3.5 text-primary" />
-            ค้นหาแบบประเมิน (รหัส, ชื่อ, ผู้ประเมิน)
+            {{ $t('evaluations.searchEvaluationsIdNameEvaluator') }}
           </label>
           <div class="relative">
             <input
               v-model="searchQuery"
               type="text"
-              placeholder="รหัสนักศึกษา, ชื่อ, ผู้ประเมิน, บริษัท..."
+              :placeholder="$t('evaluations.studentIdNameEvaluatorCompany')"
               class="w-full rounded-lg border border-default bg-default pl-8 pr-8 py-2 text-xs text-highlighted focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <UIcon
@@ -916,8 +910,10 @@ async function refreshAfterEmailAction(): Promise<boolean> {
         class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-default/70 text-xs text-muted"
       >
         <div>
-          แสดง <strong>{{ filteredItems.length }}</strong> รายการในหน้านี้ (พบ
-          {{ data?.meta?.total ?? 0 }} รายการตามตัวกรอง)
+          {{ $t('evaluations.showing') }}
+          <strong>{{ filteredItems.length }}</strong>
+          {{ $t('evaluations.onThisPageFound') }} {{ data?.meta?.total ?? 0 }}
+          {{ $t('evaluations.matching') }}
         </div>
 
         <button
@@ -927,7 +923,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
           @click="resetFilters"
         >
           <UIcon name="i-lucide-rotate-ccw" class="size-3" />
-          ล้างตัวกรองทั้งหมด
+          {{ $t('evaluations.clearAllFilters') }}
         </button>
       </div>
     </div>
@@ -936,7 +932,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
       v-if="error"
       color="error"
       icon="i-lucide-circle-alert"
-      title="โหลด Assignment ไม่สำเร็จ"
+      :title="$t('evaluations.couldNotLoadAssignments')"
       variant="soft"
     />
 
@@ -948,14 +944,16 @@ async function refreshAfterEmailAction(): Promise<boolean> {
         class="flex-1"
         color="warning"
         icon="i-lucide-circle-alert"
-        title="โหลดข้อมูลประกอบไม่ครบ"
-        description="รายละเอียดนักศึกษา ผู้ประเมิน หรือสถานประกอบการอาจไม่ครบ โปรดลองโหลดข้อมูลใหม่ก่อนดำเนินการ"
+        :title="$t('evaluations.someRelatedDataDidNotLoad')"
+        :description="
+          $t('evaluations.studentEvaluatorOrOrganizationDetailsMay')
+        "
         variant="soft"
       />
       <UButton
         color="neutral"
         icon="i-lucide-refresh-cw"
-        label="ลองโหลดข้อมูลประกอบใหม่"
+        :label="$t('evaluations.reloadRelatedData')"
         :loading="relationDataPending"
         :disabled="relationDataPending"
         @click="retryRelationData"
@@ -967,15 +965,19 @@ async function refreshAfterEmailAction(): Promise<boolean> {
         <table class="data-table">
           <thead>
             <tr>
-              <th class="min-w-[200px] whitespace-nowrap">ข้อมูลนักศึกษา</th>
-              <th class="min-w-[280px]">ผู้ประเมิน & สถานประกอบการ</th>
-              <th class="min-w-[140px]">Pin</th>
-              <th class="min-w-[140px]">กำหนดส่ง</th>
-              <th class="min-w-[110px]">สถานะ</th>
+              <th class="min-w-[200px] whitespace-nowrap">
+                {{ $t('evaluations.student') }}
+              </th>
+              <th class="min-w-[280px]">
+                {{ $t('evaluations.evaluatorOrganization') }}
+              </th>
+              <th class="min-w-[140px]">{{ $t('evaluations.pin') }}</th>
+              <th class="min-w-[140px]">{{ $t('evaluations.deadline') }}</th>
+              <th class="min-w-[110px]">{{ $t('evaluations.status') }}</th>
               <th
                 class="w-24 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
               >
-                การจัดการ
+                {{ $t('evaluations.actions') }}
               </th>
             </tr>
           </thead>
@@ -994,7 +996,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                     </span>
                     <button
                       type="button"
-                      title="คัดลอกรหัสนักศึกษา"
+                      :title="$t('evaluations.copyStudentId')"
                       class="text-muted hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                       @click.stop="
                         copyStudentId(getStudent(item.studentId)!.studentId)
@@ -1017,7 +1019,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                     </span>
                     <button
                       type="button"
-                      title="คัดลอกรหัส"
+                      :title="$t('evaluations.copyId')"
                       class="text-muted hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                       @click.stop="copyStudentId(item.studentId)"
                     >
@@ -1036,7 +1038,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                     <span class="font-mono font-semibold text-primary">
                       {{
                         getEvaluator(item.evaluatorId)?.email ||
-                        '[ไม่พบอีเมลผู้ประเมิน]'
+                        $t('evaluations.noEvaluatorEmail')
                       }}
                     </span>
                   </div>
@@ -1077,7 +1079,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                   </span>
                   <button
                     type="button"
-                    title="คัดลอก Pin"
+                    :title="$t('evaluations.copyPin')"
                     class="text-muted hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                     @click.stop="copyPin(item.accessPin)"
                   >
@@ -1089,7 +1091,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
 
               <!-- 4. กำหนดส่ง -->
               <td class="py-3 px-4 text-xs">
-                {{ new Date(item.deadlineAt).toLocaleString('th-TH') }}
+                {{ new Date(item.deadlineAt).toLocaleString(dateLocale) }}
               </td>
 
               <!-- 5. สถานะ -->
@@ -1130,7 +1132,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                       color="error"
                       variant="soft"
                       icon="i-lucide-rotate-cw"
-                      label="ส่งใหม่"
+                      :label="$t('evaluations.resend')"
                       @click="openSendEmailModal(item)"
                     />
                   </div>
@@ -1143,18 +1145,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
               >
                 <div class="flex items-center justify-end">
                   <UButton
-                    v-if="item.status === 'submitted'"
-                    aria-label="สรุป Feedback ด้วย AI"
-                    color="neutral"
-                    icon="i-lucide-sparkles"
-                    size="xs"
-                    title="สรุป Feedback ด้วย AI"
-                    variant="subtle"
-                    class="!rounded-full size-8 p-0 flex items-center justify-center mr-1.5 cursor-pointer"
-                    @click="openFeedbackSummary(item)"
-                  />
-                  <UButton
-                    aria-label="ส่งอีเมลการประเมิน"
+                    :aria-label="$t('evaluations.sendEvaluationEmail')"
                     color="primary"
                     icon="i-lucide-mail"
                     size="xs"
@@ -1162,8 +1153,8 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                     class="!rounded-full size-8 p-0 flex items-center justify-center mr-1.5 cursor-pointer"
                     :title="
                       item.status === 'inProgress'
-                        ? 'ส่งอีเมลแจ้งเตือน (Reminder)'
-                        : 'ส่งอีเมลขอความอนุเคราะห์ (Request)'
+                        ? $t('evaluations.sendReminder')
+                        : $t('evaluations.sendRequest')
                     "
                     @click="openSendEmailModal(item)"
                   />
@@ -1173,7 +1164,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
 
             <tr v-if="!pending && !data?.items.length">
               <td class="py-12 text-center text-muted" colspan="6">
-                ยังไม่มี Assignment
+                {{ $t('evaluations.noAssignmentsYet') }}
               </td>
             </tr>
           </tbody>
@@ -1184,71 +1175,9 @@ async function refreshAfterEmailAction(): Promise<boolean> {
         v-model:page="page"
         v-model:page-size="pageSize"
         :total="data?.meta?.total ?? 0"
-        items-name="รายการ"
+        :items-name="$t('evaluations.items')"
       />
     </UCard>
-
-    <AppModal
-      v-if="feedbackTarget"
-      :open="true"
-      title="สรุป Feedback ด้วย AI"
-      @update:open="
-        ($event) => {
-          if (!$event) feedbackTarget = null
-        }
-      "
-    >
-      <div class="space-y-4 p-1">
-        <UAlert
-          v-if="feedbackError"
-          color="error"
-          icon="i-lucide-circle-alert"
-          :title="feedbackError"
-        />
-        <USkeleton v-if="feedbackLoading" class="h-24 w-full" />
-        <template v-else>
-          <div>
-            <p class="mb-1 text-xs font-semibold text-muted">ผลสรุป</p>
-            <p
-              v-if="feedbackSummary?.summary"
-              class="whitespace-pre-line text-sm"
-            >
-              {{ feedbackSummary.summary }}
-            </p>
-            <p v-else class="text-sm text-muted">ยังไม่มีผลสรุป</p>
-            <p
-              v-if="feedbackSummary?.model"
-              class="mt-1 text-[11px] text-muted"
-            >
-              สร้างโดย {{ feedbackSummary.model }} ควรตรวจก่อนนำไปใช้
-            </p>
-          </div>
-          <div>
-            <p class="mb-1 text-xs font-semibold text-muted">
-              ข้อความจากผู้ประเมิน
-            </p>
-            <p
-              v-if="feedbackSummary?.feedback"
-              class="max-h-48 overflow-y-auto whitespace-pre-line text-xs text-muted"
-            >
-              {{ feedbackSummary.feedback }}
-            </p>
-            <p v-else class="text-xs text-muted">
-              ผู้ประเมินไม่ได้เขียนข้อเสนอแนะ
-            </p>
-          </div>
-        </template>
-        <div class="flex justify-end">
-          <UButton
-            icon="i-lucide-sparkles"
-            :disabled="feedbackLoading || !feedbackSummary?.feedback"
-            :label="feedbackSummary?.summary ? 'สรุปใหม่' : 'สรุปด้วย AI'"
-            :loading="feedbackGenerating"
-            @click="generateFeedbackSummary"
-          />
-        </div>
-      </div>
-    </AppModal>
 
     <!-- ================================================================= -->
     <!-- MODAL: SEND TARGETED EVALUATION EMAIL                              -->
@@ -1256,7 +1185,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
     <AppModal
       v-if="sendEmailModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('evaluations.manage')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-5xl xl:max-w-6xl max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -1284,18 +1213,17 @@ async function refreshAfterEmailAction(): Promise<boolean> {
             <div>
               <div class="flex items-center gap-2">
                 <h3 class="font-bold text-highlighted text-base sm:text-lg">
-                  ส่งอีเมลการประเมิน
+                  {{ $t('evaluations.sendEvaluationEmail') }}
                 </h3>
                 <UBadge
                   color="primary"
                   variant="subtle"
                   size="xs"
-                  label="Targeted Email"
+                  :label="$t('evaluations.email')"
                 />
               </div>
               <p class="text-xs text-muted">
-                ระบบจะเลือกแม่แบบอีเมลตามสถานะของนักศึกษาโดยอัตโนมัติ
-                พร้อมแสดงตัวอย่างจริงแบบเรียลไทม์
+                {{ $t('evaluations.theEmailTemplateIsChosenFrom') }}
               </p>
             </div>
           </div>
@@ -1326,7 +1254,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                   class="font-semibold text-highlighted flex items-center gap-1.5"
                 >
                   <UIcon name="i-lucide-user" class="size-3.5 text-primary" />
-                  ข้อมูลนักศึกษา
+                  {{ $t('evaluations.student') }}
                 </span>
                 <UBadge
                   :color="
@@ -1340,9 +1268,9 @@ async function refreshAfterEmailAction(): Promise<boolean> {
 
               <div class="space-y-2">
                 <div>
-                  <span class="text-muted text-[11px] block"
-                    >ชื่อ-นามสกุล / รหัสนักศึกษา:</span
-                  >
+                  <span class="text-muted text-[11px] block">{{
+                    $t('evaluations.nameStudentId')
+                  }}</span>
                   <span class="font-bold text-highlighted text-xs">
                     {{ getStudentName(emailTargetStudent) }}
                     <span class="text-muted font-normal"
@@ -1351,9 +1279,9 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                   </span>
                 </div>
                 <div>
-                  <span class="text-muted text-[11px] block"
-                    >สถานประกอบการ:</span
-                  >
+                  <span class="text-muted text-[11px] block">{{
+                    $t('evaluations.organization2')
+                  }}</span>
                   <span class="font-medium text-highlighted text-xs">
                     {{
                       getCompany(
@@ -1366,8 +1294,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                 <div
                   class="pt-1.5 border-t border-default/40 text-[11px] text-muted"
                 >
-                  PIN จะถูกสร้างและส่งโดยระบบเมื่อออกคำเชิญ
-                  ไม่สามารถดูหรือคัดลอกจากหน้าจัดการได้
+                  {{ $t('evaluations.thePinIsCreatedAndSent') }}
                 </div>
               </div>
             </div>
@@ -1377,10 +1304,9 @@ async function refreshAfterEmailAction(): Promise<boolean> {
               <label
                 class="text-xs font-semibold text-highlighted flex items-center justify-between"
               >
-                <span>เลือกการดำเนินการ:</span>
+                <span>{{ $t('evaluations.chooseAnAction') }}</span>
                 <span class="text-[11px] text-primary font-normal">
-                  เลือกตาม invitation และสถานะ Delivery; pending
-                  อย่างเดียวบอกไม่ได้ว่าส่งแล้วหรือยัง
+                  {{ $t('evaluations.chooseByInvitationAndDeliveryStatus') }}
                 </span>
               </label>
               <div class="grid grid-cols-1 gap-2">
@@ -1404,11 +1330,11 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                         name="i-lucide-send"
                         class="size-4 text-emerald-600"
                       />
-                      1. ขอความอนุเคราะห์ประเมิน
+                      {{ $t('evaluations.n1EvaluationRequest') }}
                     </span>
                   </div>
                   <p class="text-[11px] text-muted leading-tight">
-                    ส่ง invitation ครั้งแรก เมื่อ assignment ยังไม่มีคำเชิญเดิม
+                    {{ $t('evaluations.firstInvitationWhenThereIsNone') }}
                   </p>
                 </button>
 
@@ -1432,18 +1358,17 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                         name="i-lucide-bell-ring"
                         class="size-4 text-amber-600"
                       />
-                      2. แจ้งเตือนการประเมิน
+                      {{ $t('evaluations.n2EvaluationReminder') }}
                     </span>
                     <span
                       v-if="selectedAssignmentForEmail?.status === 'inProgress'"
                       class="rounded-full bg-amber-500/20 text-amber-600 text-[11px] px-2 py-0.5 font-semibold"
                     >
-                      แนะนำ
+                      {{ $t('evaluations.recommended') }}
                     </span>
                   </div>
                   <p class="text-[11px] text-muted leading-tight">
-                    ใช้ invitation เดิมที่ยัง active; ไม่เปลี่ยน PIN หรือ
-                    deadline
+                    {{ $t('evaluations.reusesTheActiveInvitationThePin') }}
                   </p>
                 </button>
 
@@ -1469,10 +1394,10 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                       name="i-lucide-key-round"
                       class="size-4 text-primary"
                     />
-                    3. ออกคำเชิญ/PIN ใหม่
+                    {{ $t('evaluations.n3NewInvitationPin') }}
                   </span>
                   <p class="text-[11px] text-muted leading-tight">
-                    เพิกถอนลิงก์เดิมและไม่ต่อกำหนดส่ง
+                    {{ $t('evaluations.revokesTheOldLinkTheDeadline') }}
                   </p>
                 </button>
               </div>
@@ -1487,13 +1412,13 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                 class="font-semibold text-highlighted text-xs flex items-center gap-1.5"
               >
                 <UIcon name="i-lucide-at-sign" class="size-3.5 text-primary" />
-                ข้อมูลผู้รับอีเมล
+                {{ $t('evaluations.recipient') }}
               </span>
 
               <div class="space-y-1">
-                <label class="text-[11px] font-medium text-muted"
-                  >อีเมลผู้รับ *</label
-                >
+                <label class="text-[11px] font-medium text-muted">{{
+                  $t('evaluations.recipientEmail')
+                }}</label>
                 <input
                   v-model="recipientEmailInput"
                   :disabled="sendingEmail"
@@ -1505,15 +1430,15 @@ async function refreshAfterEmailAction(): Promise<boolean> {
               </div>
 
               <div class="space-y-1">
-                <label class="text-[11px] font-medium text-muted"
-                  >ชื่อผู้รับ / ผู้ประเมิน</label
-                >
+                <label class="text-[11px] font-medium text-muted">{{
+                  $t('evaluations.recipientEvaluatorName')
+                }}</label>
                 <input
                   v-model="evaluatorNameInput"
                   :disabled="sendingEmail"
                   type="text"
                   class="w-full rounded-lg border border-default bg-default px-3 py-2 text-xs text-highlighted focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
-                  placeholder="คุณสมชาย ใจดี"
+                  :placeholder="$t('evaluations.eGSomchaiJaidee')"
                 />
               </div>
             </div>
@@ -1525,7 +1450,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
             >
               <div class="space-y-1">
                 <label class="text-[11px] font-medium text-muted">
-                  เหตุผลที่ออกคำเชิญใหม่ * (5–500 ตัวอักษร)
+                  {{ $t('evaluations.reasonForTheNewInvitation5') }}
                 </label>
                 <textarea
                   v-model="invitationReissueReason"
@@ -1533,12 +1458,11 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                   maxlength="500"
                   rows="3"
                   class="w-full rounded-lg border border-default bg-default px-3 py-2 text-xs text-highlighted focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
-                  placeholder="เช่น ผู้ประเมินแจ้งว่าลิงก์เดิมใช้งานไม่ได้ หรือขอเปลี่ยนอีเมลผู้รับ"
+                  :placeholder="$t('evaluations.eGTheEvaluatorSaysThe')"
                 ></textarea>
               </div>
               <p class="text-[11px] text-muted leading-relaxed">
-                PIN และ session เดิมจะใช้ไม่ได้ทันที
-                ระบบส่งคำเชิญใหม่ไปยังอีเมลที่ระบุข้างต้น และคง deadline เดิม
+                {{ $t('evaluations.theOldPinAndSessionStop') }}
               </p>
             </div>
           </div>
@@ -1550,13 +1474,13 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                 class="text-xs font-semibold text-highlighted flex items-center gap-1.5"
               >
                 <UIcon name="i-lucide-eye" class="size-4 text-primary" />
-                ตัวอย่างจากแม่แบบอีเมล
+                {{ $t('evaluations.emailTemplatePreview') }}
               </label>
               <UBadge
                 color="neutral"
                 variant="subtle"
                 size="xs"
-                label="แสดงตัวอย่าง placeholder"
+                :label="$t('evaluations.showSamplePlaceholders')"
                 icon="i-lucide-layers"
               />
             </div>
@@ -1570,13 +1494,17 @@ async function refreshAfterEmailAction(): Promise<boolean> {
                 class="bg-muted/30 border-b border-default p-3.5 space-y-1.5 shrink-0 text-xs"
               >
                 <div class="flex items-start gap-2">
-                  <span class="text-muted font-medium shrink-0">เรื่อง:</span>
+                  <span class="text-muted font-medium shrink-0">{{
+                    $t('evaluations.subject')
+                  }}</span>
                   <span class="font-bold text-highlighted break-words">{{
                     previewEmailSubject
                   }}</span>
                 </div>
                 <div class="flex items-center gap-2 text-muted">
-                  <span class="font-medium shrink-0">ถึง:</span>
+                  <span class="font-medium shrink-0">{{
+                    $t('evaluations.to')
+                  }}</span>
                   <span
                     class="font-mono text-highlighted bg-muted/40 px-2 py-0.5 rounded text-[11px]"
                   >
@@ -1595,7 +1523,7 @@ async function refreshAfterEmailAction(): Promise<boolean> {
               >
                 <iframe
                   :srcdoc="previewEmailDocument"
-                  title="ตัวอย่างอีเมลคำเชิญประเมิน"
+                  :title="$t('evaluations.invitationEmailPreview')"
                   sandbox=""
                   referrerpolicy="no-referrer"
                   class="block min-h-[360px] w-full border-0 bg-white"
@@ -1615,20 +1543,20 @@ async function refreshAfterEmailAction(): Promise<boolean> {
               class="size-4 text-emerald-600"
             />
             <span v-if="emailActionMode === 'reissue'">
-              ระบบเพิกถอน PIN/session เดิมทันทีและคง deadline เดิม
+              {{ $t('evaluations.theOldPinAndSessionAre') }}
             </span>
             <span v-else-if="emailActionMode === 'reminder'">
-              Reminder ใช้ลิงก์และ PIN เดิม ไม่หมุน PIN และไม่ต่อ deadline
+              {{ $t('evaluations.theReminderUsesTheSameLink') }}
             </span>
             <span v-else>
-              ระบบแนบลิงก์และ PIN ให้ผู้ประเมินโดยอัตโนมัติเมื่อเข้าคิวส่ง
+              {{ $t('evaluations.theLinkAndPinAreAdded') }}
             </span>
           </div>
 
           <div class="flex items-center gap-2 self-end sm:self-auto">
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('evaluations.cancel')"
               size="md"
               variant="ghost"
               :disabled="sendingEmail"
@@ -1639,10 +1567,10 @@ async function refreshAfterEmailAction(): Promise<boolean> {
               icon="i-lucide-send"
               :label="
                 emailActionMode === 'reissue'
-                  ? 'ออกคำเชิญใหม่'
+                  ? $t('evaluations.issueNewInvitation')
                   : emailActionMode === 'reminder'
-                    ? 'ส่งอีเมลแจ้งเตือน'
-                    : 'ส่งอีเมลขอความอนุเคราะห์'
+                    ? $t('evaluations.sendReminder')
+                    : $t('evaluations.sendRequest')
               "
               size="md"
               :loading="sendingEmail"

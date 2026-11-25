@@ -5,6 +5,7 @@ import {
   campaignStatusFromDeliveryCounts,
   formatAcademicTerm,
   formatInternshipPeriod,
+  sortEvaluationSections,
   type AuthenticatedActor
 } from '@internship/shared-types'
 import { InjectQueue } from '@nestjs/bullmq'
@@ -31,6 +32,7 @@ import {
 
 import { AuditService } from '../audit/audit.service.js'
 import { SessionRecord } from '../auth/user.schema.js'
+import { assertHardSkillCoverage } from '../evaluations/evaluation.validation.js'
 import { paginate, type PaginationInput } from '../common/pagination.js'
 import { idempotencyScopeKey, requestHash } from '../common/idempotency.js'
 import { scopeFilter } from '../common/scope.js'
@@ -1102,7 +1104,10 @@ export class CampaignService {
         orgId = org._id.toString()
       }
 
-      const evalName = input.evaluatorName?.trim() || email
+      const evalName =
+        input.evaluatorName?.trim() ||
+        student.evaluatorName?.trim() ||
+        'ท่านที่นับถือ'
       evaluator = await this.evaluators.create({
         organizationId: orgId,
         email,
@@ -1196,7 +1201,8 @@ export class CampaignService {
     if (!placement) {
       placement = await this.placements
         .findOne({
-          studentId: { $in: [student.id, student.studentId] }
+          studentId: { $in: [student.id, student.studentId] },
+          ...(academicTermId ? { academicTermId } : {})
         })
         .exec()
 
@@ -1252,8 +1258,13 @@ export class CampaignService {
       }
       return true
     })
-    const finalQuestionSnapshot =
-      questionSnapshot.length > 0 ? questionSnapshot : version.sections || []
+    if (questionSnapshot.length === 0) {
+      throw new UnprocessableEntityException({
+        code: 'COMPETENCY_SET_NOT_APPLICABLE'
+      })
+    }
+    assertHardSkillCoverage(questionSnapshot)
+    const finalQuestionSnapshot = sortEvaluationSections(questionSnapshot)
 
     const templateVersionId =
       await this.templatesService.ensureSystemTemplateVersion(
@@ -2210,11 +2221,17 @@ export class CampaignService {
       throw new ConflictException({ code: 'DELIVERY_SOURCES_INVALID' })
     }
 
-    const [student, evaluator] = await Promise.all([
+    const [student, evaluator, placement] = await Promise.all([
       this.students
         .findOne(studentReferenceFilter(assignment.studentId))
         .exec(),
-      this.evaluators.findById(assignment.evaluatorId).exec()
+      this.evaluators.findById(assignment.evaluatorId).exec(),
+      assignment.placementId
+        ? this.placements
+            .findById(assignment.placementId)
+            .exec()
+            .catch(() => null)
+        : Promise.resolve(null)
     ])
 
     if (!student || !evaluator) {
@@ -2247,12 +2264,9 @@ export class CampaignService {
         // ignore
       }
     }
-    if (!companyName && assignment.placementId) {
+    if (!companyName && placement) {
       try {
-        const placement = await this.placements
-          .findById(assignment.placementId)
-          .exec()
-        if (placement?.organizationId) {
+        if (placement.organizationId) {
           const orgsCol = this.connection.collection('organizations')
           const orgQuery = Types.ObjectId.isValid(placement.organizationId)
             ? {
@@ -2314,6 +2328,19 @@ export class CampaignService {
       invitation.version ?? 1
     )
 
+    const rawDirectEvalName =
+      resolveStudentDisplayName(evaluator.name, '') ||
+      (
+        student as unknown as { evaluatorName?: string }
+      )?.evaluatorName?.trim() ||
+      ''
+    const directEvalName =
+      !rawDirectEvalName ||
+      rawDirectEvalName.toLowerCase() === evaluator.email.toLowerCase() ||
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawDirectEvalName) ||
+      /^\[ไม่(?:ระบุ|พบ)ชื่อผู้ประเมิน\]$/.test(rawDirectEvalName)
+        ? 'ท่านที่นับถือ'
+        : rawDirectEvalName
     const values: Record<string, string> = {
       student_name: resolveStudentDisplayName(
         student.name,
@@ -2321,23 +2348,21 @@ export class CampaignService {
       ),
       student_id: student.studentId ?? student.id,
       company_name: companyName,
-      evaluator_name:
-        resolveStudentDisplayName(evaluator.name, '') ||
-        (student as unknown as { evaluatorName?: string })?.evaluatorName ||
-        evaluator.email,
+      evaluator_name: directEvalName,
       invitation_url: invitationUrl,
       deadline: assignment.deadlineAt
         ? new Date(assignment.deadlineAt).toLocaleDateString('th-TH', {
             year: 'numeric',
             month: 'long',
-            day: 'numeric'
+            day: 'numeric',
+            timeZone: 'Asia/Bangkok'
           })
         : '-',
       pin: pin || '[รหัส PIN ถูกส่งก่อนหน้า]',
       academic_term: formatAcademicTerm(student.semester, student.academicYear),
       internship_period: formatInternshipPeriod(
-        student.internshipStartsAt,
-        student.internshipEndsAt
+        student.internshipStartsAt ?? placement?.startsAt,
+        student.internshipEndsAt ?? placement?.endsAt
       )
     }
 

@@ -18,7 +18,9 @@ export function formatAcademicTerm(
       ? 'ภาคการศึกษาต้น'
       : normalized === '2' || normalized === 'second'
         ? 'ภาคการศึกษาปลาย'
-        : normalized === '3' || normalized === 'summer'
+        : normalized === '3' ||
+            normalized === 'third' ||
+            normalized === 'summer'
           ? 'ภาคการศึกษาฤดูร้อน'
           : semester?.trim()
   // Thai documents print Buddhist-era years.

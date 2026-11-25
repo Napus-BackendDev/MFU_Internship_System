@@ -915,3 +915,152 @@ This V2 directory is a Git worktree with pre-existing modified and untracked fil
 - Email: `RECIPIENT_DOMAIN_NOT_FOUND` (smtp mode only) and `RECIPIENT_REJECTED`. A missing mailbox on a valid domain still needs bounce handling; no bounce intake exists.
 - AI: `/app/settings/ai` and a per-assignment Gemini feedback summary. Not tested against the live Gemini API because no key was supplied. Owner must approve sending evaluator free text to Google before enabling it in production.
 - Not committed or pushed.
+
+## Latest implementation increment — 2026-11-23 (transcript table and badge fix)
+
+- `COMPETENCY_TABLE` in the PDF now lists, per category (Hard then Soft), every rated sub-item with its score and scale max, then `คะแนนรวม (Total)` and `ค่าเฉลี่ย (Mean)` (2 decimals). Text questions are excluded; a category without rated items prints `ไม่มีข้อประเมินในหมวดนี้`. Row heights follow the wrapped Thai label; the element's stored height is no longer used for this table. Owner request on 2026-11-23 reverses the 2026-11-02 "no average in the table" rule; the regression test was updated to the new requirement.
+- Text/badge elements without a stored height now size their background to the wrapped text plus padding. Previously the fill ran to the page bottom (visible stripe behind the starter transcript title badge).
+- Designer table preview mirrors the new structure with a placeholder item row and real Total/Mean for the previewed student; item rows only exist in the PDF because the designer has no question data.
+- Evidence: worker 76 passed/1 Redis skipped, web 103 passed; worker typecheck/lint and web typecheck/eslint for `documents.vue` clean. UI check: published DOC-TR-MWSSUQZB v3, student issued MFU-TR-2569-000003; PDF shows 4 Soft items 5/4/5/4, Total 18/20, Mean 4.50/5 and no stripe.
+- Open: one-page limit — forms with many questions can push the table into the footer (renderer throws `DOCUMENT_TEXT_OVERFLOW` only past the page edge). `documents.vue` still fails Prettier at baseline; not reformatted. Not committed.
+
+## Latest implementation increment — 2026-11-23 (Hard Skill and mandatory answers)
+
+- Owner rule: every form scores Hard and Soft Skills, and every question must be answered.
+- Publish (`validateCompetencySections`): 422 `COMPETENCY_HARD_SKILL_REQUIRED` / `COMPETENCY_SOFT_SKILL_REQUIRED` unless a rated `special` and a rated `general` question exist; 422 `COMPETENCY_QUESTION_NOT_REQUIRED` for any optional question. Save forces `required: true` on every question (controller schema).
+- Send/assign (`assertHardSkillCoverage`, both `campaign.service` and the direct assignment path): 422 `COMPETENCY_HARD_SKILL_NOT_APPLICABLE` when the student's school/program snapshot has no rated Hard Skill question.
+- Submit: whitespace-only text counts as unanswered (API and evaluator page). Form builder shows "จำเป็นต้องตอบ" checked and locked; Thai messages for the new codes in `api-error.ts`; student send dialogs use them. OpenAPI documents the codes.
+- Already-published versions are unchanged; any with optional questions or no Hard Skill cannot be sent once their snapshot lacks Hard Skill.
+- Evidence: API 485 passed/4 skipped (integration fixtures updated to valid forms), Web 103, typecheck/lint clean for changed files. UI: Soft-only form refused on send with the Thai message; new form EVAL-2026-811 (IT Hard Skill ×3) published; evaluator blocked with blank comment, then submitted all 9; Transcript MFU-TR-2569-000004 shows Hard 12/15 mean 4.00 and Soft 18/20 mean 4.50.
+- Observed, not fixed: the student onboarding guide can stay half-faded over the page after "ข้ามคู่มือ" until Escape. Not committed.
+
+## Latest implementation increment — 2026-11-24 (skill radar chart)
+
+- Owner request: spider/radar chart of skills on the student dashboard with hover details. Added `chart.js@4.5.1` and `vue-chartjs@5.3.3` (exact pins) to `apps/web`; lockfile updated by `pnpm add`, not regenerated.
+- `SkillRadarChart.vue` (client-only canvas): one axis per rated Soft/Hard item, green points Soft and red points Hard, filled "คะแนนของฉัน" plus a dashed "ค่าเฉลี่ยรุ่น (ของหมวด)" line when the cohort mean is available (the API exposes category means only, so every axis of a category shows the same cohort value). Tooltip shows the full Thai and English item name, category, my score and cohort mean. Thai labels break on word boundaries (`Intl.Segmenter`); labels shorten under 420 px. Colors are read from `--ui-*` theme tokens at runtime and re-read when the color mode changes. Needs at least 3 rated items, otherwise a message is shown.
+- Placed above the Soft Skill list in `pages/app/index.vue` (`skillRadarItems`).
+- Dev data: 5 cohort students 6631509001–005 with submitted evaluations were inserted directly into the dev DB (27019) so the cohort mean is available; backup in `.runtime/backups/before-cohort-seed-2026-11-24/`.
+- Evidence: web 103 tests passed, web typecheck and eslint clean. Browser check at desktop, 360 px (no horizontal scroll) and dark mode; hover tooltip shows "คะแนนของฉัน 5.00 / 5" and "ค่าเฉลี่ยรุ่น 3.67 / 5". Not committed.
+
+## Latest implementation increment — 2026-11-24 (owner UI follow-ups)
+
+- Radar chart split per owner request: two charts, Hard Skill (left, primary) and Soft Skill (right, success), each with "คะแนนของฉัน" and a dashed "ค่าเฉลี่ยรุ่น" line plus the category means in the card header. Stacked below `lg`.
+- Removed the student onboarding guide: the "คู่มือแนะนำ (Guide)" button, the first-visit auto-open, `StudentOnboardingWizard.vue` and the already-disabled `StaffOnboardingWizard.vue`. This also removes the stuck half-faded overlay.
+- Light theme only: `ui.colorMode: false` in `nuxt.config.ts` disables the color-mode module, so `.dark` is never applied even when the OS or a stored preference asks for dark; `ColorModeButton.vue` and its two layout usages removed. `.dark` tokens and `dark:` classes remain in CSS but are inert. E2E `ui-review.spec.ts` now asserts light rendering when dark is preferred (requirement reversed by the owner).
+- Certificate: the seeded `CERT-MFU-2026` v1 has only 5 elements (emblem, university, titles, name), so its PDF stops after the student name; the renderer is correct. Published `DOC-CR-MWU38T67` from the designer's full certificate starter. Deactivating `CERT-MFU-2026` was blocked by the agent permission check and needs the owner to do it (or approve) — while both are active, certificate generation can report an ambiguous template. Emblem text in a 72 px badge still wraps ("GOLD-/AWARD") in the old template only; the new starter has no emblem.
+- Formatting: Prettier was applied to modified tracked files that failed `format:check` (format only). 11 untracked docs under `docs/` and `.claude/launch.json` still fail it.
+- Evidence: lint, typecheck and all unit/integration tests passed (API 485/4 skipped, worker 76/1, web 103, packages all). Browser: two charts side by side at 1400 px, no guide button or dialog, `html` has no `dark` class. Not committed.
+- Owner follow-up: removed the separate "ค่าเฉลี่ยรุ่น (Mean)" summary box under the evaluation result; the two radar chart headers already show my mean vs cohort mean. The "ยังไม่มีค่าเฉลี่ยรุ่น" notice stays for cohorts below the minimum or load errors. Web lint/typecheck/103 tests pass; browser shows 2 charts and no summary box.
+- Document designer (`documents.vue` studio modal) switched from hard-coded dark slate/white classes to Nuxt UI light tokens (`bg-default`, `bg-elevated`, `border-default`, `text-highlighted`, `text-muted`, …); the white paper canvas and white-on-primary buttons are unchanged.
+- Certificate made usable: students can only issue when exactly one certificate template is active; the owner archived `DOC-CR-MWU38T67`, leaving `CERT-MFU-2026` with the 5-element v1. Added v2 (full starter content, copied from the archived template's published version through the API) and v3 (adds a gold double frame, two role-only signature lines — Internship Advisor and Organization Representative, no names because signers are still TBD — and a footer with `{{doc_number}}` / `{{issue_date}}`), both published from the designer UI. Student 6631509999 issued MFU-CERT-2569-000003 from the dashboard; PDF in `.runtime/flow-test-2026-11-23/Certificate_6631509999_v3.pdf` shows all fields. Official certificate layout and signers remain an owner decision.
+- Owner decision: template and form codes are not shown. Removed the code column from the document template list and the evaluation form list, the code input from the form editor, and codes from the editor title, designer header and delete/activation messages. Codes still exist in the API and are generated automatically (`EVAL-<base36 time>` for new forms, `DOC-CR/TR-<base36 time>` for new templates); search still matches them. E2E specs updated to find rows by name and to assert the code input is absent (save still sends only the name). Evidence: web lint/typecheck/103 tests, E2E forms/documents/qa-workbook 14 passed, browser check of both lists and the new-form editor.
+
+## In progress — 2026-11-24 (Thai/English UI)
+
+- Owner request: TH/EN switch in every navbar; first visit follows the device language; the choice is remembered; Thai mode shows only Thai and English mode only English.
+- Done:
+  - i18n is `no_prefix`, with browser detection and the `i18n_locale` cookie. Checked with curl: an English browser gets en, a Thai browser gets th, and the cookie wins.
+  - `LanguageSwitcher.vue` sits in both layouts and reloads the page after switching. Nuxt UI locale and `<html lang>` follow the language.
+  - `useLocalizedText()` provides `localized()`, `dateLocale` and `messageLocale`. `friendlyApiMessage(err, locale)` has English messages, with a new unit test.
+  - Translated: app layout (menu, page headers, roles), login, home, the student dashboard and admin overview (`pages/app/index.vue`), evaluate, support, audit, document-open, AI settings, the forms list, and the components (radar chart, pagination, the selects, StudentEvaluationResult, StudentContactsSummary).
+  - Official letter and certificate preview bodies stay Thai on purpose.
+  - Web lint, typecheck and 104 tests pass. Browser checked the student dashboard in English.
+- Left:
+  - Translate users, settings general/smtp/email/academic, evaluations index/cycles, forms/create, students, AdminStudentDirectory and documents (about 29k lines).
+  - Pass `messageLocale` to `friendlyApiMessage` in `forms/create.vue` and `students.vue`.
+  - E2E: set Playwright `locale: 'th-TH'` (Thai selectors), and switch `ui-review.spec.ts` from `/en/...` routes to the `i18n_locale=en` cookie.
+- Tooling, all in the session scratchpad and not in the repo:
+  - `i18n_extract.py <file> --english` extracts strings.
+  - `build_map.py` builds the mapping from translations.
+  - `i18n_apply.py <file> <ns> <map> <locales>` replaces strings with keys and writes `th.json` / `en.json`.
+- Not committed.
+
+## Latest implementation increment — 2026-11-24 (Thai/English UI completed)
+
+- Every page and shared component now uses `i18n/locales/th.json` / `en.json`:
+  - users, settings (general, SMTP, email, academic), evaluations, cycles, form editor, students, student directory and documents/designer were added in this round
+  - utilities `student-documents.ts` and `invitation-action-error.ts` take an optional `locale` (default `th`); `friendlyApiMessage` call sites pass `messageLocale`
+- Deliberately left in Thai (document or data content, not UI):
+  - default email letter text and previews
+  - default competency questions and section names in the form editor
+  - default document starter elements and table headings
+  - the old letter preview
+  - Excel template headers
+  - the Thai Excel export (`student-directory-export.ts`, `statusTh`, `courseTh`)
+  - region, semester and course-type values stored or compared in code
+- Display-only English for stored Thai values: `regionLabel` (general settings), `semesterLabel` (students, directory), `statusLabel` (directory).
+- UI dates use `dateLocale`; document and email content dates stay Thai.
+- E2E:
+  - Playwright `locale: 'th-TH'`
+  - `ui-review.spec.ts` sets the `i18n_locale` cookie instead of `/en` routes and asserts `<html lang>`
+  - new test: the switcher changes and remembers the language
+- Evidence: web lint, typecheck and 106 unit tests pass. SSR check of 14 admin pages in English: `lang=en` and only data values remain in Thai. Browser check of the students page in English.
+- Final evidence for the Thai/English UI:
+  - root lint, typecheck, OpenAPI check and build pass; all unit tests pass (API 485 with 4 skipped, worker 76 with 1 skipped, web 106, packages)
+  - Full E2E: 55 of 72 passed on the first run. 16 failures were E2E selectors that still used the old bilingual labels, e.g. "สำนักวิชา (Schools)" and "หมวด Action"; Thai mode now shows Thai only (owner rule). They were updated, and every rerun passes.
+  - The one remaining E2E failure, "support does not report delivery without a backend", was already failing before this work: commit `7603a0d` changed the support page to mailto.
+- Not committed.
+
+## Latest implementation increment — 2026-11-24 (AI feature removed)
+
+- Owner request: remove all AI from the system.
+- Removed:
+  - API `AiSettingsModule`: AI settings, connection test and feedback-summary endpoints, Gemini client (5 files; history in commit `4abbcf6`)
+  - the matching OpenAPI paths and schemas, plus the regenerated client
+  - web `/app/settings/ai` page, its menu item and route guard, and the "Summarize with AI" button and modal on Evaluations, plus their translations
+  - the AI lines in `PERMISSIONS.md` and `database.md`
+  - the empty dev collections `aiSettings` and `feedbackSummaries`
+- Evidence:
+  - OpenAPI check and lint pass; lint, typecheck, all unit tests (API 485 with 4 skipped, worker 76 with 1 skipped, web 106) and build pass
+  - Browser: no AI menu item or button, and `/app/settings/ai` returns 404
+- Not committed. Untracked docs (`docs/manual`, `docs/proposal-dti`) still mention AI and were not edited.
+
+## 2026-11-24 — Canva-style document designer (certificate + transcript)
+
+- `apps/web/app/pages/app/documents.vue` designer redesigned. Canonical schema, API and starter defaults are unchanged.
+  - **Top bar:** back, name, size, undo/redo, zoom −/%(fit)/+, preview student, real/variables, "ฟอนต์และ PDF" dropdown (font select/upload, Sarabun, "ปรับสำเนาสำหรับ PDF"), shortcuts, publish, save.
+  - **Left icon rail:** ข้อความ, ตัวแปร, องค์ประกอบ, ตาราง, อัปโหลด, พื้นหลัง, เลเยอร์. Every item can be clicked or dragged onto the page.
+  - **Uploads:** drag-drop or pick any image, converted to PNG. Upload as image/emblem, signature or background, with rights basis + confirmation. Library with thumbnails. Emblems and signatures now show the real image on the canvas.
+  - **Contextual toolbar:** font, size −/+, B/I/U, color, align, fill, "ตำแหน่ง" (layer, center, X/Y), duplicate, delete.
+  - **Properties panel:** −/+ steppers (new `StudioNumberStepper.vue`).
+  - **Other:** right-click menu, double-click/Enter to edit text, undo/redo history, in-designer clipboard.
+  - **Shortcuts:**
+    - history and save: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y, Ctrl+S
+    - clipboard: Ctrl+C / X / V / D
+    - selection: Ctrl+A, Delete, arrows (Shift ×10), Esc (deselects first, then closes)
+    - text style: Ctrl+B / I / U
+    - layers: Ctrl+] / [ (+Alt = front/back)
+    - zoom: Ctrl+= / − / 0, Ctrl+wheel
+    - add elements: T / R / C / L
+    - help: ? or Ctrl+/
+  - Add toasts removed. The designer opens with nothing selected.
+- E2E `qa-workbook-regressions` legacy-repair test now opens "ฟอนต์และ PDF" before "ปรับสำเนาสำหรับ PDF".
+- **Verified:**
+  - web lint, typecheck and unit tests (106)
+  - `document-template-publish` + `qa-workbook-regressions` E2E (13/13)
+  - browser check:
+    - shortcuts, undo/redo, drag-drop placement, context menu
+    - JPG upload → PNG emblem on the page
+    - 375px layout without overflow
+  - The full E2E suite and root `pnpm verify` were not re-run for this increment.
+- Dev data: one test emblem asset `qa-test-emblem.png` was uploaded to the local dev asset store. No template was saved.
+- Full verification (2026-11-24):
+  - Root checks passed: lint, typecheck, all unit tests (API 485, worker 76, web 106, packages) and build.
+  - Full E2E suite: 71/72 passed. The remaining failure was `support does not report delivery without a backend`, which had been stale since the owner's support redesign in 7603a0d (the page now prepares a mailto/Gmail draft to Napus.dev@gmail.com).
+  - That test was rewritten to check the current flow. It still asserts the key rule that the page never claims staff received the message, and now passes.
+
+## 2026-11-25 — Designer image upload: licence source optional
+
+- Owner reported "อัปโหลดภาพไม่ขึ้น": the Uploads panel button stayed disabled until the licence-source text field was filled.
+- The text field is now optional. When it is empty, the web sends a localized default `rightsBasis` ("uploader confirmed the right to use this file"). The rights checkbox is still required. API contract unchanged: `rightsBasis` is non-empty and `rightsConfirmedBy` is recorded server-side.
+- Verified in the browser: a JPG uploaded with an empty licence field was converted to a PNG emblem, placed on the canvas and added to the library. Web lint, typecheck and unit tests (106) pass. The test edit was discarded and one dev asset `qa-upload-check.png` was added to the local dev store. Nothing committed.
+
+## 2026-11-25 — Demo readiness: tests, action alerts, error catalogue
+
+- New E2E `tests/e2e/demo-readiness.spec.ts` (10 tests): designer rail, shortcuts, steppers, upload without licence source, red/green alerts, light theme only, AI removal.
+- Every data-changing request now shows a toast from `useApi`: green on success unless the page already showed one, red on failure with code, HTTP status and request ID. A page's own error toast is turned red and gets the details instead of a duplicate. `feedback: false` opts out. A client plugin `plugins/error-reporter.client.ts` shows uncaught page errors as red toasts (`CLIENT_*` codes). Logic is in `utils/action-feedback.ts` with unit tests.
+- Designer upload refuses non-images (`UPLOAD_NOT_AN_IMAGE`) and originals over 20 MB (`UPLOAD_FILE_TOO_LARGE`) with red toasts.
+- API: Thai upload file names are no longer stored as mojibake (`common/upload-filename.ts`, shared with the student import).
+- Photo-print report: the issued transcript PDF `MFU-TR-2569-000006` contains the photo at the designed position. The certificate template does not contain it, so certificates print without it.
+- `docs/ERROR_CATALOGUE.md` is generated by `pnpm errors:catalogue` (307 codes) and is in `.prettierignore`.
+- Verification: lint, typecheck, unit (API 488, web 112, worker 76), build, and full E2E 82/82 pass. Report: `docs/qa/2026-11-25-demo-test-report.md`. Formatting in the untracked `docs/proposal-dti/**`, `.claude/launch.json` and `docs/manual/*.QA.md` files was left untouched (`pnpm format:check` flags them). Nothing committed.

@@ -7,8 +7,36 @@ import {
   type EvaluationCategoryScore,
   type StudentEvaluationRecord
 } from '~/utils/student-evaluation-result'
+import type { CohortBenchmark } from '~/components/StudentEvaluationResult.vue'
 import { resolveAssignmentForCycle } from '~/utils/cycle-assignment'
 import { resolveSafeDownloadUrl } from '~/utils/safe-download-url'
+
+const { t, locale } = useI18n()
+const { localized } = useLocalizedText()
+
+// Status and semester text is kept in Thai for the Thai Excel export;
+// English mode only changes how it reads on screen.
+const STATUS_EN: Readonly<Record<string, string>> = {
+  รอระบุผู้ประเมิน: 'No evaluator yet',
+  'พบ assignment ซ้ำ': 'Duplicate assignment',
+  โหลดสถานะประเมินไม่สำเร็จ: 'Could not load the evaluation status',
+  จบการฝึกงานแล้ว: 'Internship completed',
+  ส่งอีเมลผิดพลาด: 'Email failed',
+  ส่งคำขอประเมินแล้ว: 'Request sent',
+  หมดอายุ: 'Expired',
+  ระบุผู้ประเมินแล้ว: 'Evaluator set'
+}
+function statusLabel(text: string): string {
+  return locale.value === 'en' ? (STATUS_EN[text] ?? text) : text
+}
+function semesterLabel(text: string): string {
+  if (locale.value !== 'en') return text
+  return text
+    .replace('ภาคการศึกษาต้น', 'First semester')
+    .replace('ภาคการศึกษาปลาย', 'Second semester')
+    .replace('ภาคการศึกษาฤดูร้อน', 'Summer term')
+    .replace('ภาคการศึกษา', 'Term')
+}
 
 interface LocalizedText {
   readonly th: string
@@ -195,6 +223,7 @@ const activeStudentRow = ref<EnrichedStudentRow | null>(null)
 const evaluationResult = ref<ReturnType<
   typeof buildStudentEvaluationResult
 > | null>(null)
+const adminCohortMean = ref<CohortBenchmark | null>(null)
 const evaluationResultLoading = ref(false)
 const evaluationResultError = ref('')
 let evaluationRequestVersion = 0
@@ -602,20 +631,39 @@ const availableSchools = computed<
 })
 
 const statusLabels: Record<string, { labelTh: string; icon: string }> = {
-  pending: { labelTh: 'รอระบุผู้ประเมิน', icon: '⚪' },
-  inProgress: { labelTh: 'ส่งคำขอประเมินแล้ว', icon: '🟡' },
-  submitted: { labelTh: 'จบการฝึกงานแล้ว', icon: '🟢' },
-  expired: { labelTh: 'หมดอายุ', icon: '🔴' },
-  email_error: { labelTh: 'ส่งอีเมลผิดพลาด', icon: '❌' },
-  assignment_ambiguous: { labelTh: 'พบ assignment ซ้ำ', icon: '⚠️' }
+  pending: { labelTh: t('studentDirectory.noEvaluatorYet'), icon: '⚪' },
+  inProgress: { labelTh: t('studentDirectory.requestSent'), icon: '🟡' },
+  submitted: { labelTh: t('studentDirectory.internshipCompleted'), icon: '🟢' },
+  expired: { labelTh: t('studentDirectory.expired'), icon: '🔴' },
+  email_error: { labelTh: t('studentDirectory.emailFailed'), icon: '❌' },
+  assignment_ambiguous: {
+    labelTh: t('studentDirectory.duplicateAssignment'),
+    icon: '⚠️'
+  }
 }
 
 const defaultStatusesList = [
-  { value: 'pending', labelTh: 'รอระบุผู้ประเมิน', icon: '⚪' },
-  { value: 'inProgress', labelTh: 'ส่งคำขอประเมินแล้ว', icon: '🟡' },
-  { value: 'submitted', labelTh: 'จบการฝึกงานแล้ว', icon: '🟢' },
-  { value: 'email_error', labelTh: 'ส่งอีเมลผิดพลาด', icon: '❌' },
-  { value: 'expired', labelTh: 'หมดอายุ', icon: '🔴' }
+  {
+    value: 'pending',
+    labelTh: t('studentDirectory.noEvaluatorYet'),
+    icon: '⚪'
+  },
+  {
+    value: 'inProgress',
+    labelTh: t('studentDirectory.requestSent'),
+    icon: '🟡'
+  },
+  {
+    value: 'submitted',
+    labelTh: t('studentDirectory.internshipCompleted'),
+    icon: '🟢'
+  },
+  {
+    value: 'email_error',
+    labelTh: t('studentDirectory.emailFailed'),
+    icon: '❌'
+  },
+  { value: 'expired', labelTh: t('studentDirectory.expired'), icon: '🔴' }
 ]
 
 const availableStatuses = computed(() =>
@@ -627,15 +675,18 @@ const availableStatuses = computed(() =>
 )
 
 const yearSelectOptions = computed(() => [
-  { value: 'all', label: 'ทุกปีการศึกษา (All Years)' },
+  { value: 'all', label: t('studentDirectory.allYears') },
   ...availableYears.value.map((yr) => ({
     value: yr,
-    label: `ปีการศึกษา ${yr} (${Number(yr) - 543})`
+    label: t('studentDirectory.academicYearP1P0', {
+      p0: yr,
+      p1: Number(yr) - 543
+    })
   }))
 ])
 
 const semesterSelectOptions = computed(() => [
-  { value: 'all', label: 'ทุกภาคการศึกษา (All Semesters)' },
+  { value: 'all', label: t('studentDirectory.allTerms') },
   ...availableSemesters.value.map((sem) => ({
     value: sem,
     label: sem
@@ -643,7 +694,7 @@ const semesterSelectOptions = computed(() => [
 ])
 
 const schoolSelectOptions = computed(() => [
-  { value: 'all', label: 'ทุกสำนักวิชา (All Schools)' },
+  { value: 'all', label: t('studentDirectory.allSchools') },
   ...availableSchools.value.map((sch) => ({
     value: sch.id,
     label: `${sch.nameTh} ${sch.schoolCode ? `(${sch.schoolCode})` : ''}`.trim()
@@ -654,7 +705,7 @@ const statusSelectOptions = computed(() => {
   const dynamic = availableStatuses.value
   const list = dynamic.length > 0 ? dynamic : defaultStatusesList
   return [
-    { value: 'all', label: 'ทุกสถานะ (All Statuses)' },
+    { value: 'all', label: t('studentDirectory.allStatuses') },
     ...list.map((st) => ({
       value: st.value,
       label: `${st.icon} ${st.labelTh}`
@@ -784,7 +835,7 @@ async function loadDirectoryPage(includeData: boolean): Promise<void> {
     if (requestVersion !== directoryRequestVersion) return
     directoryStudents.value = []
     directoryTotal.value = 0
-    directoryError.value = 'ไม่สามารถโหลดทะเบียนนักศึกษาได้ กรุณาลองใหม่'
+    directoryError.value = t('studentDirectory.couldNotLoadTheStudentRegister')
     console.error('Failed to load Student directory page:', error)
   } finally {
     if (requestVersion === directoryRequestVersion) {
@@ -827,15 +878,15 @@ async function copyStudentId(studentId: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(studentId)
     toast.add({
-      title: 'คัดลอกรหัสนักศึกษาสำเร็จ',
-      description: `คัดลอกรหัสนักศึกษา ${studentId} แล้ว`,
+      title: t('studentDirectory.studentIdCopied'),
+      description: t('studentDirectory.copiedStudentIdP0', { p0: studentId }),
       color: 'success',
       icon: 'i-lucide-check'
     })
   } catch {
     toast.add({
-      title: 'ไม่สามารถคัดลอกรหัสนักศึกษาได้',
-      description: 'โปรดลองคัดลอกรหัสนักศึกษาด้วยตนเอง',
+      title: t('studentDirectory.couldNotCopyTheStudentId'),
+      description: t('studentDirectory.pleaseCopyTheStudentIdManually'),
       color: 'error'
     })
   }
@@ -845,6 +896,7 @@ async function copyStudentId(studentId: string): Promise<void> {
 function openDetail(row: EnrichedStudentRow): void {
   evaluationRequestVersion += 1
   evaluationResult.value = null
+  adminCohortMean.value = null
   evaluationResultLoading.value = false
   evaluationResultError.value = ''
   activeStudentRow.value = row
@@ -855,28 +907,44 @@ function openDetail(row: EnrichedStudentRow): void {
 async function loadEvaluationResult(row: EnrichedStudentRow): Promise<void> {
   const requestVersion = ++evaluationRequestVersion
   evaluationResult.value = null
+  adminCohortMean.value = null
   evaluationResultError.value = ''
   if (!row.assignment?.id) {
-    evaluationResultError.value = 'ไม่พบ assignment ของผลประเมินนี้'
+    evaluationResultError.value = t(
+      'studentDirectory.noAssignmentFoundForThisEvaluation'
+    )
     return
   }
 
   evaluationResultLoading.value = true
   try {
-    const response = await api<EvaluationReadResponse>(
-      `/evaluations/${encodeURIComponent(row.assignment.id)}`
-    )
+    const [response, benchmark] = await Promise.all([
+      api<EvaluationReadResponse>(
+        `/evaluations/${encodeURIComponent(row.assignment.id)}`
+      ),
+      api<CohortBenchmark>(
+        `/evaluations/cohort-mean?studentId=${encodeURIComponent(row.studentId)}`
+      ).catch((): CohortBenchmark => ({
+        available: false,
+        cohortSize: 0,
+        unavailableReason: 'error'
+      }))
+    ])
     if (requestVersion !== evaluationRequestVersion) return
+    adminCohortMean.value = benchmark
     const final = response.evaluations?.find((item) => !item.supersededAt)
     if (!final) {
-      evaluationResultError.value =
-        'สถานะระบุว่าส่งผลแล้ว แต่ยังไม่พบผลประเมินฉบับสมบูรณ์'
+      evaluationResultError.value = t(
+        'studentDirectory.theStatusSaysSubmittedButNo'
+      )
       return
     }
     evaluationResult.value = buildStudentEvaluationResult(final)
   } catch {
     if (requestVersion === evaluationRequestVersion) {
-      evaluationResultError.value = 'โหลดผลประเมินไม่สำเร็จ กรุณาลองใหม่'
+      evaluationResultError.value = t(
+        'studentDirectory.couldNotLoadTheEvaluationPlease'
+      )
     }
   } finally {
     if (requestVersion === evaluationRequestVersion) {
@@ -924,12 +992,18 @@ function setEditSchool(value: string): void {
 
 const editSemesterSelectOptions = computed(() => {
   const opts = [
-    { value: '', label: '-- เลือกภาคการศึกษา --' },
-    { value: 'ภาคการศึกษาต้น', label: 'ภาคการศึกษาที่ 1 (ภาคการศึกษาต้น)' },
-    { value: 'ภาคการศึกษาปลาย', label: 'ภาคการศึกษาที่ 2 (ภาคการศึกษาปลาย)' },
+    { value: '', label: t('studentDirectory.chooseATerm') },
+    {
+      value: 'ภาคการศึกษาต้น',
+      label: t('studentDirectory.term1FirstSemester')
+    },
+    {
+      value: 'ภาคการศึกษาปลาย',
+      label: t('studentDirectory.term2SecondSemester')
+    },
     {
       value: 'ภาคการศึกษาฤดูร้อน',
-      label: 'ภาคการศึกษาที่ 3 (ภาคการศึกษาฤดูร้อน)'
+      label: t('studentDirectory.term3Summer')
     }
   ]
   if (
@@ -991,8 +1065,11 @@ async function handleEditSubmit() {
     })
 
     toast.add({
-      title: 'อัปเดตข้อมูลนักศึกษาสำเร็จ',
-      description: `อัปเดตข้อมูล ${editForm.value.name} (${editForm.value.studentId}) เรียบร้อยแล้ว`,
+      title: t('studentDirectory.studentUpdated'),
+      description: t('studentDirectory.updatedP0P1', {
+        p0: editForm.value.name,
+        p1: editForm.value.studentId
+      }),
       color: 'success'
     })
 
@@ -1001,9 +1078,11 @@ async function handleEditSubmit() {
     emit('refresh')
   } catch (err: unknown) {
     const msg =
-      err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการอัปเดตข้อมูล'
+      err instanceof Error
+        ? err.message
+        : t('studentDirectory.couldNotUpdateTheData')
     toast.add({
-      title: 'อัปเดตข้อมูลไม่สำเร็จ',
+      title: t('studentDirectory.updateFailed'),
       description: msg,
       color: 'error'
     })
@@ -1023,7 +1102,10 @@ function optionalYear(value: number | string): number | undefined {
 async function handleDeleteStudent(row: EnrichedStudentRow) {
   if (
     !confirm(
-      `คุณต้องการลบข้อมูลนักศึกษา "${row.name}" (${row.studentId}) หรือไม่?`
+      t('studentDirectory.deleteTheStudentP0P1', {
+        p0: row.name,
+        p1: row.studentId
+      })
     )
   ) {
     return
@@ -1035,8 +1117,8 @@ async function handleDeleteStudent(row: EnrichedStudentRow) {
       method: 'DELETE'
     })
     toast.add({
-      title: 'ลบข้อมูลสำเร็จ',
-      description: `ลบข้อมูลนักศึกษา ${row.name} เรียบร้อยแล้ว`,
+      title: t('studentDirectory.deleted'),
+      description: t('studentDirectory.deletedP0', { p0: row.name }),
       color: 'success'
     })
     void loadDirectoryPage(true)
@@ -1052,15 +1134,14 @@ async function handleDeleteStudent(row: EnrichedStudentRow) {
       failure?.response?._data?.code ||
       failure?.data?.message?.code ||
       failure?.message
-    let description = 'ไม่สามารถลบข้อมูลนักศึกษาได้'
+    let description = t('studentDirectory.couldNotDeleteTheStudent')
     if (errorCode === 'STUDENT_HAS_OPEN_PLACEMENT') {
-      description =
-        'ไม่สามารถลบได้ เนื่องจากนักศึกษามีข้อมูลการฝึกงานหรือการประเมินที่กำลังดำเนินการอยู่'
+      description = t('studentDirectory.cannotDeleteTheStudentHasAn')
     } else if (errorCode === 'STUDENT_STATUS_CHANGED') {
-      description = 'สถานะนักศึกษาเปลี่ยนแปลงไปแล้ว กรุณารีเฟรชหน้าจอ'
+      description = t('studentDirectory.theStudentSStatusChangedPlease')
     }
     toast.add({
-      title: 'ดำเนินการไม่สำเร็จ',
+      title: t('studentDirectory.actionFailed'),
       description,
       color: 'error'
     })
@@ -1072,14 +1153,14 @@ function getRowActions(row: EnrichedStudentRow) {
   return [
     [
       {
-        label: 'ดูสรุปผลและสมรรถนะ',
+        label: t('studentDirectory.viewResultsAndCompetencies'),
         icon: 'i-lucide-eye',
         onSelect: () => openDetail(row)
       }
     ],
     [
       {
-        label: 'แก้ไขข้อมูล',
+        label: t('studentDirectory.edit'),
         icon: 'i-lucide-pencil',
         onSelect: () => openEditModal(row)
       }
@@ -1089,7 +1170,7 @@ function getRowActions(row: EnrichedStudentRow) {
         label:
           row.status === 'submitted'
             ? 'Certificate'
-            : 'Certificate (ยังไม่พร้อมออกเอกสาร)',
+            : t('studentDirectory.certificateNotReady'),
         icon: 'i-lucide-award',
         disabled: row.status !== 'submitted',
         onSelect: () => openDoc('certification', row)
@@ -1098,7 +1179,7 @@ function getRowActions(row: EnrichedStudentRow) {
         label:
           row.status === 'submitted'
             ? 'Transcript'
-            : 'Transcript (ยังไม่พร้อมออกเอกสาร)',
+            : t('studentDirectory.transcriptNotReady'),
         icon: 'i-lucide-file-text',
         disabled: row.status !== 'submitted',
         onSelect: () => openDoc('referral', row)
@@ -1106,7 +1187,7 @@ function getRowActions(row: EnrichedStudentRow) {
     ],
     [
       {
-        label: 'ลบข้อมูล',
+        label: t('studentDirectory.delete'),
         icon: 'i-lucide-trash-2',
         color: 'error' as const,
         onSelect: () => handleDeleteStudent(row)
@@ -1130,7 +1211,10 @@ const exportForm = ref({
 const exportYearOptions = computed(() =>
   availableYears.value.map((yr) => ({
     value: yr,
-    label: `ปีการศึกษา ${yr} (${Number(yr) - 543})`
+    label: t('studentDirectory.academicYearP1P0', {
+      p0: yr,
+      p1: Number(yr) - 543
+    })
   }))
 )
 
@@ -1157,8 +1241,8 @@ function setExportSchool(value: string): void {
 async function confirmExport(): Promise<void> {
   if (!exportForm.value.academicYear) {
     toast.add({
-      title: 'กรุณาระบุปีการศึกษา',
-      description: 'จำเป็นต้องเลือกปีการศึกษาเพื่อกำหนดการส่งออกข้อมูล',
+      title: t('studentDirectory.pleaseChooseTheAcademicYear'),
+      description: t('studentDirectory.anAcademicYearIsNeededFor'),
       color: 'warning',
       icon: 'i-lucide-alert-triangle'
     })
@@ -1216,9 +1300,8 @@ async function runExport(
     if (report.rowCount === 0) {
       studentDirectoryExportKeys.delete(keyScope)
       toast.add({
-        title: 'ไม่มีข้อมูลสำหรับส่งออก',
-        description:
-          'ไม่พบข้อมูลนักศึกษาที่ตรงตามเงื่อนไขที่เลือก กรุณาปรับเปลี่ยนตัวกรอง',
+        title: t('studentDirectory.nothingToExport'),
+        description: t('studentDirectory.noStudentsMatchTheSelectedFilters'),
         color: 'warning',
         icon: 'i-lucide-alert-triangle'
       })
@@ -1237,8 +1320,8 @@ async function runExport(
 
     if (report.status === 'queued' || report.status === 'processing') {
       toast.add({
-        title: 'กำลังเตรียมรายงาน',
-        description: 'คำขอยังอยู่ในคิว กดส่งออกอีกครั้งเพื่อตรวจสอบงานเดิม',
+        title: t('studentDirectory.preparingReport'),
+        description: t('studentDirectory.theRequestIsStillQueuedExport'),
         color: 'warning',
         icon: 'i-lucide-clock'
       })
@@ -1247,8 +1330,8 @@ async function runExport(
     if (report.status !== 'ready') {
       studentDirectoryExportKeys.delete(keyScope)
       toast.add({
-        title: 'สร้างรายงานไม่สำเร็จ',
-        description: 'งานส่งออกหมดอายุหรือล้มเหลว กรุณาลองใหม่',
+        title: t('studentDirectory.couldNotCreateTheReport'),
+        description: t('studentDirectory.theExportExpiredOrFailedPlease'),
         color: 'error',
         icon: 'i-lucide-circle-alert'
       })
@@ -1299,9 +1382,11 @@ async function runExport(
     toast.add({
       title:
         locale === 'th'
-          ? 'ส่งออกรายงาน Excel (ภาษาไทย) สำเร็จ'
+          ? t('studentDirectory.excelReportThaiExported')
           : 'Excel Report Exported (English)',
-      description: `จัดเตรียมข้อมูล ${report.rowCount} รายการเรียบร้อยแล้ว`,
+      description: t('studentDirectory.preparedP0Rows', {
+        p0: report.rowCount
+      }),
       color: 'success',
       icon: 'i-lucide-file-spreadsheet'
     })
@@ -1311,8 +1396,8 @@ async function runExport(
   } catch (error) {
     console.error('Failed to export Student directory:', error)
     toast.add({
-      title: 'ส่งออกข้อมูลไม่สำเร็จ',
-      description: 'ส่งคำขอหรือดาวน์โหลดรายงานไม่สำเร็จ กรุณาลองใหม่',
+      title: t('studentDirectory.exportFailed'),
+      description: t('studentDirectory.couldNotRequestOrDownloadThe'),
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
@@ -1338,15 +1423,14 @@ async function runExport(
             <UIcon name="i-lucide-users" class="size-5" />
           </span>
           <h2 class="text-xl font-bold text-highlighted">
-            ทะเบียนนักศึกษาฝึกงานและสถานะการประเมิน
+            {{ $t('studentDirectory.internRegisterAndEvaluationStatus') }}
           </h2>
           <UBadge color="primary" size="xs" variant="subtle">
-            All Students Directory
+            {{ $t('studentDirectory.allStudents') }}
           </UBadge>
         </div>
         <p class="text-xs text-muted">
-          ตรวจสอบข้อมูลนักศึกษาทุกคนในระบบ แยกตามปีการศึกษา ภาคเรียน
-          สถานประกอบการ และสถานะประเมิน
+          {{ $t('studentDirectory.reviewEveryStudentByAcademicYear') }}
         </p>
       </div>
 
@@ -1356,7 +1440,7 @@ async function runExport(
         <UButton
           color="success"
           icon="i-lucide-file-spreadsheet"
-          label="ส่งออก Excel (ภาษาไทย)"
+          :label="$t('studentDirectory.exportExcelThai')"
           :loading="exportLoading"
           size="sm"
           variant="solid"
@@ -1368,7 +1452,7 @@ async function runExport(
         <UButton
           color="primary"
           icon="i-lucide-download"
-          label="Export Excel (English)"
+          :label="$t('studentDirectory.exportExcelEnglish')"
           :loading="exportLoading"
           size="sm"
           variant="outline"
@@ -1393,8 +1477,12 @@ async function runExport(
           <UIcon name="i-lucide-graduation-cap" class="size-5" />
         </span>
         <div>
-          <p class="text-xs text-muted">นักศึกษาทั้งหมด</p>
-          <p class="text-xl font-bold text-highlighted">{{ stats.all }} คน</p>
+          <p class="text-xs text-muted">
+            {{ $t('studentDirectory.allStudents2') }}
+          </p>
+          <p class="text-xl font-bold text-highlighted">
+            {{ stats.all }} {{ $t('studentDirectory.students') }}
+          </p>
         </div>
       </div>
 
@@ -1414,10 +1502,10 @@ async function runExport(
         </span>
         <div>
           <p class="text-xs text-emerald-700 dark:text-emerald-400">
-            จบการฝึกงานแล้ว
+            {{ $t('studentDirectory.internshipCompleted') }}
           </p>
           <p class="text-xl font-bold text-emerald-700 dark:text-emerald-300">
-            {{ stats.submitted }} คน
+            {{ stats.submitted }} {{ $t('studentDirectory.students') }}
           </p>
         </div>
       </div>
@@ -1437,10 +1525,10 @@ async function runExport(
         </span>
         <div>
           <p class="text-xs text-amber-700 dark:text-amber-400">
-            ส่งคำขอประเมินแล้ว
+            {{ $t('studentDirectory.requestSent') }}
           </p>
           <p class="text-xl font-bold text-amber-700 dark:text-amber-300">
-            {{ stats.inProgress }} คน
+            {{ stats.inProgress }} {{ $t('studentDirectory.students') }}
           </p>
         </div>
       </div>
@@ -1460,10 +1548,10 @@ async function runExport(
         </span>
         <div>
           <p class="text-xs text-rose-700 dark:text-rose-400">
-            ส่งอีเมลผิดพลาด
+            {{ $t('studentDirectory.emailFailed') }}
           </p>
           <p class="text-xl font-bold text-rose-700 dark:text-rose-300">
-            {{ stats.emailError }} คน
+            {{ stats.emailError }} {{ $t('studentDirectory.students') }}
           </p>
         </div>
       </div>
@@ -1482,10 +1570,10 @@ async function runExport(
         </span>
         <div>
           <p class="text-xs text-neutral-600 dark:text-neutral-400">
-            รอระบุผู้ประเมิน
+            {{ $t('studentDirectory.noEvaluatorYet') }}
           </p>
           <p class="text-xl font-bold text-neutral-700 dark:text-neutral-200">
-            {{ stats.pending }} คน
+            {{ stats.pending }} {{ $t('studentDirectory.students') }}
           </p>
         </div>
       </div>
@@ -1504,13 +1592,13 @@ async function runExport(
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-calendar" class="size-3.5 text-primary" />
-            ปีการศึกษา (Academic Year)
+            {{ $t('studentDirectory.academicYear') }}
           </label>
           <SearchableSelect
             v-model="selectedYear"
             :options="yearSelectOptions"
-            search-placeholder="ค้นหาปีการศึกษา…"
-            aria-label="ปีการศึกษา"
+            :search-placeholder="$t('studentDirectory.searchAcademicYears')"
+            :aria-label="$t('studentDirectory.academicYear')"
           />
         </div>
 
@@ -1520,13 +1608,13 @@ async function runExport(
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-layers" class="size-3.5 text-primary" />
-            ภาคการศึกษา (Semester)
+            {{ $t('studentDirectory.term') }}
           </label>
           <SearchableSelect
             v-model="selectedSemester"
             :options="semesterSelectOptions"
-            search-placeholder="ค้นหาภาคการศึกษา…"
-            aria-label="ภาคการศึกษา"
+            :search-placeholder="$t('studentDirectory.searchTerms')"
+            :aria-label="$t('studentDirectory.term')"
           />
         </div>
 
@@ -1536,13 +1624,13 @@ async function runExport(
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-school" class="size-3.5 text-primary" />
-            สำนักวิชา (School)
+            {{ $t('studentDirectory.school') }}
           </label>
           <SearchableSelect
             v-model="selectedSchool"
             :options="schoolSelectOptions"
-            search-placeholder="ค้นหาสำนักวิชา…"
-            aria-label="สำนักวิชา"
+            :search-placeholder="$t('studentDirectory.searchSchools')"
+            :aria-label="$t('studentDirectory.school')"
           />
         </div>
 
@@ -1552,13 +1640,13 @@ async function runExport(
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-activity" class="size-3.5 text-primary" />
-            สถานะแบบประเมิน (Status)
+            {{ $t('studentDirectory.evaluationStatus') }}
           </label>
           <SearchableSelect
             v-model="selectedStatus"
             :options="statusSelectOptions"
-            search-placeholder="ค้นหาสถานะ…"
-            aria-label="สถานะแบบประเมิน"
+            :search-placeholder="$t('studentDirectory.searchStatuses')"
+            :aria-label="$t('studentDirectory.evaluationStatus')"
           />
         </div>
 
@@ -1568,14 +1656,14 @@ async function runExport(
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-search" class="size-3.5 text-primary" />
-            ค้นหาข้อมูลทันใจ
+            {{ $t('studentDirectory.quickSearch') }}
           </label>
           <div class="relative">
             <input
               v-model="searchQuery"
               maxlength="100"
               type="text"
-              placeholder="รหัสนักศึกษา, ชื่อ, สถานประกอบการ..."
+              :placeholder="$t('studentDirectory.studentIdNameOrganization')"
               class="w-full rounded-lg border border-default bg-default pl-8 pr-8 py-2 text-xs text-highlighted focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <UIcon
@@ -1611,7 +1699,7 @@ async function runExport(
           @click="resetFilters"
         >
           <UIcon name="i-lucide-rotate-ccw" class="size-3" />
-          ล้างตัวกรองทั้งหมด
+          {{ $t('studentDirectory.clearAllFilters') }}
         </button>
       </div>
     </div>
@@ -1630,21 +1718,25 @@ async function runExport(
             <tr>
               <th scope="col" class="py-3 px-4 w-12 text-center">#</th>
               <th scope="col" class="py-3 px-4 min-w-[200px]">
-                ข้อมูลนักศึกษา
+                {{ $t('studentDirectory.student') }}
               </th>
               <th scope="col" class="py-3 px-4 min-w-[200px]">
-                สำนักวิชา / สาขาวิชา / รายวิชา
+                {{ $t('studentDirectory.schoolProgramCourse') }}
               </th>
-              <th scope="col" class="py-3 px-4 min-w-[120px]">ปี / ภาคเรียน</th>
+              <th scope="col" class="py-3 px-4 min-w-[120px]">
+                {{ $t('studentDirectory.yearTerm') }}
+              </th>
               <th scope="col" class="py-3 px-4 min-w-[210px]">
-                สถานประกอบการ / ที่ตั้งบริษัท
+                {{ $t('studentDirectory.organizationLocation') }}
               </th>
-              <th scope="col" class="py-3 px-4 min-w-[140px]">สถานะประเมิน</th>
+              <th scope="col" class="py-3 px-4 min-w-[140px]">
+                {{ $t('studentDirectory.evaluation') }}
+              </th>
               <th
                 scope="col"
                 class="py-3 px-4 w-16 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
               >
-                จัดการ
+                {{ $t('studentDirectory.actions') }}
               </th>
             </tr>
           </thead>
@@ -1659,7 +1751,7 @@ async function runExport(
                     name="i-lucide-loader-circle"
                     class="size-4 animate-spin"
                   />
-                  กำลังโหลดรายชื่อนักศึกษา...
+                  {{ $t('studentDirectory.loadingStudents') }}
                 </div>
               </td>
             </tr>
@@ -1673,7 +1765,7 @@ async function runExport(
                 <UButton
                   class="ml-2"
                   color="neutral"
-                  label="ลองใหม่"
+                  :label="$t('studentDirectory.tryAgain')"
                   size="xs"
                   variant="outline"
                   @click="loadDirectoryPage(true)"
@@ -1688,14 +1780,14 @@ async function runExport(
                 <div class="flex flex-col items-center justify-center gap-2">
                   <UIcon name="i-lucide-search-x" class="size-8 text-muted" />
                   <p class="text-sm font-semibold text-highlighted">
-                    ไม่พบข้อมูลนักศึกษาตรงตามเงื่อนไข
+                    {{ $t('studentDirectory.noStudentsMatchTheFilters') }}
                   </p>
                   <p class="text-xs text-muted">
-                    ลองปรับเปลี่ยนปีการศึกษา ภาคเรียน หรือคำค้นหาใหม่
+                    {{ $t('studentDirectory.tryAnotherAcademicYearTermOr') }}
                   </p>
                   <UButton
                     color="neutral"
-                    label="ล้างตัวกรองทั้งหมด"
+                    :label="$t('studentDirectory.clearAllFilters')"
                     size="xs"
                     variant="subtle"
                     class="mt-2"
@@ -1724,7 +1816,7 @@ async function runExport(
                     </span>
                     <button
                       type="button"
-                      title="คัดลอกรหัสนักศึกษา"
+                      :title="$t('studentDirectory.copyStudentId')"
                       class="text-muted hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity"
                       @click="copyStudentId(row.studentId)"
                     >
@@ -1747,10 +1839,10 @@ async function runExport(
                     <p
                       class="font-medium text-highlighted text-xs leading-snug"
                     >
-                      {{ row.schoolTh }}
+                      {{ localized({ th: row.schoolTh, en: row.schoolEn }) }}
                     </p>
                     <p class="text-[11px] text-muted leading-snug">
-                      {{ row.programTh }}
+                      {{ localized({ th: row.programTh, en: row.programEn }) }}
                     </p>
                   </div>
                   <div
@@ -1775,13 +1867,13 @@ async function runExport(
                   <span
                     class="font-mono text-xs font-medium text-highlighted block"
                   >
-                    ปี {{ row.academicYear }}
+                    {{ $t('studentDirectory.year') }} {{ row.academicYear }}
                   </span>
                   <p class="text-[11px] text-muted">
                     {{
                       row.semester.includes('ภาค')
-                        ? row.semester
-                        : `ภาคการศึกษาที่ ${row.semester}`
+                        ? semesterLabel(row.semester)
+                        : $t('studentDirectory.termP0', { p0: row.semester })
                     }}
                   </p>
                 </div>
@@ -1810,7 +1902,7 @@ async function runExport(
                     class="font-semibold flex items-center gap-1 w-fit"
                   >
                     <UIcon name="i-lucide-check-circle-2" class="size-3" />
-                    จบการฝึกงานแล้ว
+                    {{ $t('studentDirectory.internshipCompleted') }}
                   </UBadge>
                   <UBadge
                     v-else-if="row.status === 'email_error'"
@@ -1820,7 +1912,7 @@ async function runExport(
                     class="font-semibold flex items-center gap-1 w-fit"
                   >
                     <UIcon name="i-lucide-alert-triangle" class="size-3" />
-                    ส่งอีเมลผิดพลาด
+                    {{ $t('studentDirectory.emailFailed') }}
                   </UBadge>
                   <UBadge
                     v-else-if="row.status === 'inProgress'"
@@ -1830,7 +1922,7 @@ async function runExport(
                     class="font-semibold flex items-center gap-1 w-fit"
                   >
                     <UIcon name="i-lucide-mail-check" class="size-3" />
-                    ส่งคำขอประเมินแล้ว
+                    {{ $t('studentDirectory.requestSent') }}
                   </UBadge>
                   <UBadge
                     v-else-if="row.status === 'assignment_ambiguous'"
@@ -1840,7 +1932,7 @@ async function runExport(
                     class="font-semibold flex items-center gap-1 w-fit"
                   >
                     <UIcon name="i-lucide-triangle-alert" class="size-3" />
-                    พบ assignment ซ้ำ
+                    {{ $t('studentDirectory.duplicateAssignment') }}
                   </UBadge>
                   <UBadge
                     v-else-if="row.status === 'assignment_load_error'"
@@ -1850,7 +1942,7 @@ async function runExport(
                     class="font-semibold flex items-center gap-1 w-fit"
                   >
                     <UIcon name="i-lucide-circle-alert" class="size-3" />
-                    โหลดสถานะไม่สำเร็จ
+                    {{ $t('studentDirectory.couldNotLoadTheStatus') }}
                   </UBadge>
                   <UBadge
                     v-else
@@ -1860,7 +1952,7 @@ async function runExport(
                     class="font-semibold flex items-center gap-1 w-fit"
                   >
                     <UIcon name="i-lucide-user-x" class="size-3" />
-                    รอระบุผู้ประเมิน
+                    {{ $t('studentDirectory.noEvaluatorYet') }}
                   </UBadge>
 
                   <!-- แสดงคะแนนแยกหมวดเมื่อมีผลประเมินจริง -->
@@ -1873,7 +1965,7 @@ async function runExport(
                     class="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold"
                   >
                     <span v-if="hasCategoryAverage(row.hardSkillScore)">
-                      Hard Skill:
+                      {{ $t('studentDirectory.hardSkill') }}
                       {{ formatCategoryAverage(row.hardSkillScore) }}
                       <template
                         v-if="typeof row.hardSkillScore?.scaleMax === 'number'"
@@ -1890,7 +1982,7 @@ async function runExport(
                       ·
                     </span>
                     <span v-if="hasCategoryAverage(row.softSkillScore)">
-                      Soft Skill:
+                      {{ $t('studentDirectory.softSkill') }}
                       {{ formatCategoryAverage(row.softSkillScore) }}
                       <template
                         v-if="typeof row.softSkillScore?.scaleMax === 'number'"
@@ -1913,7 +2005,7 @@ async function runExport(
                     :content="{ align: 'end' }"
                   >
                     <UButton
-                      aria-label="การจัดการข้อมูลนักศึกษา"
+                      :aria-label="$t('studentDirectory.studentActions')"
                       color="neutral"
                       icon="i-lucide-ellipsis-vertical"
                       size="sm"
@@ -1932,7 +2024,7 @@ async function runExport(
         v-model:page="page"
         v-model:page-size="pageSize"
         :total="directoryTotal"
-        items-name="คน"
+        :items-name="$t('studentDirectory.students')"
       />
     </div>
 
@@ -1979,7 +2071,7 @@ async function runExport(
             </div>
 
             <UButton
-              aria-label="ปิดหน้าต่าง"
+              :aria-label="$t('studentDirectory.close')"
               color="neutral"
               icon="i-lucide-x"
               size="sm"
@@ -2006,29 +2098,39 @@ async function runExport(
                       name="i-lucide-graduation-cap"
                       class="size-4 text-primary"
                     />
-                    ข้อมูลการศึกษาและหลักสูตร
+                    {{ $t('studentDirectory.studyAndProgram') }}
                   </h4>
                   <div class="space-y-2 pt-1 text-muted">
                     <div>
-                      <span class="text-muted/80">สำนักวิชา:</span>
+                      <span class="text-muted/80">{{
+                        $t('studentDirectory.school2')
+                      }}</span>
                       <p class="font-semibold text-highlighted text-xs">
-                        {{ activeStudentRow.schoolTh }}
-                      </p>
-                      <p class="text-[11px] text-muted">
-                        {{ activeStudentRow.schoolEn }}
+                        {{
+                          localized({
+                            th: activeStudentRow.schoolTh,
+                            en: activeStudentRow.schoolEn
+                          })
+                        }}
                       </p>
                     </div>
                     <div>
-                      <span class="text-muted/80">สาขาวิชา:</span>
+                      <span class="text-muted/80">{{
+                        $t('studentDirectory.program2')
+                      }}</span>
                       <p class="font-semibold text-highlighted text-xs">
-                        {{ activeStudentRow.programTh }}
-                      </p>
-                      <p class="text-[11px] text-muted">
-                        {{ activeStudentRow.programEn }}
+                        {{
+                          localized({
+                            th: activeStudentRow.programTh,
+                            en: activeStudentRow.programEn
+                          })
+                        }}
                       </p>
                     </div>
                     <div>
-                      <span class="text-muted/80">รายวิชา (Course):</span>
+                      <span class="text-muted/80">{{
+                        $t('studentDirectory.course')
+                      }}</span>
                       <div class="pt-0.5 flex items-center gap-1.5">
                         <UBadge
                           :color="
@@ -2061,7 +2163,7 @@ async function runExport(
                       class="flex justify-between items-center pt-1 border-t border-default/70"
                     >
                       <span
-                        >ปีการศึกษา:
+                        >{{ $t('studentDirectory.academicYear2') }}
                         <strong class="text-highlighted"
                           >{{ activeStudentRow.academicYear }} ({{
                             activeStudentRow.academicYearEn
@@ -2069,11 +2171,13 @@ async function runExport(
                         >
                       </span>
                       <span
-                        >ภาคเรียน:
+                        >{{ $t('studentDirectory.term2') }}
                         <strong class="text-highlighted">{{
                           activeStudentRow.semester?.startsWith('ภาคการศึกษา')
-                            ? activeStudentRow.semester
-                            : `ภาคการศึกษาที่ ${activeStudentRow.semester}`
+                            ? semesterLabel(activeStudentRow.semester)
+                            : $t('studentDirectory.termP0', {
+                                p0: activeStudentRow.semester
+                              })
                         }}</strong>
                       </span>
                     </div>
@@ -2081,12 +2185,14 @@ async function runExport(
                       <StudentContactsSummary
                         :student="activeStudentRow.student"
                       />
-                      <span class="text-muted/80">อาจารย์ที่ปรึกษา:</span>
+                      <span class="text-muted/80">{{
+                        $t('studentDirectory.advisor')
+                      }}</span>
                       <p class="font-semibold text-highlighted text-xs">
                         {{
                           activeStudentRow.advisorTh !== '-'
                             ? activeStudentRow.advisorTh
-                            : 'ยังไม่ได้ระบุอาจารย์ที่ปรึกษา'
+                            : $t('studentDirectory.noAdvisorYet')
                         }}
                       </p>
                       <p
@@ -2110,30 +2216,34 @@ async function runExport(
                       name="i-lucide-building-2"
                       class="size-4 text-primary"
                     />
-                    สถานที่ตั้งบริษัทและคนทำฟอร์ม
+                    {{ $t('studentDirectory.organizationAndEvaluator') }}
                   </h4>
                   <div class="space-y-2 pt-1 text-muted">
                     <div>
-                      <span class="text-muted/80">สถานประกอบการ (บริษัท):</span>
+                      <span class="text-muted/80">{{
+                        $t('studentDirectory.organization')
+                      }}</span>
                       <p class="font-semibold text-highlighted text-xs">
                         {{ activeStudentRow.company }}
                       </p>
                     </div>
                     <div>
-                      <span class="text-muted/80">สถานที่ตั้งบริษัท:</span>
+                      <span class="text-muted/80">{{
+                        $t('studentDirectory.location')
+                      }}</span>
                       <p class="font-semibold text-highlighted text-xs">
                         {{ activeStudentRow.companyAddress || '-' }}
                       </p>
                     </div>
                     <div class="border-t border-default/70 pt-1.5">
-                      <span class="text-muted/80"
-                        >คนทำแบบฟอร์ม (ผู้ประเมิน):</span
-                      >
+                      <span class="text-muted/80">{{
+                        $t('studentDirectory.evaluator')
+                      }}</span>
                       <p class="font-semibold text-highlighted text-xs">
                         {{
                           activeStudentRow.evaluatorTh !== '-'
                             ? activeStudentRow.evaluatorTh
-                            : 'ยังไม่ได้ระบุผู้ประเมิน'
+                            : $t('studentDirectory.noEvaluatorYet2')
                         }}
                       </p>
                       <p
@@ -2159,8 +2269,7 @@ async function runExport(
                     <div
                       class="mt-2 rounded-lg border border-default bg-muted/30 p-2.5 text-[11px] text-muted"
                     >
-                      ระบบส่งข้อมูลเข้าประเมินผ่านคำเชิญทางอีเมล
-                      รหัสลับไม่แสดงและไม่ส่งออกจากทะเบียนนักศึกษา
+                      {{ $t('studentDirectory.evaluationAccessIsSentByEmail') }}
                     </div>
                   </div>
                 </div>
@@ -2174,7 +2283,7 @@ async function runExport(
                       class="font-bold text-highlighted text-xs flex items-center gap-1.5"
                     >
                       <UIcon name="i-lucide-star" class="size-4 text-warning" />
-                      สรุปคะแนนประเมิน
+                      {{ $t('studentDirectory.scoreSummary') }}
                     </h4>
                     <UBadge
                       :color="
@@ -2189,7 +2298,7 @@ async function runExport(
                       size="xs"
                       variant="soft"
                     >
-                      {{ activeStudentRow.statusTh }}
+                      {{ statusLabel(activeStudentRow.statusTh) }}
                     </UBadge>
                   </div>
 
@@ -2204,7 +2313,7 @@ async function runExport(
                       class="rounded-lg border border-blue-500/20 bg-blue-500/5 p-2"
                     >
                       <p class="text-[11px] text-blue-700 dark:text-blue-300">
-                        Hard Skills
+                        {{ $t('studentDirectory.hardSkills') }}
                       </p>
                       <p class="mt-0.5 font-bold text-sm text-highlighted">
                         {{
@@ -2221,7 +2330,7 @@ async function runExport(
                       <p
                         class="text-[11px] text-purple-700 dark:text-purple-300"
                       >
-                        Soft Skills
+                        {{ $t('studentDirectory.softSkills') }}
                       </p>
                       <p class="mt-0.5 font-bold text-sm text-highlighted">
                         {{
@@ -2245,7 +2354,7 @@ async function runExport(
                       name="i-lucide-loader-circle"
                       class="size-4 animate-spin"
                     />
-                    กำลังโหลดผลประเมินฉบับสมบูรณ์
+                    {{ $t('studentDirectory.loadingTheFinalEvaluation') }}
                   </div>
 
                   <div
@@ -2257,12 +2366,12 @@ async function runExport(
                         name="i-lucide-alert-triangle"
                         class="size-4 text-error"
                       />
-                      ส่งอีเมลแบบประเมินไม่สำเร็จ
+                      {{ $t('studentDirectory.evaluationEmailFailed') }}
                     </p>
                     <p class="text-muted leading-relaxed">
-                      ระบบส่งอีเมลไม่สำเร็จเนื่องจากที่อยู่อีเมลไม่ถูกต้อง
-                      หรือเซิร์ฟเวอร์ปลายทางปฏิเสธ
-                      โปรดตรวจสอบอีเมลผู้ประเมินและส่งใหม่อีกครั้ง
+                      {{
+                        $t('studentDirectory.theEmailFailedBecauseTheAddress')
+                      }}
                     </p>
                   </div>
 
@@ -2270,9 +2379,17 @@ async function runExport(
                     v-else-if="activeStudentRow.status !== 'submitted'"
                     class="text-center py-4 text-muted text-xs"
                   >
-                    <p>ผู้ประเมินยังไม่ได้ส่งผลการประเมินฉบับสมบูรณ์</p>
+                    <p>
+                      {{
+                        $t('studentDirectory.theEvaluatorHasNotSubmittedThe')
+                      }}
+                    </p>
                     <p class="text-[11px] text-muted/70 mt-0.5">
-                      ตรวจสอบคำเชิญและสถานะการส่งจากหน้าการประเมิน
+                      {{
+                        $t(
+                          'studentDirectory.checkTheInvitationAndDeliveryStatus'
+                        )
+                      }}
                     </p>
                   </div>
                 </div>
@@ -2293,6 +2410,7 @@ async function runExport(
                     :hard-skill-questions="evaluationResult.hardSkillQuestions"
                     :soft-skill-questions="evaluationResult.softSkillQuestions"
                     :suggestions="evaluationResult.suggestions"
+                    :cohort-mean="adminCohortMean"
                   />
                 </div>
                 <div
@@ -2306,7 +2424,7 @@ async function runExport(
                     name="i-lucide-loader-circle"
                     class="size-5 animate-spin"
                   />
-                  กำลังโหลดผลประเมินจากระบบ
+                  {{ $t('studentDirectory.loadingTheEvaluation') }}
                 </div>
                 <div
                   v-else-if="activeStudentRow.status === 'submitted'"
@@ -2317,12 +2435,15 @@ async function runExport(
                     class="size-7 text-error"
                   />
                   <p class="text-sm font-semibold text-highlighted">
-                    {{ evaluationResultError || 'ยังโหลดผลประเมินไม่ได้' }}
+                    {{
+                      evaluationResultError ||
+                      $t('studentDirectory.couldNotLoadTheEvaluationYet')
+                    }}
                   </p>
                   <UButton
                     color="primary"
                     icon="i-lucide-refresh-cw"
-                    label="ลองโหลดอีกครั้ง"
+                    :label="$t('studentDirectory.reload')"
                     size="sm"
                     variant="soft"
                     @click="loadEvaluationResult(activeStudentRow)"
@@ -2339,11 +2460,12 @@ async function runExport(
                   </div>
                   <div>
                     <h4 class="font-bold text-sm text-highlighted">
-                      ยังไม่มีข้อมูลการประเมินสมรรถนะ
+                      {{ $t('studentDirectory.noCompetencyEvaluationYet') }}
                     </h4>
                     <p class="text-xs text-muted mt-1 max-w-md">
-                      เมื่อผู้ประเมินเปิดลิงก์คำเชิญและส่งผลฉบับสมบูรณ์
-                      ระบบจะแสดงคะแนนแยกตาม Hard Skills และ Soft Skills
+                      {{
+                        $t('studentDirectory.onceTheEvaluatorSubmitsTheFinal')
+                      }}
                     </p>
                   </div>
                 </div>
@@ -2359,7 +2481,7 @@ async function runExport(
               <UButton
                 color="warning"
                 icon="i-lucide-award"
-                label="Certificate ยังไม่พร้อม"
+                :label="$t('studentDirectory.certificateNotReady2')"
                 size="sm"
                 variant="subtle"
                 disabled
@@ -2368,7 +2490,7 @@ async function runExport(
               <UButton
                 color="info"
                 icon="i-lucide-file-text"
-                label="Transcript ยังไม่พร้อม"
+                :label="$t('studentDirectory.transcriptNotReady2')"
                 size="sm"
                 variant="subtle"
                 disabled
@@ -2378,7 +2500,7 @@ async function runExport(
             <div class="flex items-center gap-2">
               <UButton
                 color="neutral"
-                label="ปิด"
+                :label="$t('studentDirectory.close2')"
                 size="sm"
                 variant="outline"
                 @click="detailModalOpen = false"
@@ -2395,7 +2517,7 @@ async function runExport(
     <AppModal
       v-if="isEditModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('studentDirectory.manage')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-5xl lg:max-w-6xl xl:max-w-7xl max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -2423,19 +2545,18 @@ async function runExport(
             </span>
             <div>
               <h2 class="text-xl font-bold text-highlighted tracking-tight">
-                แก้ไขข้อมูลนักศึกษา
+                {{ $t('studentDirectory.editStudent') }}
                 <span class="font-mono text-primary font-bold ml-1"
                   >({{ editForm.studentId }})</span
                 >
               </h2>
               <p class="text-xs sm:text-sm text-muted mt-0.5">
-                แก้ไขข้อมูลส่วนตัว สำนักวิชา หลักสูตร
-                และข้อมูลการฝึกงานของนักศึกษา
+                {{ $t('studentDirectory.editTheStudentSPersonalSchool') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('studentDirectory.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -2458,7 +2579,9 @@ async function runExport(
                   name="i-lucide-building-2"
                   class="size-4.5 text-primary"
                 />
-                <span>ข้อมูลสถานประกอบการ (Internship & Workplace Info)</span>
+                <span>{{
+                  $t('studentDirectory.organizationAndWorkplace')
+                }}</span>
               </div>
 
               <!-- 1. สถานประกอบการ -->
@@ -2466,11 +2589,11 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สถานประกอบการ (Company / หน่วยงานที่ฝึกงาน)
+                  {{ $t('studentDirectory.organization2') }}
                 </label>
                 <UInput
                   v-model="editForm.company"
-                  placeholder="เช่น บริษัท ดิจิทัล โซลูชั่นส์ จำกัด หรือ สวทช."
+                  :placeholder="$t('studentDirectory.eGDigitalSolutionsCoLtd')"
                   size="lg"
                   class="w-full"
                   icon="i-lucide-building-2"
@@ -2482,11 +2605,11 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สาขา / ที่ตั้งสถานประกอบการ (Branch / Location)
+                  {{ $t('studentDirectory.branchLocation') }}
                 </label>
                 <UInput
                   v-model="editForm.companyAddress"
-                  placeholder="เช่น สำนักงานใหญ่ หรือ 99/1 ถ.พหลโยธิน"
+                  :placeholder="$t('studentDirectory.eGHeadOfficeOr99')"
                   size="lg"
                   class="w-full"
                   icon="i-lucide-map-pin"
@@ -2498,11 +2621,11 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  จังหวัดที่ฝึกงาน (Province)
+                  {{ $t('studentDirectory.province') }}
                 </label>
                 <input
                   v-model="editForm.province"
-                  placeholder="เช่น เชียงราย, กรุงเทพมหานคร"
+                  :placeholder="$t('studentDirectory.eGChiangRaiBangkok')"
                   class="w-full h-11 rounded-xl border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-colors"
                 />
               </div>
@@ -2516,7 +2639,9 @@ async function runExport(
                 class="flex items-center gap-2.5 pb-3 border-b border-default text-xs font-bold uppercase tracking-wider text-primary"
               >
                 <UIcon name="i-lucide-user" class="size-4.5 text-primary" />
-                <span>ข้อมูลส่วนตัวและการศึกษา (Personal & Academic Info)</span>
+                <span>{{
+                  $t('studentDirectory.personalAndAcademicDetails')
+                }}</span>
               </div>
 
               <!-- 1. รหัสนักศึกษา (Readonly) -->
@@ -2524,7 +2649,7 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  รหัสนักศึกษา (Student ID)
+                  {{ $t('studentDirectory.studentId') }}
                 </label>
                 <UInput
                   v-model="editForm.studentId"
@@ -2541,7 +2666,7 @@ async function runExport(
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    ปีการศึกษา (Academic Year)
+                    {{ $t('studentDirectory.academicYear') }}
                   </label>
                   <UInput
                     v-model.number="editForm.academicYear"
@@ -2556,7 +2681,7 @@ async function runExport(
                   <label
                     class="block text-xs font-semibold text-highlighted mb-1.5"
                   >
-                    ปีที่เข้าศึกษา (Admission Year)
+                    {{ $t('studentDirectory.admissionYear') }}
                   </label>
                   <UInput
                     v-model.number="editForm.admissionYear"
@@ -2574,11 +2699,12 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  ชื่อ-นามสกุล (Full Name) <span class="text-rose-500">*</span>
+                  {{ $t('studentDirectory.fullName') }}
+                  <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="editForm.name"
-                  placeholder="เช่น นายนิติพงษ์ สิทธิวงค์"
+                  :placeholder="$t('studentDirectory.eGNitipongSitthiwong')"
                   size="lg"
                   class="w-full"
                   required
@@ -2590,20 +2716,20 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  อีเมลนักศึกษา (Student Email / ลำดวนเมล)
+                  {{ $t('studentDirectory.studentEmailLamduanMail') }}
                   <span class="text-rose-500">*</span>
                 </label>
                 <UInput
                   v-model="editForm.email"
                   type="email"
-                  placeholder="เช่น student@lamduan.mfu.ac.th"
+                  :placeholder="$t('studentDirectory.eGStudentLamduanMfuAc')"
                   size="lg"
                   class="w-full font-mono"
                   icon="i-lucide-graduation-cap"
                   required
                 />
                 <p class="text-[11px] text-muted mt-1">
-                  อีเมลทางการมหาวิทยาลัยแม่ฟ้าหลวง (@lamduan.mfu.ac.th)
+                  {{ $t('studentDirectory.officialMfuEmailLamduanMfuAc') }}
                 </p>
               </div>
 
@@ -2612,13 +2738,14 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สำนักวิชา (School) <span class="text-rose-500">*</span>
+                  {{ $t('studentDirectory.school') }}
+                  <span class="text-rose-500">*</span>
                 </label>
                 <PaginatedLookupSelect
                   :model-value="editForm.schoolId"
                   api-path="/academic/schools"
                   id-query-param="schoolIds"
-                  label="สำนักวิชา"
+                  :label="$t('studentDirectory.school')"
                   required
                   control-class="h-11 rounded-xl text-sm focus:border-primary focus:ring-2 focus:ring-primary/20"
                   @update:model-value="setEditSchool"
@@ -2630,14 +2757,14 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  สาขาวิชา / หลักสูตร (Program)
+                  {{ $t('studentDirectory.program') }}
                   <span class="text-rose-500">*</span>
                 </label>
                 <PaginatedLookupSelect
                   v-model="editForm.programId"
                   api-path="/academic/programs"
                   id-query-param="programIds"
-                  label="สาขาวิชา / หลักสูตร"
+                  :label="$t('studentDirectory.program')"
                   :query="
                     editForm.schoolId ? { schoolId: editForm.schoolId } : {}
                   "
@@ -2651,14 +2778,14 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  รายวิชาที่ฝึกงาน (Course)
+                  {{ $t('studentDirectory.internshipCourse') }}
                 </label>
                 <PaginatedLookupSelect
                   v-model="editForm.courseId"
                   api-path="/academic/courses"
                   id-query-param="courseIds"
-                  label="รายวิชาที่ฝึกงาน"
-                  empty-label="-- ไม่ระบุรายวิชา --"
+                  :label="$t('studentDirectory.internshipCourse')"
+                  :empty-label="$t('studentDirectory.noCourse')"
                   :query="
                     editForm.programId ? { programId: editForm.programId } : {}
                   "
@@ -2671,14 +2798,14 @@ async function runExport(
                 <label
                   class="block text-xs font-semibold text-highlighted mb-1.5"
                 >
-                  ภาคการศึกษา (Semester)
+                  {{ $t('studentDirectory.term') }}
                 </label>
                 <SearchableSelect
                   v-model="editForm.semester"
                   :options="editSemesterSelectOptions"
                   control-class="h-11 rounded-xl text-sm"
-                  search-placeholder="ค้นหาภาคการศึกษา…"
-                  placeholder="-- เลือกภาคการศึกษา --"
+                  :search-placeholder="$t('studentDirectory.searchTerms')"
+                  :placeholder="$t('studentDirectory.chooseATerm')"
                 />
               </div>
             </div>
@@ -2690,7 +2817,7 @@ async function runExport(
           >
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('studentDirectory.cancel')"
               variant="outline"
               size="lg"
               @click="isEditModalOpen = false"
@@ -2698,7 +2825,7 @@ async function runExport(
             <UButton
               color="primary"
               icon="i-lucide-check"
-              label="บันทึกการแก้ไข"
+              :label="$t('studentDirectory.saveChanges')"
               type="submit"
               size="lg"
               :loading="isEditSubmitting"
@@ -2714,7 +2841,7 @@ async function runExport(
     <AppModal
       v-if="exportModalOpen"
       :open="true"
-      title="ส่งออกรายงาน Excel"
+      :title="$t('studentDirectory.exportExcelReport')"
       @update:open="
         (value) => {
           if (!value && !exportLoading) {
@@ -2742,7 +2869,7 @@ async function runExport(
                 <h2 class="text-lg font-bold text-highlighted tracking-tight">
                   {{
                     exportForm.locale === 'th'
-                      ? 'ส่งออกรายงาน Excel (ภาษาไทย)'
+                      ? $t('studentDirectory.exportExcelReportThai')
                       : 'Export Excel Report (English)'
                   }}
                 </h2>
@@ -2756,13 +2883,12 @@ async function runExport(
                 </UBadge>
               </div>
               <p class="text-xs text-muted mt-0.5">
-                เลือกปีการศึกษา สำนักวิชา และสาขา สำหรับจัดทำไฟล์ Cer PDF +
-                ส่งเมล
+                {{ $t('studentDirectory.chooseTheAcademicYearSchoolAnd') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('studentDirectory.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -2777,15 +2903,17 @@ async function runExport(
           <!-- 1. ปีการศึกษา (Academic Year - Required) -->
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1.5">
-              ปีการศึกษา (Academic Year)
-              <span class="text-rose-500 font-bold">* จำเป็นต้องเลือก</span>
+              {{ $t('studentDirectory.academicYear') }}
+              <span class="text-rose-500 font-bold">{{
+                $t('studentDirectory.required')
+              }}</span>
             </label>
             <USelect
               v-model="exportForm.academicYear"
               :items="exportYearOptions"
               value-key="value"
               label-key="label"
-              placeholder="-- กรุณาเลือกปีการศึกษา (จำเป็น) --"
+              :placeholder="$t('studentDirectory.chooseAnAcademicYearRequired')"
               class="w-full"
               :ui="{ base: 'h-11 rounded-xl text-sm font-medium' }"
             />
@@ -2794,15 +2922,14 @@ async function runExport(
               class="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1"
             >
               <UIcon name="i-lucide-alert-triangle" class="size-3.5" />
-              จำเป็นต้องระบุปีการศึกษา
-              เพื่อกำหนดขอบเขตข้อมูลที่จะนำออกมาจัดทำไฟล์
+              {{ $t('studentDirectory.anAcademicYearIsNeededTo') }}
             </p>
           </div>
 
           <!-- 2. สำนักวิชา (School) -->
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1.5">
-              สำนักวิชา (School)
+              {{ $t('studentDirectory.school') }}
             </label>
             <USelect
               :model-value="exportForm.schoolId"
@@ -2818,14 +2945,14 @@ async function runExport(
           <!-- 3. สาขาวิชา / หลักสูตร (Program) -->
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1.5">
-              สาขาวิชา / หลักสูตร (Program)
+              {{ $t('studentDirectory.program') }}
             </label>
             <PaginatedLookupSelect
               v-model="exportForm.programId"
               api-path="/academic/programs"
               id-query-param="programIds"
-              label="สาขาวิชา / หลักสูตร"
-              empty-label="🌐 ทุกสาขาวิชาในสำนักวิชา (All Programs)"
+              :label="$t('studentDirectory.program')"
+              :empty-label="$t('studentDirectory.allProgramsInTheSchool')"
               empty-value="all"
               :query="
                 exportForm.schoolId && exportForm.schoolId !== 'all'
@@ -2839,7 +2966,7 @@ async function runExport(
           <!-- 4. ภาคการศึกษา (Semester) -->
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1.5">
-              ภาคการศึกษา (Semester)
+              {{ $t('studentDirectory.term') }}
             </label>
             <USelect
               v-model="exportForm.semester"
@@ -2854,7 +2981,7 @@ async function runExport(
           <!-- 5. ภาษาที่ต้องการส่งออก (Language) -->
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1.5">
-              ภาษาของเอกสาร (Language / Locale)
+              {{ $t('studentDirectory.reportLanguage') }}
             </label>
             <div class="grid grid-cols-2 gap-2">
               <button
@@ -2868,7 +2995,7 @@ async function runExport(
                 @click="exportForm.locale = 'th'"
               >
                 <span class="size-2 rounded-full bg-emerald-500" />
-                ภาษาไทย (Thai Report)
+                {{ $t('studentDirectory.thai') }}
               </button>
               <button
                 type="button"
@@ -2881,7 +3008,7 @@ async function runExport(
                 @click="exportForm.locale = 'en'"
               >
                 <span class="size-2 rounded-full bg-primary" />
-                English (English Report)
+                {{ $t('studentDirectory.english') }}
               </button>
             </div>
           </div>
@@ -2897,18 +3024,20 @@ async function runExport(
                 name="i-lucide-file-check"
                 class="size-4 text-emerald-600 dark:text-emerald-400"
               />
-              <span>รูปแบบไฟล์ตามแม่แบบมาตรฐาน Cer PDF + ส่งเมล:</span>
+              <span>{{
+                $t('studentDirectory.fileLayoutOfTheStandardCertificate')
+              }}</span>
             </div>
             <ul
               class="list-disc list-inside space-y-0.5 text-[11px] text-muted pl-1"
             >
               <li>
-                แยกชีตรายหลักสูตร (62 คอลัมน์: Hard Skills รายข้อ, HS, HM, HA,
-                HSD, SS1..SS12, SM, SA, SSD, PDF URL, EMAIL_SENT)
+                {{ $t('studentDirectory.oneSheetPerProgram62Columns') }}
               </li>
               <li>
-                มีชีตสรุป <code>Send Email</code> สำหรับติดตามการส่งเมลและลิงก์
-                PDF นักศึกษาทุกคน
+                {{ $t('studentDirectory.includesASummarySheet') }}
+                <code>{{ $t('studentDirectory.sendEmail') }}</code>
+                {{ $t('studentDirectory.toTrackEmailsAndPdfLinks') }}
               </li>
             </ul>
           </div>
@@ -2920,7 +3049,7 @@ async function runExport(
         >
           <UButton
             color="neutral"
-            label="ยกเลิก"
+            :label="$t('studentDirectory.cancel')"
             variant="ghost"
             size="sm"
             :disabled="exportLoading"
@@ -2931,7 +3060,7 @@ async function runExport(
             icon="i-lucide-file-spreadsheet"
             :label="
               exportForm.locale === 'th'
-                ? 'ยืนยันการส่งออก Excel'
+                ? $t('studentDirectory.exportToExcel')
                 : 'Confirm Export Excel'
             "
             :loading="exportLoading"

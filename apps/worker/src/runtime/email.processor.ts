@@ -387,6 +387,29 @@ export class EmailProcessor {
         }
       }
 
+      const placement =
+        !student.internshipStartsAt || !student.internshipEndsAt
+          ? await this.models.Placement?.findOne(
+              assignment.placementId
+                ? { _id: assignment.placementId }
+                : {
+                    studentId: { $in: [student.id, student.studentId] },
+                    status: { $in: ['active', 'planned', 'completed'] }
+                  }
+            )
+              .sort({ startsAt: -1, updatedAt: -1 })
+              .lean()
+          : null
+      const rawEvalName =
+        evaluator.name?.th?.trim() || evaluator.name?.en?.trim() || ''
+      const evaluatorNameDisplay =
+        !rawEvalName ||
+        rawEvalName.toLowerCase() === evaluator.email.toLowerCase() ||
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEvalName) ||
+        /^\[ไม่(?:ระบุ|พบ)ชื่อผู้ประเมิน\]$/.test(rawEvalName)
+          ? 'ท่านที่นับถือ'
+          : rawEvalName
+
       const token = await new SignJWT({
         tokenUse: 'invitation',
         invitationId: invitation.id,
@@ -408,25 +431,23 @@ export class EmailProcessor {
         company_name:
           (student as unknown as { company?: string }).company ||
           'สถานประกอบการ',
-        // A blank evaluator name still gets a courteous salutation.
-        evaluator_name:
-          evaluator.name?.th?.trim() ||
-          evaluator.name?.en?.trim() ||
-          'ท่านที่นับถือ',
+        // A blank evaluator name (or auto-seeded email placeholder) still gets a courteous salutation.
+        evaluator_name: evaluatorNameDisplay,
         academic_term: formatAcademicTerm(
           student.semester,
           student.academicYear
         ),
         internship_period: formatInternshipPeriod(
-          student.internshipStartsAt,
-          student.internshipEndsAt
+          student.internshipStartsAt ?? placement?.startsAt ?? undefined,
+          student.internshipEndsAt ?? placement?.endsAt ?? undefined
         ),
         invitation_url: `${this.environment.PUBLIC_WEB_URL}/evaluate#${invitationParameters.toString()}`,
         deadline: assignment.deadlineAt
           ? new Date(assignment.deadlineAt).toLocaleDateString('th-TH', {
               year: 'numeric',
               month: 'long',
-              day: 'numeric'
+              day: 'numeric',
+              timeZone: 'Asia/Bangkok'
             })
           : '-',
         pin

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { createSandboxedEmailPreviewDocument } from '~/utils/email-preview'
 
+const { t } = useI18n()
+
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface SystemTemplateItem {
@@ -65,9 +67,8 @@ const templates = ref<
   evaluation_request: {
     id: '',
     code: 'evaluation_request',
-    name: 'ขอความอนุเคราะห์ประเมินผลการฝึกงาน / กรอกข้อมูลผู้ประเมิน',
-    description:
-      'ส่งไปยังสถานประกอบการหรือผู้ประสานงาน เพื่อขอความอนุเคราะห์กรอกข้อมูลผู้ประเมินหรือเริ่มการประเมินนักศึกษา',
+    name: t('emailSettings.evaluationRequestEvaluatorDetails'),
+    description: t('emailSettings.sentToTheOrganizationOrCoordinator'),
     subject: '',
     html: '',
     text: '',
@@ -79,9 +80,8 @@ const templates = ref<
   evaluation_reminder: {
     id: '',
     code: 'evaluation_reminder',
-    name: 'แจ้งเตือนการกรอกแบบประเมินผลการฝึกงาน',
-    description:
-      'ส่งไปยังผู้ประเมินเพื่อแจ้งเตือนว่ายังไม่ได้กรอกแบบประเมิน หรือแบบประเมินยังไม่เสร็จสมบูรณ์',
+    name: t('emailSettings.evaluationReminder'),
+    description: t('emailSettings.sentToEvaluatorsWhoseEvaluationIs'),
     subject: '',
     html: '',
     text: '',
@@ -95,40 +95,40 @@ const templates = ref<
 // Palette presets
 const themePresets = [
   {
-    name: 'เขียว มฟล.',
+    name: t('emailSettings.mfuGreen'),
     color: '#059669',
     bgName: 'bg-emerald-600',
-    desc: 'ทางการ น่าเชื่อถือ (เอกสารทางการ)'
+    desc: t('emailSettings.formalAndTrustworthy')
   },
   {
-    name: 'กรมท่าวิชาการ',
+    name: t('emailSettings.academicNavy'),
     color: '#1d4ed8',
     bgName: 'bg-blue-700',
-    desc: 'สุขุม สุภาพ ภูมิฐาน'
+    desc: t('emailSettings.calmAndPolite')
   },
   {
-    name: 'ส้ม-ทอง เตือนด่วน',
+    name: t('emailSettings.urgentOrangeGold'),
     color: '#d97706',
     bgName: 'bg-amber-600',
-    desc: 'กระตุ้นความสนใจ แจ้งเตือนด่วน'
+    desc: t('emailSettings.eyeCatchingForUrgentReminders')
   },
   {
-    name: 'ม่วงสง่างาม',
+    name: t('emailSettings.elegantPurple'),
     color: '#7c3aed',
     bgName: 'bg-purple-600',
-    desc: 'โดดเด่น สวยงาม ทันสมัย'
+    desc: t('emailSettings.strikingAndModern')
   },
   {
-    name: 'แดงสุภาพ',
+    name: t('emailSettings.softRed'),
     color: '#be123c',
     bgName: 'bg-rose-700',
-    desc: 'หนักแน่น ชัดเจน'
+    desc: t('emailSettings.firmAndClear')
   },
   {
-    name: 'เทาโมเดิร์น',
+    name: t('emailSettings.modernGrey'),
     color: '#334155',
     bgName: 'bg-slate-700',
-    desc: 'มินิมอล เรียบง่าย'
+    desc: t('emailSettings.minimalAndSimple')
   }
 ]
 
@@ -140,9 +140,9 @@ const friendlyForms = ref<
     subject: '',
     headerTitle: 'มหาวิทยาลัยแม่ฟ้าหลวง',
     headerSubtitle: 'ระบบประเมินผลการฝึกงานและสหกิจศึกษา',
-    greeting: 'เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}}),',
+    greeting: 'เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}})',
     mainMessage:
-      'เนื่องด้วยนักศึกษา {{student_name}} (รหัสนักศึกษา: {{student_id}}) ได้เข้าปฏิบัติการฝึกงาน ณ สถานประกอบการของท่าน ทางมหาวิทยาลัยแม่ฟ้าหลวงใคร่ขอความอนุเคราะห์ท่านในการประเมินผลการปฏิบัติงานของนักศึกษา หรือมอบหมายผู้ประเมินเพื่อดำเนินการตามขั้นตอน',
+      'เนื่องด้วยนักศึกษา {{student_name}} (รหัสนักศึกษา: {{student_id}}) ได้เข้ารับการฝึกงาน ณ สถานประกอบการของท่าน ทางมหาวิทยาลัยแม่ฟ้าหลวงใคร่ขอความอนุเคราะห์ท่านในการประเมินผลการปฏิบัติงานของนักศึกษา หรือมอบหมายผู้ประเมินเพื่อดำเนินการตามขั้นตอน',
     secondMessage: '',
     showInfoBox: true,
     buttonText: 'เข้าสู่แบบประเมินออนไลน์',
@@ -165,7 +165,7 @@ const friendlyForms = ref<
     subject: '',
     headerTitle: 'มหาวิทยาลัยแม่ฟ้าหลวง',
     headerSubtitle: 'แจ้งเตือน: แบบประเมินผลการฝึกงานรอการดำเนินการ',
-    greeting: 'เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}}),',
+    greeting: 'เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}})',
     mainMessage:
       'ตามที่ทางมหาวิทยาลัยแม่ฟ้าหลวงได้ส่งแบบประเมินผลการฝึกงานของนักศึกษา {{student_name}} (รหัสนักศึกษา: {{student_id}}) ไปยังท่านแล้วนั้น ปัจจุบันระบบพบว่าแบบประเมินดังกล่าวยังไม่ได้ดำเนินการให้เสร็จสิ้นสมบูรณ์',
     secondMessage:
@@ -219,7 +219,7 @@ const availablePlaceholders = [
   {
     tag: '{{company_name}}',
     label: 'สถานประกอบการ',
-    example: 'บริษัท โบวองค์ แบบบอนวาเทอร์ลี่ จำกัด',
+    example: 'บริษัท ตัวอย่าง จำกัด',
     icon: 'i-lucide-building-2'
   },
   {
@@ -289,10 +289,10 @@ function parseHtmlToFriendly(
     headerSubtitle: isReminder
       ? 'แจ้งเตือน: แบบประเมินผลการฝึกงานรอการดำเนินการ'
       : 'ระบบประเมินผลการฝึกงานและสหกิจศึกษา',
-    greeting: 'เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}}),',
+    greeting: 'เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}})',
     mainMessage: isReminder
       ? 'ตามที่ทางมหาวิทยาลัยแม่ฟ้าหลวงได้ส่งแบบประเมินผลการฝึกงานของนักศึกษา {{student_name}} (รหัสนักศึกษา: {{student_id}}) ไปยังท่านแล้วนั้น ปัจจุบันระบบพบว่าแบบประเมินดังกล่าวยังไม่ได้ดำเนินการให้เสร็จสิ้นสมบูรณ์'
-      : 'เนื่องด้วยนักศึกษา {{student_name}} (รหัสนักศึกษา: {{student_id}}) ได้เข้าปฏิบัติการฝึกงาน ณ สถานประกอบการของท่าน ทางมหาวิทยาลัยแม่ฟ้าหลวงใคร่ขอความอนุเคราะห์ท่านในการประเมินผลการปฏิบัติงานของนักศึกษา หรือมอบหมายผู้ประเมินเพื่อดำเนินการตามขั้นตอน',
+      : 'เนื่องด้วยนักศึกษา {{student_name}} (รหัสนักศึกษา: {{student_id}}) ได้เข้ารับการฝึกงาน ณ สถานประกอบการของท่าน ทางมหาวิทยาลัยแม่ฟ้าหลวงใคร่ขอความอนุเคราะห์ท่านในการประเมินผลการปฏิบัติงานของนักศึกษา หรือมอบหมายผู้ประเมินเพื่อดำเนินการตามขั้นตอน',
     secondMessage: isReminder
       ? 'ทางมหาวิทยาลัยจึงขอความกรุณาท่านช่วยสละเวลาเข้ามาบันทึกผลการประเมินให้แก่นักศึกษา ก่อนครบกำหนดส่งในวันที่ {{deadline}} เพื่อให้นักศึกษาสามารถนำผลไปประกอบการสำเร็จการศึกษาตามกำหนดการ'
       : '',
@@ -567,8 +567,8 @@ async function loadTemplates(): Promise<void> {
     loadError.value = true
     console.error('Failed to load email templates:', err)
     toast.add({
-      title: 'โหลดแม่แบบอีเมลไม่สำเร็จ',
-      description: 'เกิดข้อผิดพลาดในการโหลดข้อมูลจากเซิร์ฟเวอร์',
+      title: t('emailSettings.couldNotLoadEmailTemplates'),
+      description: t('emailSettings.theServerReturnedAnErrorWhile'),
       color: 'error'
     })
   } finally {
@@ -585,8 +585,8 @@ function wrapSelection(openTag: string, closeTag: string): void {
   const form = friendlyForms.value[activeTab.value]
   form.mainMessage = `${form.mainMessage} ${openTag}ข้อความเน้น${closeTag}`
   toast.add({
-    title: 'แทรกรูปแบบแล้ว',
-    description: 'สามารถแก้ไขข้อความในรูปแบบที่กำหนดได้ทันที',
+    title: t('emailSettings.formatInserted'),
+    description: t('emailSettings.youCanEditTheFormattedText'),
     color: 'success',
     icon: 'i-lucide-check'
   })
@@ -601,8 +601,8 @@ function insertTagToMessage(tag: string): void {
   const form = friendlyForms.value[activeTab.value]
   form.mainMessage += ` ${tag} `
   toast.add({
-    title: 'แทรกตัวแปรแล้ว',
-    description: `เพิ่ม ${tag} ลงในเนื้อหาข้อความแล้ว`,
+    title: t('emailSettings.variableInserted'),
+    description: t('emailSettings.addedP0ToTheMessage', { p0: tag }),
     color: 'success',
     icon: 'i-lucide-check'
   })
@@ -621,9 +621,7 @@ function selectTheme(color: string): void {
 const previewSubject = computed(() => {
   const code = activeTab.value
   let sub =
-    editorMode.value === 'html'
-      ? currentTemplate.value.subject
-      : friendlyForms.value[code].subject || ''
+    friendlyForms.value[code].subject || currentTemplate.value.subject || ''
 
   for (const p of availablePlaceholders) {
     sub = sub.replaceAll(p.tag, p.example)
@@ -686,8 +684,10 @@ async function saveTemplate(): Promise<void> {
     if (updated) {
       templates.value[code] = updated
       toast.add({
-        title: 'บันทึกสำเร็จ',
-        description: `อัปเดตแม่แบบ "${currentTemplate.value.name}" เรียบร้อยแล้ว`,
+        title: t('emailSettings.saved'),
+        description: t('emailSettings.updatedTheTemplateP0', {
+          p0: currentTemplate.value.name
+        }),
         color: 'success',
         icon: 'i-lucide-check'
       })
@@ -695,8 +695,8 @@ async function saveTemplate(): Promise<void> {
   } catch (err: unknown) {
     console.error('Save failed:', err)
     toast.add({
-      title: 'บันทึกไม่สำเร็จ',
-      description: 'กรุณาตรวจสอบข้อมูลและลองใหม่อีกครั้ง',
+      title: t('emailSettings.saveFailed'),
+      description: t('emailSettings.pleaseCheckTheDataAndTry'),
       color: 'error'
     })
   } finally {
@@ -708,7 +708,9 @@ async function resetTemplate(): Promise<void> {
   if (loading.value || loadError.value) return
   if (
     !confirm(
-      `คุณต้องการคืนค่าเริ่มต้นของแม่แบบ "${currentTemplate.value.name}" หรือไม่?`
+      t('emailSettings.restoreTheDefaultsOfTheTemplate', {
+        p0: currentTemplate.value.name
+      })
     )
   ) {
     return
@@ -734,8 +736,10 @@ async function resetTemplate(): Promise<void> {
         text: reset.text
       }
       toast.add({
-        title: 'คืนค่าเริ่มต้นสำเร็จ',
-        description: `แม่แบบ "${reset.name}" ถูกคืนค่าเริ่มต้นเรียบร้อยแล้ว`,
+        title: t('emailSettings.defaultsRestored'),
+        description: t('emailSettings.theTemplateP0WasResetTo', {
+          p0: reset.name
+        }),
         color: 'info',
         icon: 'i-lucide-rotate-ccw'
       })
@@ -743,7 +747,7 @@ async function resetTemplate(): Promise<void> {
   } catch (err: unknown) {
     console.error('Reset failed:', err)
     toast.add({
-      title: 'คืนค่าเริ่มต้นไม่สำเร็จ',
+      title: t('emailSettings.couldNotRestoreDefaults'),
       color: 'error'
     })
   } finally {
@@ -778,12 +782,13 @@ watch(editorMode, (newMode) => {
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p class="mfu-eyebrow">
-          ระบบแม่แบบและการตกแต่งจดหมาย (Letter Design Studio)
+          {{ $t('emailSettings.emailTemplateDesigner') }}
         </p>
-        <h1 class="mt-2 text-3xl font-bold text-highlighted">ตั้งค่าจดหมาย</h1>
+        <h1 class="mt-2 text-3xl font-bold text-highlighted">
+          {{ $t('emailSettings.emailTemplates') }}
+        </h1>
         <p class="mt-1 text-sm text-muted">
-          ปรับแต่งข้อความ สีสัน และความสวยงามของจดหมายได้ตามต้องการ
-          โดยไม่ต้องมีความรู้เรื่องโค้ด
+          {{ $t('emailSettings.customizeTheWordingColorsAndLook') }}
         </p>
       </div>
 
@@ -791,7 +796,7 @@ watch(editorMode, (newMode) => {
         <UButton
           color="neutral"
           icon="i-lucide-clipboard-check"
-          label="ดูรายการประเมิน"
+          :label="$t('emailSettings.viewEvaluations')"
           :to="$localePath('/app/evaluations')"
           variant="outline"
         />
@@ -821,11 +826,11 @@ watch(editorMode, (newMode) => {
           >
             1
           </div>
-          <span>ขอความอนุเคราะห์ประเมินผล</span>
+          <span>{{ $t('emailSettings.evaluationRequest') }}</span>
           <span
             class="rounded-full bg-emerald-500/10 text-emerald-600 text-[11px] px-2 py-0.5 font-medium"
           >
-            ส่งครั้งแรก
+            {{ $t('emailSettings.firstSend') }}
           </span>
         </button>
 
@@ -844,11 +849,11 @@ watch(editorMode, (newMode) => {
           >
             2
           </div>
-          <span>แจ้งเตือนการประเมิน</span>
+          <span>{{ $t('emailSettings.evaluationReminder2') }}</span>
           <span
             class="rounded-full bg-amber-500/10 text-amber-600 text-[11px] px-2 py-0.5 font-medium"
           >
-            เตือนซ้ำ
+            {{ $t('emailSettings.reminder') }}
           </span>
         </button>
       </div>
@@ -859,7 +864,9 @@ watch(editorMode, (newMode) => {
           name="i-lucide-loader-2"
           class="size-8 animate-spin mx-auto text-primary"
         />
-        <p class="font-medium">กำลังโหลดข้อมูลแม่แบบอีเมล...</p>
+        <p class="font-medium">
+          {{ $t('emailSettings.loadingEmailTemplates') }}
+        </p>
       </div>
 
       <!-- Tab Content Area -->
@@ -867,11 +874,13 @@ watch(editorMode, (newMode) => {
         v-else-if="loadError"
         class="m-6"
         color="error"
-        title="โหลดแม่แบบอีเมลไม่สำเร็จ"
-        description="ลองโหลดใหม่ก่อนแก้ไขหรือบันทึก"
+        :title="$t('emailSettings.couldNotLoadEmailTemplates')"
+        :description="$t('emailSettings.reloadBeforeEditingOrSaving')"
       >
         <template #actions
-          ><UButton label="ลองโหลดแม่แบบใหม่" @click="loadTemplates"
+          ><UButton
+            :label="$t('emailSettings.reloadTemplates')"
+            @click="loadTemplates"
         /></template>
       </UAlert>
       <div v-else class="p-6 space-y-6">
@@ -893,7 +902,7 @@ watch(editorMode, (newMode) => {
               @click="editorMode = 'friendly'"
             >
               <UIcon name="i-lucide-sparkles" class="size-4 text-primary" />
-              <span>โหมดใช้งานง่าย & ตกแต่ง (Visual Studio)</span>
+              <span>{{ $t('emailSettings.visualEditor') }}</span>
             </button>
 
             <button
@@ -907,7 +916,7 @@ watch(editorMode, (newMode) => {
               @click="editorMode = 'preview'"
             >
               <UIcon name="i-lucide-eye" class="size-4" />
-              <span>ดูตัวอย่างเต็มจอ (Full Preview)</span>
+              <span>{{ $t('emailSettings.fullScreenPreview') }}</span>
             </button>
 
             <button
@@ -921,7 +930,7 @@ watch(editorMode, (newMode) => {
               @click="editorMode = 'html'"
             >
               <UIcon name="i-lucide-code" class="size-4" />
-              <span>โหมดโค้ด HTML (ขั้นสูง)</span>
+              <span>{{ $t('emailSettings.htmlCodeAdvanced') }}</span>
             </button>
           </div>
 
@@ -930,9 +939,9 @@ watch(editorMode, (newMode) => {
               class="inline-block size-2 rounded-full bg-emerald-500"
             ></span>
             <span
-              >เวอร์ชันระบบ:
+              >{{ $t('emailSettings.version') }}
               <strong>{{
-                currentTemplate.versionNumber ?? 'ค่าเริ่มต้น'
+                currentTemplate.versionNumber ?? $t('emailSettings.default')
               }}</strong></span
             >
           </div>
@@ -962,7 +971,7 @@ watch(editorMode, (newMode) => {
                     name="i-lucide-file-text"
                     class="size-4 text-primary"
                   />
-                  <span>1. ข้อความและเนื้อหา (Content)</span>
+                  <span>{{ $t('emailSettings.n1TextAndContent') }}</span>
                 </button>
 
                 <button
@@ -979,7 +988,7 @@ watch(editorMode, (newMode) => {
                     name="i-lucide-palette"
                     class="size-4 text-emerald-600"
                   />
-                  <span>2. ตกแต่งความสวยงาม (Design Studio)</span>
+                  <span>{{ $t('emailSettings.n2Design') }}</span>
                   <span
                     class="size-2 rounded-full bg-emerald-500 animate-pulse"
                   ></span>
@@ -997,7 +1006,7 @@ watch(editorMode, (newMode) => {
                       class="text-xs font-bold text-highlighted flex items-center gap-1.5"
                     >
                       <UIcon name="i-lucide-mail" class="size-4 text-primary" />
-                      หัวข้ออีเมล (Subject)
+                      {{ $t('emailSettings.emailSubject') }}
                     </label>
                     <button
                       type="button"
@@ -1005,7 +1014,7 @@ watch(editorMode, (newMode) => {
                       @click="insertTagToSubject('({{student_name}})')"
                     >
                       <UIcon name="i-lucide-plus" class="size-3" />
-                      ใส่ชื่อนักศึกษาในหัวข้อ
+                      {{ $t('emailSettings.addTheStudentNameToThe') }}
                     </button>
                   </div>
                   <input
@@ -1027,13 +1036,13 @@ watch(editorMode, (newMode) => {
                       name="i-lucide-user-check"
                       class="size-4 text-primary"
                     />
-                    คำขึ้นต้นจดหมาย (ถึงผู้รับ)
+                    {{ $t('emailSettings.greeting') }}
                   </label>
                   <input
                     v-model="currentFriendly.greeting"
                     type="text"
                     class="w-full rounded-lg border border-default bg-muted/10 px-3.5 py-2 text-xs text-highlighted focus:outline-none focus:ring-2 focus:ring-primary font-medium"
-                    placeholder="เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}}),"
+                    placeholder="เรียน {{evaluator_name}} (สถานประกอบการ: {{company_name}})"
                   />
                 </div>
 
@@ -1049,11 +1058,11 @@ watch(editorMode, (newMode) => {
                         name="i-lucide-message-square-text"
                         class="size-4 text-primary"
                       />
-                      เนื้อหาข้อความหลัก
+                      {{ $t('emailSettings.mainMessage') }}
                     </label>
-                    <span class="text-[11px] text-emerald-600 font-medium"
-                      >พิมพ์ข้อความเหมือนพิมพ์เอกสารทั่วไป</span
-                    >
+                    <span class="text-[11px] text-emerald-600 font-medium">{{
+                      $t('emailSettings.typeAsYouWouldInAny')
+                    }}</span>
                   </div>
 
                   <!-- Quick Formatting Toolbar -->
@@ -1063,7 +1072,7 @@ watch(editorMode, (newMode) => {
                     <button
                       type="button"
                       class="px-2 py-1 rounded bg-default hover:bg-muted font-bold text-xs border border-default"
-                      title="ตัวหนา"
+                      :title="$t('emailSettings.bold')"
                       @click="wrapSelection('<strong>', '</strong>')"
                     >
                       B
@@ -1071,7 +1080,7 @@ watch(editorMode, (newMode) => {
                     <button
                       type="button"
                       class="px-2 py-1 rounded bg-default hover:bg-muted italic text-xs border border-default font-serif"
-                      title="ตัวเอียง"
+                      :title="$t('emailSettings.italic')"
                       @click="wrapSelection('<em>', '</em>')"
                     >
                       I
@@ -1079,7 +1088,7 @@ watch(editorMode, (newMode) => {
                     <button
                       type="button"
                       class="px-2 py-1 rounded bg-default hover:bg-muted underline text-xs border border-default"
-                      title="ขีดเส้นใต้"
+                      :title="$t('emailSettings.underline')"
                       @click="wrapSelection('<u>', '</u>')"
                     >
                       U
@@ -1087,7 +1096,7 @@ watch(editorMode, (newMode) => {
                     <button
                       type="button"
                       class="px-2 py-1 rounded bg-yellow-100 hover:bg-yellow-200 text-yellow-800 text-xs border border-yellow-300 font-medium"
-                      title="ไฮไลต์ข้อความสีเหลือง"
+                      :title="$t('emailSettings.yellowHighlight')"
                       @click="
                         wrapSelection(
                           '<mark style=\'background-color: #fef08a; padding: 2px 4px; border-radius: 4px;\'>',
@@ -1095,26 +1104,26 @@ watch(editorMode, (newMode) => {
                         )
                       "
                     >
-                      🖍️ ไฮไลต์
+                      {{ $t('emailSettings.highlight') }}
                     </button>
                     <button
                       type="button"
                       class="px-2 py-1 rounded bg-default hover:bg-muted text-xs border border-default"
-                      title="เพิ่มหัวข้อย่อยแบบจุด"
+                      :title="$t('emailSettings.addBulletPoint')"
                       @click="insertBullet"
                     >
-                      • จุดนำ
+                      {{ $t('emailSettings.bullet') }}
                     </button>
 
                     <span class="h-4 w-px bg-default mx-1"></span>
 
                     <!-- Quick tag chips -->
                     <button
-                      v-for="p in availablePlaceholders.slice(0, 4)"
+                      v-for="p in availablePlaceholders.slice(0, 7)"
                       :key="p.tag"
                       type="button"
                       class="px-2 py-1 rounded bg-default hover:border-primary hover:text-primary text-[11px] border border-default font-medium"
-                      :title="`แทรก ${p.label}`"
+                      :title="$t('emailSettings.insertP0', { p0: p.label })"
                       @click="insertTagToMessage(p.tag)"
                     >
                       + {{ p.label }}
@@ -1125,7 +1134,9 @@ watch(editorMode, (newMode) => {
                     v-model="currentFriendly.mainMessage"
                     rows="5"
                     class="w-full rounded-lg border border-default bg-muted/10 p-3 text-xs text-highlighted focus:outline-none focus:ring-2 focus:ring-primary leading-relaxed"
-                    placeholder="พิมพ์ข้อความที่ต้องการแจ้งไปยังสถานประกอบการ..."
+                    :placeholder="
+                      $t('emailSettings.typeTheMessageForTheOrganization')
+                    "
                   ></textarea>
                 </div>
 
@@ -1140,13 +1151,15 @@ watch(editorMode, (newMode) => {
                       name="i-lucide-align-left"
                       class="size-4 text-primary"
                     />
-                    ข้อความย่อหน้าที่ 2 (เพิ่มเติม / แจ้งกำหนดส่ง)
+                    {{ $t('emailSettings.secondParagraphExtraDeadline') }}
                   </label>
                   <textarea
                     v-model="currentFriendly.secondMessage"
                     rows="3"
                     class="w-full rounded-lg border border-default bg-muted/10 p-3 text-xs text-highlighted focus:outline-none focus:ring-2 focus:ring-primary leading-relaxed"
-                    placeholder="ข้อความเพิ่มเติม เช่น กำหนดการส่งผลประเมิน หรือคำขอบคุณ..."
+                    :placeholder="
+                      $t('emailSettings.additionalTextSuchAsTheDeadline')
+                    "
                   ></textarea>
                 </div>
 
@@ -1162,7 +1175,7 @@ watch(editorMode, (newMode) => {
                         name="i-lucide-mouse-pointer-click"
                         class="size-4 text-primary"
                       />
-                      ข้อความบนปุ่มกด
+                      {{ $t('emailSettings.buttonText') }}
                     </label>
                     <input
                       v-model="currentFriendly.buttonText"
@@ -1181,7 +1194,7 @@ watch(editorMode, (newMode) => {
                         name="i-lucide-building"
                         class="size-4 text-primary"
                       />
-                      ชื่อหน่วยงานส่วนท้าย
+                      {{ $t('emailSettings.footerOrganizationName') }}
                     </label>
                     <input
                       v-model="currentFriendly.footerOrg"
@@ -1206,11 +1219,11 @@ watch(editorMode, (newMode) => {
                         name="i-lucide-palette"
                         class="size-4 text-emerald-600"
                       />
-                      1. ธีมสีหลักของจดหมาย (Color Palette)
+                      {{ $t('emailSettings.n1MainColorTheme') }}
                     </label>
-                    <span class="text-[11px] text-muted"
-                      >คลิกเดียวเปลี่ยนสีทั้งฉบับ</span
-                    >
+                    <span class="text-[11px] text-muted">{{
+                      $t('emailSettings.oneClickChangesEveryColor')
+                    }}</span>
                   </div>
 
                   <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -1245,9 +1258,9 @@ watch(editorMode, (newMode) => {
                   <div
                     class="flex items-center gap-3 pt-2 border-t border-default text-xs"
                   >
-                    <span class="text-muted font-medium"
-                      >หรือเลือกสีเองตามต้องการ:</span
-                    >
+                    <span class="text-muted font-medium">{{
+                      $t('emailSettings.orPickYourOwnColor')
+                    }}</span>
                     <input
                       v-model="currentFriendly.design.themeColor"
                       type="color"
@@ -1270,7 +1283,7 @@ watch(editorMode, (newMode) => {
                       name="i-lucide-layout-template"
                       class="size-4 text-primary"
                     />
-                    2. รูปแบบหัวจดหมาย (Header Style)
+                    {{ $t('emailSettings.n2HeaderStyle') }}
                   </label>
                   <div class="grid grid-cols-3 gap-2 text-xs">
                     <button
@@ -1284,7 +1297,7 @@ watch(editorMode, (newMode) => {
                       @click="currentFriendly.design.headerStyle = 'top_border'"
                     >
                       <div class="w-full h-2 rounded-t bg-emerald-600"></div>
-                      <span>แถบสีด้านบน</span>
+                      <span>{{ $t('emailSettings.topColorBar') }}</span>
                     </button>
 
                     <button
@@ -1300,9 +1313,9 @@ watch(editorMode, (newMode) => {
                       <div
                         class="w-full h-5 rounded-t bg-emerald-600 flex items-center justify-center text-[11px] text-white"
                       >
-                        มฟล.
+                        {{ $t('emailSettings.mfu') }}
                       </div>
-                      <span>แถบสีเต็ม (Banner)</span>
+                      <span>{{ $t('emailSettings.fullBanner') }}</span>
                     </button>
 
                     <button
@@ -1316,7 +1329,7 @@ watch(editorMode, (newMode) => {
                       @click="currentFriendly.design.headerStyle = 'minimal'"
                     >
                       <div class="w-full h-1 rounded bg-slate-300"></div>
-                      <span>มินิมอล เรียบหรู</span>
+                      <span>{{ $t('emailSettings.minimal') }}</span>
                     </button>
                   </div>
                 </div>
@@ -1332,15 +1345,15 @@ watch(editorMode, (newMode) => {
                       name="i-lucide-mouse-pointer-click"
                       class="size-4 text-primary"
                     />
-                    3. ตกแต่งปุ่มกด (Button Styler)
+                    {{ $t('emailSettings.n3ButtonStyle') }}
                   </label>
 
                   <div class="grid grid-cols-2 gap-4">
                     <!-- Shape -->
                     <div class="space-y-1.5">
-                      <span class="text-[11px] text-muted font-medium"
-                        >รูปทรงปุ่ม:</span
-                      >
+                      <span class="text-[11px] text-muted font-medium">{{
+                        $t('emailSettings.buttonShape')
+                      }}</span>
                       <div class="grid grid-cols-3 gap-1.5 text-xs">
                         <button
                           type="button"
@@ -1354,7 +1367,7 @@ watch(editorMode, (newMode) => {
                             currentFriendly.design.buttonShape = 'rounded'
                           "
                         >
-                          มนปกติ
+                          {{ $t('emailSettings.rounded') }}
                         </button>
                         <button
                           type="button"
@@ -1366,7 +1379,7 @@ watch(editorMode, (newMode) => {
                           ]"
                           @click="currentFriendly.design.buttonShape = 'pill'"
                         >
-                          แคปซูล
+                          {{ $t('emailSettings.pill') }}
                         </button>
                         <button
                           type="button"
@@ -1378,16 +1391,16 @@ watch(editorMode, (newMode) => {
                           ]"
                           @click="currentFriendly.design.buttonShape = 'square'"
                         >
-                          เหลี่ยม
+                          {{ $t('emailSettings.square') }}
                         </button>
                       </div>
                     </div>
 
                     <!-- Button Type -->
                     <div class="space-y-1.5">
-                      <span class="text-[11px] text-muted font-medium"
-                        >สไตล์สีปุ่ม:</span
-                      >
+                      <span class="text-[11px] text-muted font-medium">{{
+                        $t('emailSettings.buttonColorStyle')
+                      }}</span>
                       <div class="grid grid-cols-2 gap-1.5 text-xs">
                         <button
                           type="button"
@@ -1399,7 +1412,7 @@ watch(editorMode, (newMode) => {
                           ]"
                           @click="currentFriendly.design.buttonStyle = 'solid'"
                         >
-                          สีทึบเด่นชัด
+                          {{ $t('emailSettings.solid') }}
                         </button>
                         <button
                           type="button"
@@ -1413,7 +1426,7 @@ watch(editorMode, (newMode) => {
                             currentFriendly.design.buttonStyle = 'outline'
                           "
                         >
-                          ขอบเส้นโปร่ง
+                          {{ $t('emailSettings.outline') }}
                         </button>
                       </div>
                     </div>
@@ -1430,7 +1443,7 @@ watch(editorMode, (newMode) => {
                       class="text-xs font-bold text-highlighted flex items-center gap-1.5"
                     >
                       <UIcon name="i-lucide-box" class="size-4 text-primary" />
-                      4. สไตล์กล่องข้อมูลสรุป
+                      {{ $t('emailSettings.n4SummaryBoxStyle') }}
                     </label>
                     <div class="grid grid-cols-3 gap-1.5 text-xs">
                       <button
@@ -1443,7 +1456,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.boxStyle = 'pastel'"
                       >
-                        พาสเทล
+                        {{ $t('emailSettings.pastel') }}
                       </button>
                       <button
                         type="button"
@@ -1455,7 +1468,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.boxStyle = 'left_bar'"
                       >
-                        แถบสีซ้าย
+                        {{ $t('emailSettings.leftBar') }}
                       </button>
                       <button
                         type="button"
@@ -1467,7 +1480,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.boxStyle = 'dotted'"
                       >
-                        เส้นประ
+                        {{ $t('emailSettings.dashed') }}
                       </button>
                     </div>
                   </div>
@@ -1480,7 +1493,7 @@ watch(editorMode, (newMode) => {
                       class="text-xs font-bold text-highlighted flex items-center gap-1.5"
                     >
                       <UIcon name="i-lucide-type" class="size-4 text-primary" />
-                      5. ขนาดตัวหนังสือ
+                      {{ $t('emailSettings.n5TextSize') }}
                     </label>
                     <div class="grid grid-cols-3 gap-1.5 text-xs">
                       <button
@@ -1493,7 +1506,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.textSize = 'small'"
                       >
-                        กะทัดรัด
+                        {{ $t('emailSettings.compact') }}
                       </button>
                       <button
                         type="button"
@@ -1505,7 +1518,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.textSize = 'medium'"
                       >
-                        มาตรฐาน
+                        {{ $t('emailSettings.standard') }}
                       </button>
                       <button
                         type="button"
@@ -1517,7 +1530,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.textSize = 'large'"
                       >
-                        ใหญ่สบายตา
+                        {{ $t('emailSettings.large') }}
                       </button>
                     </div>
                   </div>
@@ -1536,7 +1549,7 @@ watch(editorMode, (newMode) => {
                         name="i-lucide-square-dashed-mouse-pointer"
                         class="size-4 text-primary"
                       />
-                      6. ความโค้งมนขอบจดหมาย
+                      {{ $t('emailSettings.n6CornerRadius') }}
                     </label>
                     <div class="grid grid-cols-3 gap-1.5 text-xs">
                       <button
@@ -1549,7 +1562,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.borderRadius = '0px'"
                       >
-                        เหลี่ยม
+                        {{ $t('emailSettings.square') }}
                       </button>
                       <button
                         type="button"
@@ -1561,7 +1574,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.borderRadius = '8px'"
                       >
-                        มน 8px
+                        {{ $t('emailSettings.n8pxRound') }}
                       </button>
                       <button
                         type="button"
@@ -1573,7 +1586,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.borderRadius = '16px'"
                       >
-                        มน 16px
+                        {{ $t('emailSettings.n16pxRound') }}
                       </button>
                     </div>
                   </div>
@@ -1589,7 +1602,7 @@ watch(editorMode, (newMode) => {
                         name="i-lucide-paint-bucket"
                         class="size-4 text-primary"
                       />
-                      7. สีพื้นหลังจดหมาย
+                      {{ $t('emailSettings.n7BackgroundColor') }}
                     </label>
                     <div class="grid grid-cols-3 gap-1.5 text-xs">
                       <button
@@ -1602,7 +1615,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.cardBg = '#ffffff'"
                       >
-                        สีขาว
+                        {{ $t('emailSettings.white') }}
                       </button>
                       <button
                         type="button"
@@ -1614,7 +1627,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.cardBg = '#fdfbf7'"
                       >
-                        สีครีม
+                        {{ $t('emailSettings.cream') }}
                       </button>
                       <button
                         type="button"
@@ -1626,7 +1639,7 @@ watch(editorMode, (newMode) => {
                         ]"
                         @click="currentFriendly.design.cardBg = '#f8fafc'"
                       >
-                        เทาอ่อน
+                        {{ $t('emailSettings.lightGrey') }}
                       </button>
                     </div>
                   </div>
@@ -1641,12 +1654,12 @@ watch(editorMode, (newMode) => {
                   class="text-xs font-bold text-highlighted flex items-center gap-1.5"
                 >
                   <UIcon name="i-lucide-monitor" class="size-4 text-primary" />
-                  ตัวอย่างจดหมายจริง (Live Preview)
+                  {{ $t('emailSettings.livePreview') }}
                 </span>
                 <span
                   class="text-[11px] rounded-full bg-emerald-500/10 text-emerald-600 px-2.5 py-0.5 font-bold"
                 >
-                  อัปเดตสด Real-time
+                  {{ $t('emailSettings.updatesAsYouType') }}
                 </span>
               </div>
 
@@ -1659,21 +1672,25 @@ watch(editorMode, (newMode) => {
                   class="bg-muted/40 border-b border-default p-3.5 space-y-1.5 text-xs"
                 >
                   <div class="flex items-start gap-2">
-                    <span class="text-muted w-12 shrink-0 font-medium"
-                      >เรื่อง:</span
-                    >
+                    <span class="text-muted w-12 shrink-0 font-medium">{{
+                      $t('emailSettings.subject')
+                    }}</span>
                     <span class="font-bold text-highlighted leading-snug">{{
                       previewSubject
                     }}</span>
                   </div>
                   <div class="flex items-center gap-2 text-muted text-[11px]">
-                    <span class="w-12 shrink-0">จาก:</span>
+                    <span class="w-12 shrink-0">{{
+                      $t('emailSettings.from')
+                    }}</span>
                     <span
                       >มหาวิทยาลัยแม่ฟ้าหลวง &lt;internship@mfu.ac.th&gt;</span
                     >
                   </div>
                   <div class="flex items-center gap-2 text-muted text-[11px]">
-                    <span class="w-12 shrink-0">ถึง:</span>
+                    <span class="w-12 shrink-0">{{
+                      $t('emailSettings.to')
+                    }}</span>
                     <span class="text-highlighted font-medium"
                       >คุณสมชาย ใจดี (สถานประกอบการ)</span
                     >
@@ -1686,7 +1703,7 @@ watch(editorMode, (newMode) => {
                 >
                   <iframe
                     :srcdoc="previewEmailDocument"
-                    title="ตัวอย่างรูปแบบอีเมล"
+                    :title="$t('emailSettings.emailPreview')"
                     sandbox=""
                     referrerpolicy="no-referrer"
                     class="block h-[620px] w-full border-0 bg-white"
@@ -1706,23 +1723,25 @@ watch(editorMode, (newMode) => {
               class="bg-muted/30 border-b border-default p-4 space-y-2 text-xs"
             >
               <div class="flex items-center gap-2">
-                <span class="text-muted w-14 shrink-0 font-medium"
-                  >เรื่อง:</span
-                >
+                <span class="text-muted w-14 shrink-0 font-medium">{{
+                  $t('emailSettings.subject')
+                }}</span>
                 <span class="font-bold text-highlighted text-sm">{{
                   previewSubject
                 }}</span>
               </div>
               <div class="flex items-center gap-2 text-muted">
-                <span class="w-14 shrink-0">จาก:</span>
+                <span class="w-14 shrink-0">{{
+                  $t('emailSettings.from')
+                }}</span>
                 <span class="font-medium"
                   >มหาวิทยาลัยแม่ฟ้าหลวง &lt;internship@mfu.ac.th&gt;</span
                 >
               </div>
               <div class="flex items-center gap-2 text-muted">
-                <span class="w-14 shrink-0">ถึง:</span>
+                <span class="w-14 shrink-0">{{ $t('emailSettings.to') }}</span>
                 <span class="font-medium text-highlighted"
-                  >คุณสมชาย ใจดี &lt;evaluator.cos@milott.com&gt;</span
+                  >คุณสมชาย ใจดี &lt;evaluator@example.com&gt;</span
                 >
               </div>
             </div>
@@ -1732,7 +1751,7 @@ watch(editorMode, (newMode) => {
             >
               <iframe
                 :srcdoc="previewEmailDocument"
-                title="ตัวอย่างอีเมลแบบเต็ม"
+                :title="$t('emailSettings.fullEmailPreview')"
                 sandbox=""
                 referrerpolicy="no-referrer"
                 class="block min-h-[400px] w-full border-0 bg-white"
@@ -1750,16 +1769,15 @@ watch(editorMode, (newMode) => {
               name="i-lucide-info"
               class="size-4 shrink-0 text-amber-600"
             />
-            <span
-              >โหมดสำหรับผู้ดูแลระบบหรือโปรแกรมเมอร์ที่ต้องการปรับแต่ง HTML Tag
-              และ CSS โดยตรง</span
-            >
+            <span>{{
+              $t('emailSettings.forAdministratorsOrDevelopersWhoWant')
+            }}</span>
           </div>
 
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-highlighted"
-              >หัวข้ออีเมล (Subject):</label
-            >
+            <label class="text-xs font-semibold text-highlighted">{{
+              $t('emailSettings.emailSubject2')
+            }}</label>
             <input
               v-model="currentFriendly.subject"
               type="text"
@@ -1768,9 +1786,9 @@ watch(editorMode, (newMode) => {
           </div>
 
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-highlighted"
-              >เนื้อหา HTML (HTML Body):</label
-            >
+            <label class="text-xs font-semibold text-highlighted">{{
+              $t('emailSettings.htmlBody')
+            }}</label>
             <textarea
               v-model="currentRaw.html"
               rows="16"
@@ -1785,7 +1803,7 @@ watch(editorMode, (newMode) => {
               class="cursor-pointer font-semibold text-highlighted flex items-center gap-1.5"
             >
               <UIcon name="i-lucide-align-left" class="size-3.5" />
-              ข้อความสำรอง (Plain Text Fallback)
+              {{ $t('emailSettings.plainTextFallback') }}
             </summary>
             <div class="pt-2">
               <textarea
@@ -1804,7 +1822,7 @@ watch(editorMode, (newMode) => {
           <UButton
             color="neutral"
             icon="i-lucide-rotate-ccw"
-            label="คืนค่าเริ่มต้น (Reset Default)"
+            :label="$t('emailSettings.resetToDefault')"
             size="sm"
             variant="ghost"
             :loading="resetting"
@@ -1815,7 +1833,7 @@ watch(editorMode, (newMode) => {
             <UButton
               color="primary"
               icon="i-lucide-save"
-              label="บันทึกการเปลี่ยนแปลงทั้งหมด"
+              :label="$t('emailSettings.saveAllChanges')"
               size="md"
               :loading="saving"
               :disabled="loading || loadError"

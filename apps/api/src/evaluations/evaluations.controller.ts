@@ -104,7 +104,11 @@ const questionSchema = z
     id: z.string().min(1),
     label: nameSchema,
     type: z.enum(['rating', 'text', 'boolean']),
-    required: z.boolean().default(true),
+    // Owner rule (2026-11-23): every question is mandatory, whatever the client sends.
+    required: z
+      .boolean()
+      .optional()
+      .transform(() => true),
     weight: z.number().min(0).optional(),
     scaleMin: z.number().optional(),
     scaleMax: z.number().optional()
@@ -122,8 +126,16 @@ const sectionsSchema = z.array(
     id: z.string().min(1),
     title: nameSchema,
     category: z.enum(['general', 'special', 'suggestion']).default('general'),
-    schoolId: z.string().optional(),
-    programId: z.string().optional(),
+    schoolId: z
+      .string()
+      .trim()
+      .transform((v) => v || undefined)
+      .optional(),
+    programId: z
+      .string()
+      .trim()
+      .transform((v) => v || undefined)
+      .optional(),
     questions: z.array(questionSchema)
   })
 )

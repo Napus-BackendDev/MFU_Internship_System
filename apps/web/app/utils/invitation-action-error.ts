@@ -16,9 +16,43 @@ function apiErrorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined
 }
 
+const ENGLISH: Readonly<Record<string, InvitationActionFailure>> = {
+  INVITATION_REISSUE_REQUIRED: {
+    title: 'An invitation already exists',
+    description:
+      'Choose "Evaluation reminder" to reuse the invitation, or "Issue new invitation" if the old PIN must be revoked.'
+  },
+  ACTIVE_INVITATION_REQUIRED: {
+    title: 'No active invitation found',
+    description:
+      'Check the delivery and invitation status before trying again. No reminder was sent.'
+  },
+  ASSIGNMENT_NOT_EDITABLE: {
+    title: 'The assignment no longer accepts answers',
+    description:
+      'Check the internship cycle status and deadline. Nothing was changed.'
+  },
+  CYCLE_CLOSED: {
+    title: 'The internship cycle is closed',
+    description: 'Invitations and reminders cannot be queued for this cycle.'
+  },
+  default: {
+    title: 'Could not queue the request',
+    description:
+      'Check the delivery status before trying again, so nothing is sent twice by mistake.'
+  }
+}
+
 export function describeInvitationActionFailure(
-  error: unknown
+  error: unknown,
+  locale: 'th' | 'en' = 'th'
 ): InvitationActionFailure {
+  if (locale === 'en') {
+    const code = apiErrorCode(error)
+    return (
+      (code && ENGLISH[code]) || (ENGLISH.default as InvitationActionFailure)
+    )
+  }
   switch (apiErrorCode(error)) {
     case 'INVITATION_REISSUE_REQUIRED':
       return {

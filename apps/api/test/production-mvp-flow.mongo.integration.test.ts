@@ -135,7 +135,7 @@ const sections: SectionRecord[] = [
         id: 'situation-1',
         label: { th: 'เล่าเหตุการณ์', en: 'Describe an event' },
         type: 'text',
-        required: false
+        required: true
       }
     ]
   }

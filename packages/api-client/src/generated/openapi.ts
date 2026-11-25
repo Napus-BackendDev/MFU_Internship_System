@@ -682,7 +682,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate and publish an immutable competency version */
+        /**
+         * Validate and publish an immutable competency version
+         * @description Returns 422 `COMPETENCY_HARD_SKILL_REQUIRED` or `COMPETENCY_SOFT_SKILL_REQUIRED` unless the version has at least one rated question in a `special` (Hard Skill) and a `general` (Soft Skill) section, and `COMPETENCY_QUESTION_NOT_REQUIRED` if any question is optional.
+         */
         post: operations["publishCompetencySetVersion"];
         delete?: never;
         options?: never;
@@ -1018,6 +1021,7 @@ export interface paths {
          *     Worker is the sole sender in every environment, including Development capture.
          *     The response does not return a plaintext PIN; the evaluator receives it in email.
          *     Requires exactly one active placement and applicable active cycle, a published competency version, and an active evaluator. Ambiguous placement/cycle and missing master data are rejected; no defaults are created.
+         *     The student's scoped question snapshot must contain at least one rated Hard Skill question; otherwise 422 `COMPETENCY_HARD_SKILL_NOT_APPLICABLE`.
          */
         post: operations["sendStudentInvitation"];
         delete?: never;
@@ -1207,67 +1211,6 @@ export interface paths {
         /** Update general system settings */
         put: operations["updateGeneralSettings"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/system-settings/ai": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get AI feedback-summary settings without returning the API key */
-        get: operations["getAiSettings"];
-        /**
-         * Replace AI feedback-summary settings using optimistic versioning
-         * @description The API key is write-only. Omitting apiKey preserves the stored key; clearApiKey removes it.
-         */
-        put: operations["updateAiSettings"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/system-settings/ai/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verify the stored Gemini configuration with a minimal request */
-        post: operations["testAiSettings"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/evaluation-assignments/{assignmentId}/feedback-summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                assignmentId: components["schemas"]["ObjectId"];
-            };
-            cookie?: never;
-        };
-        /** Read the evaluator's feedback text and any stored AI summary */
-        get: operations["getFeedbackSummary"];
-        put?: never;
-        /**
-         * Generate or replace the AI summary of the evaluator's feedback
-         * @description Sends only question wording and free-text answers to the configured provider. The final evaluation itself is not changed.
-         */
-        post: operations["generateFeedbackSummary"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1969,6 +1912,10 @@ export interface components {
             siteVisitAdvisorEmail?: string;
             admissionYear?: number;
             academicYear?: number;
+            /** Format: date-time */
+            internshipStartsAt?: string;
+            /** Format: date-time */
+            internshipEndsAt?: string;
             /**
              * @default active
              * @enum {string}
@@ -1998,6 +1945,10 @@ export interface components {
             siteVisitAdvisorEmail?: string;
             admissionYear?: number;
             academicYear?: number;
+            /** Format: date-time */
+            internshipStartsAt?: string;
+            /** Format: date-time */
+            internshipEndsAt?: string;
             /** @enum {string} */
             status?: "active" | "archived";
         };
@@ -2415,6 +2366,7 @@ export interface components {
             label: components["schemas"]["LocalizedText"];
             /** @enum {string} */
             type: "rating" | "text" | "boolean";
+            /** @description Every question is mandatory. The API stores `true` regardless of the submitted value, and publishing rejects a stored `false` with `COMPETENCY_QUESTION_NOT_REQUIRED`. */
             required?: boolean;
             weight?: number;
             scaleMin?: number;
@@ -2705,25 +2657,6 @@ export interface components {
         };
         /** @enum {string} */
         DocumentType: "transcript" | "certificate";
-        AiSettings: {
-            enabled: boolean;
-            /** @enum {string} */
-            provider: "gemini";
-            model: string;
-            prompt: string;
-            apiKeyConfigured: boolean;
-            version: number;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            updatedBy?: string | null;
-        };
-        FeedbackSummary: {
-            feedback: string;
-            summary: string | null;
-            model: string | null;
-            /** Format: date-time */
-            generatedAt: string | null;
-        };
         /** @enum {string} */
         DocumentTemplateStatus: "active" | "inactive" | "archived";
         /** @enum {string} */
@@ -5597,143 +5530,6 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationError"];
-        };
-    };
-    getAiSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description AI settings */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiSettings"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    updateAiSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    enabled: boolean;
-                    model: string;
-                    prompt: string;
-                    apiKey?: string;
-                    /** @default false */
-                    clearApiKey?: boolean;
-                    version: number;
-                };
-            };
-        };
-        responses: {
-            /** @description AI settings saved; no API key is returned */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiSettings"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationError"];
-        };
-    };
-    testAiSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Provider answered */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        ok: boolean;
-                        model: string;
-                    };
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            422: components["responses"]["ValidationError"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    getFeedbackSummary: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                assignmentId: components["schemas"]["ObjectId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Feedback text and stored summary */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedbackSummary"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    generateFeedbackSummary: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                assignmentId: components["schemas"]["ObjectId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Summary stored */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeedbackSummary"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            422: components["responses"]["ValidationError"];
-            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getSmtpSettings: {

@@ -141,7 +141,7 @@ async function render(
 }
 
 describe('earned scores', () => {
-  it('prints the earned and maximum score instead of an average', async () => {
+  it('prints each category total and its mean', async () => {
     const { page } = await render({
       width: 800,
       height: 500,
@@ -156,14 +156,88 @@ describe('earned scores', () => {
     const texts = page.drawText.mock.calls.map(([text]) => String(text))
     expect(texts).toEqual(
       expect.arrayContaining([
-        'คะแนนที่ได้ (Earned Score)',
+        'คะแนนที่ได้ (Score)',
         '17',
         '20',
         '7',
-        '10'
+        '10',
+        'ค่าเฉลี่ย (Mean)',
+        '4.25',
+        '3.50'
       ])
     )
-    expect(texts).not.toContain('คะแนนเฉลี่ย')
+  })
+
+  it('lists every rated sub-item with its score before the mean', async () => {
+    const { page } = await render(
+      {
+        width: 800,
+        height: 1000,
+        elements: [
+          element('t', 'table', {
+            content: 'COMPETENCY_TABLE',
+            width: 700,
+            height: 120
+          })
+        ]
+      },
+      snapshot({
+        answers: { g1: 5, g2: 4, s1: 'ดีมาก' },
+        questionSnapshot: [
+          {
+            category: 'general',
+            questions: [
+              {
+                id: 'g1',
+                type: 'rating',
+                scaleMax: 5,
+                label: { th: 'ความตรงต่อเวลา', en: 'Punctuality' }
+              },
+              {
+                id: 'g2',
+                type: 'rating',
+                scaleMax: 5,
+                label: { th: 'การทำงานเป็นทีม', en: 'Teamwork' }
+              }
+            ]
+          },
+          {
+            category: 'suggestion',
+            questions: [
+              {
+                id: 's1',
+                type: 'text',
+                label: { th: 'จุดเด่น', en: 'Strengths' }
+              }
+            ]
+          }
+        ],
+        categoryScores: {
+          hardSkill: {
+            average: null,
+            answeredCount: 0,
+            scaleMin: null,
+            scaleMax: null
+          },
+          softSkill: score(4.5, 2),
+          scoringPolicyVersion: 'mfu-category-mean-v1'
+        }
+      })
+    )
+    const texts = page.drawText.mock.calls.map(([text]) => String(text))
+    const joined = texts.join('|')
+    expect(joined).toContain('1. ความตรงต่อเวลา')
+    expect(joined).toContain('2. การทำงานเป็นทีม')
+    expect(joined).not.toContain('จุดเด่น')
+    expect(texts).toEqual(
+      expect.arrayContaining(['ค่าเฉลี่ย (Mean)', '4.50', '9', '10'])
+    )
+    // A category with no rated questions says so instead of a bare dash row.
+    expect(joined).toContain('ไม่มีข้อประเมินในหมวดนี้')
+    // Item rows come before the category mean.
+    expect(texts.findIndex((t) => t.startsWith('2. การทำงาน'))).toBeLessThan(
+      texts.lastIndexOf('ค่าเฉลี่ย (Mean)')
+    )
   })
 
   it('derives scores from answers when the evaluation has no stored scores', () => {
@@ -379,6 +453,32 @@ describe('text layout', () => {
       ]
     })
     expect(page.drawText.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it('fits a badge background to its text when the template stores no height', async () => {
+    const badge = element('b', 'badge', {
+      content: 'ใบบันทึกผลการประเมินการฝึกงาน',
+      x: 217,
+      y: 200,
+      width: 360,
+      fontSize: 13,
+      padding: 6,
+      bgColor: '#f1f5f9'
+    })
+    // Saved badges carry no height; the designer sizes them to their text.
+    delete (badge as { height?: number }).height
+    const { page } = await render({
+      width: 794,
+      height: 1040,
+      elements: [badge]
+    })
+    const box = page.drawRectangle.mock.calls[0]?.[0] as {
+      readonly height: number
+      readonly y: number
+    }
+    // One line of 13px text plus 6px padding top and bottom, not the rest of the page.
+    expect(box.height).toBeCloseTo(13 * 1.25 + 12, 5)
+    expect(box.y).toBeCloseTo(1040 - 200 - box.height, 5)
   })
 
   it('refuses to lose text past the bottom of the page', async () => {

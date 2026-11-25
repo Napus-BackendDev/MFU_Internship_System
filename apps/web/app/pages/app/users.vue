@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { RoleKey } from '@internship/shared-types'
 
+const { t } = useI18n()
+const { localized } = useLocalizedText()
+
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface RoleAssignment {
@@ -115,19 +118,27 @@ const form = ref<{
 
 // Tab items for roles
 const roleTabs = [
-  { label: 'ทั้งหมด', key: 'all', icon: 'i-lucide-users' },
+  { label: t('users.all'), key: 'all', icon: 'i-lucide-users' },
   {
-    label: 'เจ้าหน้าที่ฝึกงาน',
+    label: t('users.internshipStaff'),
     key: 'internshipStaff',
     icon: 'i-lucide-briefcase'
   },
   {
-    label: 'อาจารย์ที่ปรึกษา',
+    label: t('users.advisors'),
     key: 'coordinator',
     icon: 'i-lucide-user-check'
   },
-  { label: 'นักศึกษา', key: 'student', icon: 'i-lucide-graduation-cap' },
-  { label: 'ผู้ดูแลระบบ', key: 'systemAdmin', icon: 'i-lucide-shield-check' }
+  {
+    label: t('users.students'),
+    key: 'student',
+    icon: 'i-lucide-graduation-cap'
+  },
+  {
+    label: t('users.administrators'),
+    key: 'systemAdmin',
+    icon: 'i-lucide-shield-check'
+  }
 ]
 
 const roleBadgeMap: Record<
@@ -139,32 +150,32 @@ const roleBadgeMap: Record<
   }
 > = {
   systemAdmin: {
-    label: 'ผู้ดูแลระบบ (Admin)',
+    label: t('users.administrator'),
     color: 'error',
     icon: 'i-lucide-shield-check'
   },
   internshipStaff: {
-    label: 'เจ้าหน้าที่ฝึกงาน (Staff)',
+    label: t('users.internshipStaff'),
     color: 'warning',
     icon: 'i-lucide-briefcase'
   },
   coordinator: {
-    label: 'อาจารย์ที่ปรึกษา (Advisor)',
+    label: t('users.advisor'),
     color: 'info',
     icon: 'i-lucide-user-check'
   },
   student: {
-    label: 'นักศึกษา (Student)',
+    label: t('users.student'),
     color: 'success',
     icon: 'i-lucide-graduation-cap'
   },
   evaluator: {
-    label: 'ผู้ประเมินภายนอก',
+    label: t('users.externalEvaluator'),
     color: 'primary',
     icon: 'i-lucide-award'
   },
   auditor: {
-    label: 'ผู้ตรวจสอบ',
+    label: t('users.auditor'),
     color: 'primary',
     icon: 'i-lucide-file-search'
   }
@@ -182,13 +193,13 @@ function getPrimaryRole(user: UserItem): RoleKey {
 function getSchoolName(schoolId?: string): string {
   if (!schoolId) return '-'
   const found = schools.value.find((s) => s.id === schoolId)
-  return found?.name?.th || found?.name?.en || schoolId
+  return localized(found?.name) || schoolId
 }
 
 function getProgramName(programId?: string): string {
   if (!programId) return '-'
   const found = programs.value.find((p) => p.id === programId)
-  return found?.name?.th || found?.name?.en || programId
+  return localized(found?.name) || programId
 }
 
 const filteredProgramsForForm = computed(() => {
@@ -197,45 +208,45 @@ const filteredProgramsForForm = computed(() => {
 })
 
 const roleFilterOptions = [
-  { value: 'all', label: 'ทุกบทบาท (All Roles)' },
+  { value: 'all', label: t('users.allRoles') },
   {
     value: 'internshipStaff',
-    label: '💼 เจ้าหน้าที่ฝึกงาน (Internship Staff)'
+    label: t('users.internshipStaff2')
   },
-  { value: 'coordinator', label: '🧑‍🏫 อาจารย์ที่ปรึกษา (Advisor)' },
-  { value: 'student', label: '🎓 นักศึกษา (Student)' },
-  { value: 'systemAdmin', label: '🛡️ ผู้ดูแลระบบ (System Admin)' }
+  { value: 'coordinator', label: t('users.advisor2') },
+  { value: 'student', label: t('users.student2') },
+  { value: 'systemAdmin', label: t('users.systemAdministrator') }
 ]
 
 const schoolFilterOptions = computed(() => [
-  { value: 'all', label: 'ทุกสำนักวิชา (All Schools)' },
+  { value: 'all', label: t('users.allSchools') },
   ...schools.value.map((s) => ({
     value: s.id,
     label:
-      `${s.name.th || s.name.en} ${s.schoolCode ? `(${s.schoolCode})` : ''}`.trim()
+      `${localized(s.name)} ${s.schoolCode ? `(${s.schoolCode})` : ''}`.trim()
   }))
 ])
 
 const formSchoolOptions = computed(() => [
-  { value: '', label: '-- ไม่ระบุ หรือ ทั่วทั้งระบบ --' },
+  { value: '', label: t('users.noneWholeSystem') },
   ...schools.value.map((s) => ({
     value: s.id,
-    label: `${s.name.th || s.name.en} (${s.schoolCode})`.trim()
+    label: `${localized(s.name)} (${s.schoolCode})`.trim()
   }))
 ])
 
 const formProgramOptions = computed(() => [
-  { value: '', label: '-- ทุกสาขาวิชาในสำนัก --' },
+  { value: '', label: t('users.allProgramsInTheSchool') },
   ...filteredProgramsForForm.value.map((p) => ({
     value: p.id,
-    label: `${p.name.th || p.name.en} (${p.programCode})`.trim()
+    label: `${localized(p.name)} (${p.programCode})`.trim()
   }))
 ])
 
 const statusFilterOptions = [
-  { value: 'all', label: 'ทุกสถานะ (All Statuses)' },
-  { value: 'active', label: '🟢 ใช้งานปกติ (Active)' },
-  { value: 'suspended', label: '🔴 ระงับการใช้งาน (Suspended)' }
+  { value: 'all', label: t('users.allStatuses') },
+  { value: 'active', label: t('users.active') },
+  { value: 'suspended', label: t('users.suspended') }
 ]
 
 // Data Loaders
@@ -294,7 +305,7 @@ async function loadUsers(): Promise<void> {
         (u as unknown as { name?: { th?: string; en?: string } }).name?.th ||
         (u as unknown as { name?: { th?: string; en?: string } }).name?.en ||
         (u.email ? u.email.split('@')[0] : '') ||
-        'ผู้ใช้งาน'
+        t('users.user')
     }))
     totalUsers.value = res.meta?.total || 0
   } catch (err) {
@@ -302,8 +313,8 @@ async function loadUsers(): Promise<void> {
     usersError.value = true
     console.error('Failed to load users:', err)
     toast.add({
-      title: 'ข้อผิดพลาด',
-      description: 'ไม่สามารถโหลดรายชื่อผู้ใช้งานได้',
+      title: t('users.error'),
+      description: t('users.couldNotLoadUsers'),
       color: 'error'
     })
   } finally {
@@ -398,9 +409,8 @@ async function submitOidcLink(): Promise<void> {
     reason.length < 10
   ) {
     toast.add({
-      title: 'ข้อมูลยังไม่ครบ',
-      description:
-        'ระบุ subject ให้ตรงตามต้นทางโดยไม่มีช่องว่างหัวท้าย และเหตุผลอย่างน้อย 10 ตัวอักษร',
+      title: t('users.missingInformation'),
+      description: t('users.enterTheSubjectExactlyAsIssued'),
       color: 'warning'
     })
     return
@@ -421,16 +431,17 @@ async function submitOidcLink(): Promise<void> {
     pendingOidcLink = undefined
     isOidcLinkModalOpen.value = false
     toast.add({
-      title: 'เชื่อมบัญชีสำเร็จ',
-      description: `ผูก OIDC identity ให้ ${target.displayName} แล้ว`,
+      title: t('users.accountLinked'),
+      description: t('users.linkedTheSsoIdentityToP0', {
+        p0: target.displayName
+      }),
       color: 'success'
     })
     await loadUsers()
   } catch {
     toast.add({
-      title: 'ไม่สามารถเชื่อมบัญชีได้',
-      description:
-        'ลองส่งคำขอซ้ำด้วยข้อมูลเดิม หรือรีเฟรชเพื่อตรวจสอบสถานะบัญชี',
+      title: t('users.couldNotLinkTheAccount'),
+      description: t('users.tryAgainWithTheSameDetails'),
       color: 'error'
     })
   } finally {
@@ -441,8 +452,8 @@ async function submitOidcLink(): Promise<void> {
 async function submitForm(): Promise<void> {
   if (!form.value.displayName.trim() || !form.value.email.trim()) {
     toast.add({
-      title: 'กรุณากรอกข้อมูลให้ครบถ้วน',
-      description: 'ชื่อ-นามสกุล และ อีเมล จำเป็นต้องระบุ',
+      title: t('users.pleaseFillInAllFields'),
+      description: t('users.fullNameAndEmailAreRequired'),
       color: 'warning'
     })
     return
@@ -450,8 +461,8 @@ async function submitForm(): Promise<void> {
 
   if (form.value.role === 'student' && !form.value.studentId.trim()) {
     toast.add({
-      title: 'กรุณาระบุรหัสนักศึกษา',
-      description: 'สำหรับบทบาทนักศึกษา จำเป็นต้องมีรหัสประจำตัว',
+      title: t('users.pleaseEnterTheStudentId'),
+      description: t('users.aStudentIdIsRequiredFor'),
       color: 'warning'
     })
     return
@@ -476,8 +487,8 @@ async function submitForm(): Promise<void> {
         body: payload
       })
       toast.add({
-        title: 'สร้างผู้ใช้สำเร็จ',
-        description: `เพิ่ม ${form.value.displayName} เข้าสู่ระบบแล้ว`,
+        title: t('users.userCreated'),
+        description: t('users.addedP0', { p0: form.value.displayName }),
         color: 'success'
       })
     } else if (editingUserId.value) {
@@ -486,8 +497,8 @@ async function submitForm(): Promise<void> {
         body: payload
       })
       toast.add({
-        title: 'บันทึกสำเร็จ',
-        description: `แก้ไขข้อมูล ${form.value.displayName} เรียบร้อยแล้ว`,
+        title: t('users.saved'),
+        description: t('users.updatedP0', { p0: form.value.displayName }),
         color: 'success'
       })
     }
@@ -496,9 +507,9 @@ async function submitForm(): Promise<void> {
     await Promise.all([loadUsers(), loadSummary()])
   } catch (err: unknown) {
     const msg =
-      err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการบันทึกข้อมูล'
+      err instanceof Error ? err.message : t('users.couldNotSaveTheData')
     toast.add({
-      title: 'ไม่สามารถบันทึกได้',
+      title: t('users.couldNotSave'),
       description: msg,
       color: 'error'
     })
@@ -531,16 +542,17 @@ async function confirmDeleteUser(): Promise<void> {
       method: 'DELETE'
     })
     toast.add({
-      title: 'ลบผู้ใช้งานสำเร็จ',
-      description: `ผู้ใช้งาน ${targetUser.displayName} ถูกนำออกจากระบบแล้ว`,
+      title: t('users.userDeleted'),
+      description: t('users.p0WasRemoved', { p0: targetUser.displayName }),
       color: 'success'
     })
     userToDelete.value = null
     await Promise.all([loadUsers(), loadSummary()])
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'ไม่สามารถลบผู้ใช้งานได้'
+    const msg =
+      err instanceof Error ? err.message : t('users.couldNotDeleteTheUser')
     toast.add({
-      title: 'ไม่สามารถลบผู้ใช้งานได้',
+      title: t('users.couldNotDeleteTheUser'),
       description: msg,
       color: 'error'
     })
@@ -554,7 +566,7 @@ async function toggleUserStatus(
   confirmed = false
 ): Promise<void> {
   const nextStatus = user.status === 'active' ? 'suspended' : 'active'
-  const actionLabel = nextStatus === 'active' ? 'เปิดใช้งาน' : 'ระงับการใช้งาน'
+  const activating = nextStatus === 'active'
   if (!confirmed) {
     statusChangeUser.value = user
     return
@@ -566,15 +578,21 @@ async function toggleUserStatus(
       body: { status: nextStatus }
     })
     toast.add({
-      title: `${actionLabel}สำเร็จ`,
-      description: `ผู้ใช้งาน ${user.displayName} ถูก${actionLabel}แล้ว`,
+      title: activating
+        ? t('users.accountActivated')
+        : t('users.accountSuspended'),
+      description: activating
+        ? t('users.p0IsNowActive', { p0: user.displayName })
+        : t('users.p0IsNowSuspended', { p0: user.displayName }),
       color: 'success'
     })
     await Promise.all([loadUsers(), loadSummary()])
   } catch {
     toast.add({
-      title: 'ข้อผิดพลาด',
-      description: `ไม่สามารถ${actionLabel}ได้`,
+      title: t('users.error'),
+      description: activating
+        ? t('users.couldNotActivateTheAccount')
+        : t('users.couldNotSuspendTheAccount'),
       color: 'error'
     })
   }
@@ -592,16 +610,19 @@ async function switchPersona(user: UserItem): Promise<void> {
       programIds: user.roleAssignments?.[0]?.programIds as string[]
     })
     toast.add({
-      title: 'สลับสวมบทบาทสำเร็จ',
-      description: `เข้าใช้งานในฐานะ: ${user.displayName} (${roleBadgeMap[role]?.label || role})`,
+      title: t('users.switchedRole'),
+      description: t('users.signedInAsP0P1', {
+        p0: user.displayName,
+        p1: roleBadgeMap[role]?.label || role
+      }),
       color: 'success'
     })
     await navigateTo('/app')
   } catch (err) {
     console.error('Failed to switch persona:', err)
     toast.add({
-      title: 'ไม่สามารถสลับบทบาทได้',
-      description: 'ระบบรองรับการสลับบทบาทเฉพาะในสภาพแวดล้อม Development',
+      title: t('users.couldNotSwitchRole'),
+      description: t('users.roleSwitchingWorksOnlyInThe'),
       color: 'error'
     })
   }
@@ -626,7 +647,7 @@ function getUserActions(user: UserItem) {
 
   if (isDev.value) {
     primaryGroup.push({
-      label: 'สลับสวมบทบาท (Dev Persona)',
+      label: t('users.signInAsThisUserDev'),
       icon: 'i-lucide-log-in',
       onSelect: () => {
         void switchPersona(user)
@@ -635,14 +656,14 @@ function getUserActions(user: UserItem) {
   }
 
   primaryGroup.push({
-    label: 'แก้ไขข้อมูลผู้ใช้งาน',
+    label: t('users.editUser'),
     icon: 'i-lucide-pencil',
     onSelect: () => openEditModal(user)
   })
 
   if (canLinkOidc.value && !user.oidcLinked && user.status === 'active') {
     primaryGroup.push({
-      label: 'เชื่อมบัญชี MFU SSO (OIDC)',
+      label: t('users.linkMfuSsoAccount'),
       icon: 'i-lucide-link',
       onSelect: () => openOidcLinkModal(user)
     })
@@ -653,7 +674,9 @@ function getUserActions(user: UserItem) {
   actions.push([
     {
       label:
-        user.status === 'active' ? 'ระงับการใช้งานบัญชี' : 'เปิดใช้งานบัญชี',
+        user.status === 'active'
+          ? t('users.suspendAccount')
+          : t('users.activateAccount'),
       icon:
         user.status === 'active' ? 'i-lucide-user-x' : 'i-lucide-user-check',
       color: user.status === 'active' ? 'error' : 'neutral',
@@ -662,7 +685,7 @@ function getUserActions(user: UserItem) {
       }
     },
     {
-      label: 'ลบผู้ใช้งาน...',
+      label: t('users.deleteUser'),
       icon: 'i-lucide-trash-2',
       color: 'error',
       onSelect: () => {
@@ -693,12 +716,11 @@ onMounted(() => {
           <h1
             class="font-heading text-2xl font-bold tracking-tight text-highlighted sm:text-3xl"
           >
-            จัดการผู้ใช้งานระบบ (User Manager)
+            {{ $t('users.userManagement') }}
           </h1>
         </div>
         <p class="mt-1 text-sm text-muted">
-          กำหนดสิทธิ์การเข้าใช้งาน บัญชีบุคลากร อาจารย์ที่ปรึกษา
-          และนักศึกษาฝึกงาน
+          {{ $t('users.setAccessForStaffAdvisorAnd') }}
         </p>
       </div>
 
@@ -716,7 +738,7 @@ onMounted(() => {
             }
           "
         >
-          รีเฟรช
+          {{ $t('users.refresh') }}
         </UButton>
         <UButton
           color="primary"
@@ -724,7 +746,7 @@ onMounted(() => {
           size="sm"
           @click="openCreateModal"
         >
-          เพิ่มผู้ใช้งานใหม่
+          {{ $t('users.addUser') }}
         </UButton>
       </div>
     </div>
@@ -737,7 +759,9 @@ onMounted(() => {
         @click="selectTab('all')"
       >
         <div>
-          <p class="text-xs font-medium text-muted">ผู้ใช้งานทั้งหมด</p>
+          <p class="text-xs font-medium text-muted">
+            {{ $t('users.allUsers') }}
+          </p>
           <p class="font-heading mt-1 text-2xl font-bold text-highlighted">
             {{ summary.total }}
           </p>
@@ -755,7 +779,9 @@ onMounted(() => {
         @click="selectTab('internshipStaff')"
       >
         <div>
-          <p class="text-xs font-medium text-muted">เจ้าหน้าที่ฝึกงาน</p>
+          <p class="text-xs font-medium text-muted">
+            {{ $t('users.internshipStaff') }}
+          </p>
           <p
             class="font-heading mt-1 text-2xl font-bold text-warning-600 dark:text-warning-400"
           >
@@ -775,7 +801,9 @@ onMounted(() => {
         @click="selectTab('coordinator')"
       >
         <div>
-          <p class="text-xs font-medium text-muted">อาจารย์ที่ปรึกษา</p>
+          <p class="text-xs font-medium text-muted">
+            {{ $t('users.advisors') }}
+          </p>
           <p
             class="font-heading mt-1 text-2xl font-bold text-info-600 dark:text-info-400"
           >
@@ -795,7 +823,9 @@ onMounted(() => {
         @click="selectTab('student')"
       >
         <div>
-          <p class="text-xs font-medium text-muted">นักศึกษา</p>
+          <p class="text-xs font-medium text-muted">
+            {{ $t('users.students') }}
+          </p>
           <p
             class="font-heading mt-1 text-2xl font-bold text-success-600 dark:text-success-400"
           >
@@ -821,13 +851,13 @@ onMounted(() => {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-search" class="size-3.5 text-primary" />
-            ค้นหาผู้ใช้งาน (Search)
+            {{ $t('users.searchUsers') }}
           </label>
           <div class="relative">
             <input
               v-model="search"
               type="text"
-              placeholder="ชื่อ, อีเมล, รหัสนักศึกษา..."
+              :placeholder="$t('users.nameEmailStudentId')"
               class="w-full rounded-lg border border-default bg-default pl-8 pr-8 py-2 text-xs text-highlighted focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-muted/70"
               @input="onSearchInput"
             />
@@ -857,13 +887,13 @@ onMounted(() => {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-shield" class="size-3.5 text-primary" />
-            บทบาทผู้ใช้งาน (Role)
+            {{ $t('users.role') }}
           </label>
           <SearchableSelect
             v-model="selectedRole"
             :options="roleFilterOptions"
-            search-placeholder="ค้นหาบทบาท…"
-            aria-label="บทบาทผู้ใช้งาน"
+            :search-placeholder="$t('users.searchRoles')"
+            :aria-label="$t('users.role')"
           />
         </div>
 
@@ -873,13 +903,13 @@ onMounted(() => {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-school" class="size-3.5 text-primary" />
-            สำนักวิชาที่สังกัด (School)
+            {{ $t('users.school') }}
           </label>
           <SearchableSelect
             v-model="selectedSchool"
             :options="schoolFilterOptions"
-            search-placeholder="ค้นหาสำนักวิชา…"
-            aria-label="สำนักวิชาที่สังกัด"
+            :search-placeholder="$t('users.searchSchools')"
+            :aria-label="$t('users.school')"
           />
         </div>
 
@@ -889,13 +919,13 @@ onMounted(() => {
             class="text-xs font-semibold text-muted flex items-center gap-1.5"
           >
             <UIcon name="i-lucide-activity" class="size-3.5 text-primary" />
-            สถานะบัญชี (Status)
+            {{ $t('users.accountStatus') }}
           </label>
           <SearchableSelect
             v-model="selectedStatus"
             :options="statusFilterOptions"
-            search-placeholder="ค้นหาสถานะ…"
-            aria-label="สถานะบัญชี"
+            :search-placeholder="$t('users.searchStatuses')"
+            :aria-label="$t('users.accountStatus')"
           />
         </div>
       </div>
@@ -913,8 +943,9 @@ onMounted(() => {
         <div class="flex items-center gap-2 text-muted">
           <UIcon name="i-lucide-filter" class="size-3.5 text-primary" />
           <span
-            >ผลการกรอง: พบ
-            <strong class="text-highlighted">{{ totalUsers }}</strong> คน</span
+            >{{ $t('users.resultsFound') }}
+            <strong class="text-highlighted">{{ totalUsers }}</strong>
+            {{ $t('users.people') }}</span
           >
         </div>
         <button
@@ -923,7 +954,7 @@ onMounted(() => {
           @click="resetFilters"
         >
           <UIcon name="i-lucide-rotate-ccw" class="size-3" />
-          ล้างตัวกรองทั้งหมด
+          {{ $t('users.clearAllFilters') }}
         </button>
       </div>
     </div>
@@ -966,11 +997,11 @@ onMounted(() => {
         </div>
 
         <span class="text-xs text-muted hidden sm:inline">
-          แสดง
+          {{ $t('users.showing') }}
           <strong class="text-highlighted font-semibold">{{
             users.length
           }}</strong>
-          จาก {{ totalUsers }} คน
+          {{ $t('users.of') }} {{ totalUsers }} {{ $t('users.people') }}
         </span>
       </div>
 
@@ -982,19 +1013,23 @@ onMounted(() => {
           >
             <tr>
               <th scope="col" class="py-3 px-4 w-12 text-center">#</th>
-              <th scope="col" class="py-3 px-4 min-w-[220px]">ผู้ใช้งาน</th>
-              <th scope="col" class="py-3 px-4 min-w-[160px]">บทบาท</th>
+              <th scope="col" class="py-3 px-4 min-w-[220px]">
+                {{ $t('users.user') }}
+              </th>
+              <th scope="col" class="py-3 px-4 min-w-[160px]">
+                {{ $t('users.role2') }}
+              </th>
               <th scope="col" class="py-3 px-4 min-w-[200px]">
-                สังกัด / สำนักวิชา
+                {{ $t('users.affiliationSchool') }}
               </th>
               <th scope="col" class="py-3 px-4 min-w-[120px] text-center">
-                สถานะ
+                {{ $t('users.status') }}
               </th>
               <th
                 scope="col"
                 class="py-3 px-4 w-20 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
               >
-                จัดการ
+                {{ $t('users.actions') }}
               </th>
             </tr>
           </thead>
@@ -1005,7 +1040,7 @@ onMounted(() => {
                   class="size-6 animate-spin text-primary mx-auto"
                   name="i-lucide-loader-2"
                 />
-                <p class="mt-2 text-xs">กำลังโหลดข้อมูลผู้ใช้งาน...</p>
+                <p class="mt-2 text-xs">{{ $t('users.loadingUsers') }}</p>
               </td>
             </tr>
 
@@ -1013,11 +1048,13 @@ onMounted(() => {
               <td colspan="6" class="p-6">
                 <UAlert
                   color="error"
-                  title="โหลดรายชื่อผู้ใช้งานไม่สำเร็จ"
-                  description="ลองโหลดข้อมูลใหม่"
+                  :title="$t('users.couldNotLoadUsers2')"
+                  :description="$t('users.reload')"
                 >
                   <template #actions
-                    ><UButton label="ลองโหลดผู้ใช้งานใหม่" @click="loadUsers"
+                    ><UButton
+                      :label="$t('users.reloadUsers')"
+                      @click="loadUsers"
                   /></template>
                 </UAlert>
               </td>
@@ -1030,22 +1067,22 @@ onMounted(() => {
                 <div class="flex flex-col items-center justify-center gap-2">
                   <UIcon name="i-lucide-search-x" class="size-8 text-muted" />
                   <p class="text-sm font-semibold text-highlighted">
-                    ไม่พบผู้ใช้งานที่ตรงตามเงื่อนไข
+                    {{ $t('users.noUsersMatchTheFilters') }}
                   </p>
                   <p class="text-xs text-muted">
-                    ลองปรับเปลี่ยนคำค้นหา หรือตัวกรองบทบาท
+                    {{ $t('users.tryAnotherSearchOrRoleFilter') }}
                   </p>
                   <div class="flex items-center gap-2 mt-2">
                     <UButton
                       color="neutral"
-                      label="ล้างตัวกรองทั้งหมด"
+                      :label="$t('users.clearAllFilters')"
                       size="xs"
                       variant="subtle"
                       @click="resetFilters"
                     />
                     <UButton
                       color="primary"
-                      label="เพิ่มผู้ใช้งานใหม่"
+                      :label="$t('users.addUser')"
                       size="xs"
                       variant="solid"
                       icon="i-lucide-plus"
@@ -1091,7 +1128,7 @@ onMounted(() => {
                   <div class="space-y-0.5 min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="font-semibold text-highlighted text-xs">{{
-                        user.displayName || user.email || 'ผู้ใช้งาน'
+                        user.displayName || user.email || $t('users.user')
                       }}</span>
                       <UBadge
                         v-if="user.studentId"
@@ -1114,7 +1151,9 @@ onMounted(() => {
                       variant="subtle"
                     >
                       {{
-                        user.oidcLinked ? 'เชื่อม SSO แล้ว' : 'ยังไม่เชื่อม SSO'
+                        user.oidcLinked
+                          ? $t('users.ssoLinked')
+                          : $t('users.ssoNotLinked')
                       }}
                     </UBadge>
                   </div>
@@ -1158,7 +1197,7 @@ onMounted(() => {
                       class="size-3 text-secondary"
                       name="i-lucide-globe"
                     />
-                    ทั้งมหาวิทยาลัย (All Campus)
+                    {{ $t('users.wholeUniversity') }}
                   </UBadge>
                 </div>
                 <div
@@ -1189,7 +1228,7 @@ onMounted(() => {
                   :color="user.status === 'active' ? 'success' : 'error'"
                   size="xs"
                   variant="subtle"
-                  title="คลิกเพื่อสลับสถานะการใช้งาน"
+                  :title="$t('users.clickToChangeTheAccountStatus')"
                   @click="toggleUserStatus(user)"
                 >
                   <span
@@ -1199,7 +1238,9 @@ onMounted(() => {
                     "
                   />
                   <span>{{
-                    user.status === 'active' ? 'ใช้งานปกติ' : 'ระงับการใช้งาน'
+                    user.status === 'active'
+                      ? $t('users.active2')
+                      : $t('users.suspended')
                   }}</span>
                 </UBadge>
               </td>
@@ -1216,7 +1257,7 @@ onMounted(() => {
                     color="neutral"
                     icon="i-lucide-log-in"
                     size="xs"
-                    title="สลับสวมบทบาท (Dev Persona)"
+                    :title="$t('users.signInAsThisUserDev')"
                     variant="ghost"
                     class="hidden sm:inline-flex cursor-pointer"
                     @click="switchPersona(user)"
@@ -1227,7 +1268,7 @@ onMounted(() => {
                     color="neutral"
                     icon="i-lucide-pencil"
                     size="xs"
-                    title="แก้ไขข้อมูล"
+                    :title="$t('users.edit')"
                     variant="ghost"
                     class="hidden sm:inline-flex cursor-pointer"
                     @click="openEditModal(user)"
@@ -1238,7 +1279,7 @@ onMounted(() => {
                     color="error"
                     icon="i-lucide-trash-2"
                     size="xs"
-                    title="ลบผู้ใช้งาน"
+                    :title="$t('users.deleteUser2')"
                     variant="ghost"
                     class="hidden sm:inline-flex cursor-pointer hover:bg-red-500/10 text-red-600 dark:text-red-400"
                     @click="openDeleteUserModal(user)"
@@ -1250,7 +1291,7 @@ onMounted(() => {
                     :content="{ align: 'end' }"
                   >
                     <UButton
-                      aria-label="การจัดการผู้ใช้งาน"
+                      :aria-label="$t('users.userActions')"
                       color="neutral"
                       icon="i-lucide-ellipsis-vertical"
                       size="sm"
@@ -1270,7 +1311,7 @@ onMounted(() => {
         v-if="totalUsers > 0"
         v-model:page="page"
         v-model:page-size="pageSize"
-        items-name="คน"
+        :items-name="$t('users.people')"
         :page-size-options="[5, 10, 20, 50]"
         :total="totalUsers"
       />
@@ -1280,9 +1321,7 @@ onMounted(() => {
     <UModal
       v-model:open="isModalOpen"
       :title="
-        modalMode === 'create'
-          ? 'เพิ่มผู้ใช้งานระบบใหม่'
-          : 'แก้ไขข้อมูลผู้ใช้งาน'
+        modalMode === 'create' ? $t('users.addANewUser') : $t('users.editUser')
       "
       :ui="{ content: 'sm:max-w-xl md:max-w-2xl w-full' }"
     >
@@ -1290,8 +1329,9 @@ onMounted(() => {
         <form class="space-y-4" @submit.prevent="submitForm">
           <!-- Role Selector -->
           <div>
-            <label class="mb-1.5 block text-xs font-semibold text-highlighted"
-              >บทบาทผู้ใช้งาน (Role) *</label
+            <label
+              class="mb-1.5 block text-xs font-semibold text-highlighted"
+              >{{ $t('users.role3') }}</label
             >
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <button
@@ -1321,26 +1361,26 @@ onMounted(() => {
 
           <!-- Display Name -->
           <div>
-            <label class="mb-1 block text-xs font-semibold text-highlighted"
-              >ชื่อ-นามสกุล *</label
-            >
+            <label class="mb-1 block text-xs font-semibold text-highlighted">{{
+              $t('users.fullName')
+            }}</label>
             <UInput
               v-model="form.displayName"
               class="w-full"
-              placeholder="เช่น เจ้าหน้าที่ฝึกงาน (Internship Staff) หรือ ดร.สมชาย"
+              :placeholder="$t('users.eGInternshipStaffOrDr')"
               size="md"
             />
           </div>
 
           <!-- Email -->
           <div>
-            <label class="mb-1 block text-xs font-semibold text-highlighted"
-              >อีเมลสถาบัน (Email) *</label
-            >
+            <label class="mb-1 block text-xs font-semibold text-highlighted">{{
+              $t('users.universityEmail')
+            }}</label>
             <UInput
               v-model="form.email"
               class="w-full"
-              placeholder="เช่น staff@mfu.ac.th หรือ student@lamduan.mfu.ac.th"
+              :placeholder="$t('users.eGStaffMfuAcTh')"
               size="md"
               type="email"
             />
@@ -1348,64 +1388,66 @@ onMounted(() => {
 
           <!-- Student ID (shown only for student role) -->
           <div v-if="form.role === 'student'">
-            <label class="mb-1 block text-xs font-semibold text-highlighted"
-              >รหัสนักศึกษา (Student ID) *</label
-            >
+            <label class="mb-1 block text-xs font-semibold text-highlighted">{{
+              $t('users.studentId')
+            }}</label>
             <UInput
               v-model="form.studentId"
               class="w-full"
               maxlength="15"
-              placeholder="เช่น 6531501009"
+              :placeholder="$t('users.eG6531501009')"
               size="md"
             />
           </div>
 
           <!-- School Selection -->
           <div v-if="form.role !== 'systemAdmin'">
-            <label class="mb-1.5 block text-xs font-semibold text-highlighted"
-              >สำนักวิชาที่สังกัด</label
+            <label
+              class="mb-1.5 block text-xs font-semibold text-highlighted"
+              >{{ $t('users.school') }}</label
             >
             <SearchableSelect
               v-model="form.schoolId"
-              aria-label="สำนักวิชาที่สังกัดผู้ใช้งาน"
+              :aria-label="$t('users.userSSchool')"
               :options="formSchoolOptions"
-              search-placeholder="ค้นหาสำนักวิชา…"
-              placeholder="-- ไม่ระบุ หรือ ทั่วทั้งระบบ --"
+              :search-placeholder="$t('users.searchSchools')"
+              :placeholder="$t('users.noneWholeSystem')"
               @update:model-value="form.programId = ''"
             />
           </div>
 
           <!-- Program Selection -->
           <div v-if="form.role !== 'systemAdmin' && form.schoolId">
-            <label class="mb-1.5 block text-xs font-semibold text-highlighted"
-              >สาขาวิชา / หลักสูตร</label
+            <label
+              class="mb-1.5 block text-xs font-semibold text-highlighted"
+              >{{ $t('users.program') }}</label
             >
             <SearchableSelect
               v-model="form.programId"
-              aria-label="หลักสูตรที่สังกัดผู้ใช้งาน"
+              :aria-label="$t('users.userSProgram')"
               :options="formProgramOptions"
-              search-placeholder="ค้นหาสาขาวิชา…"
-              placeholder="-- ทุกสาขาวิชาในสำนัก --"
+              :search-placeholder="$t('users.searchPrograms')"
+              :placeholder="$t('users.allProgramsInTheSchool')"
             />
           </div>
 
           <!-- Status Selection -->
           <div>
-            <label class="mb-1 block text-xs font-semibold text-highlighted"
-              >สถานะบัญชี</label
-            >
+            <label class="mb-1 block text-xs font-semibold text-highlighted">{{
+              $t('users.accountStatus')
+            }}</label>
             <div class="flex gap-4">
               <label class="flex cursor-pointer items-center gap-2 text-xs">
                 <input v-model="form.status" type="radio" value="active" />
-                <span class="text-success-600 dark:text-success-400"
-                  >ใช้งานปกติ (Active)</span
-                >
+                <span class="text-success-600 dark:text-success-400">{{
+                  $t('users.active2')
+                }}</span>
               </label>
               <label class="flex cursor-pointer items-center gap-2 text-xs">
                 <input v-model="form.status" type="radio" value="suspended" />
-                <span class="text-error-600 dark:text-error-400"
-                  >ระงับชั่วคราว (Suspended)</span
-                >
+                <span class="text-error-600 dark:text-error-400">{{
+                  $t('users.suspended2')
+                }}</span>
               </label>
             </div>
           </div>
@@ -1420,7 +1462,7 @@ onMounted(() => {
             variant="outline"
             @click="isModalOpen = false"
           >
-            ยกเลิก
+            {{ $t('users.cancel') }}
           </UButton>
           <UButton
             color="primary"
@@ -1428,7 +1470,11 @@ onMounted(() => {
             size="sm"
             @click="submitForm"
           >
-            {{ modalMode === 'create' ? 'เพิ่มผู้ใช้งาน' : 'บันทึกการแก้ไข' }}
+            {{
+              modalMode === 'create'
+                ? $t('users.addUser2')
+                : $t('users.saveChanges')
+            }}
           </UButton>
         </div>
       </template>
@@ -1436,40 +1482,39 @@ onMounted(() => {
 
     <UModal
       v-model:open="isOidcLinkModalOpen"
-      title="เชื่อมบัญชี MFU SSO (OIDC)"
+      :title="$t('users.linkMfuSsoAccount')"
       :ui="{ content: 'sm:max-w-lg w-full' }"
     >
       <template #body>
         <form class="space-y-4" @submit.prevent="submitOidcLink">
           <p class="text-sm text-muted">
-            บัญชีเป้าหมาย:
+            {{ $t('users.account') }}
             <strong>{{ oidcLinkTarget?.displayName }}</strong> ({{
               oidcLinkTarget?.email
-            }}) ระบบใช้ issuer OIDC ที่ตั้งค่าไว้ และไม่ใช้ email
-            เพื่อจับคู่บัญชี
+            }}{{ $t('users.theConfiguredSsoIssuerIsUsed') }}
           </p>
           <div>
-            <label class="mb-1 block text-xs font-semibold text-highlighted"
-              >OIDC subject *</label
-            >
+            <label class="mb-1 block text-xs font-semibold text-highlighted">{{
+              $t('users.ssoSubject')
+            }}</label>
             <UInput
               v-model="oidcSubject"
               class="w-full"
               autocomplete="off"
               maxlength="255"
-              placeholder="ค่า sub จาก MFU Identity Provider"
+              :placeholder="$t('users.theSubValueFromTheMfu')"
             />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold text-highlighted"
-              >เหตุผลและหลักฐานการตรวจสอบ *</label
-            >
+            <label class="mb-1 block text-xs font-semibold text-highlighted">{{
+              $t('users.reasonAndEvidence')
+            }}</label>
             <UTextarea
               v-model="oidcLinkReason"
               class="w-full"
               :rows="3"
               maxlength="1000"
-              placeholder="บันทึกเหตุผลที่ตรวจยืนยันตัวตนและผู้อนุมัติ"
+              :placeholder="$t('users.recordHowIdentityWasVerifiedAnd')"
             />
           </div>
         </form>
@@ -1482,7 +1527,7 @@ onMounted(() => {
             variant="outline"
             @click="isOidcLinkModalOpen = false"
           >
-            ยกเลิก
+            {{ $t('users.cancel') }}
           </UButton>
           <UButton
             color="primary"
@@ -1491,7 +1536,7 @@ onMounted(() => {
             size="sm"
             @click="submitOidcLink"
           >
-            ยืนยันการเชื่อมบัญชี
+            {{ $t('users.linkAccount') }}
           </UButton>
         </div>
       </template>
@@ -1499,7 +1544,7 @@ onMounted(() => {
     <AppModal
       v-if="statusChangeUser"
       :open="true"
-      title="ยืนยันเปลี่ยนสถานะบัญชี"
+      :title="$t('users.confirmAccountStatusChange')"
       @update:open="
         (open) => {
           if (!open) statusChangeUser = null
@@ -1507,31 +1552,36 @@ onMounted(() => {
       "
     >
       <div class="space-y-4 p-6">
-        <h2 class="text-lg font-semibold">ยืนยันเปลี่ยนสถานะบัญชี</h2>
+        <h2 class="text-lg font-semibold">
+          {{ $t('users.confirmAccountStatusChange') }}
+        </h2>
         <p>
           {{
             statusChangeUser.status === 'active'
-              ? 'ระงับการใช้งาน'
-              : 'เปิดใช้งาน'
-          }}บัญชี {{ statusChangeUser.displayName }} ({{
+              ? $t('users.suspend')
+              : $t('users.activate')
+          }}{{ $t('users.theAccount') }} {{ statusChangeUser.displayName }} ({{
             statusChangeUser.email
           }})?
         </p>
         <div class="flex justify-end gap-2">
           <UButton
-            label="ยกเลิก"
+            :label="$t('users.cancel')"
             color="neutral"
             variant="outline"
             @click="statusChangeUser = null"
           />
-          <UButton label="ยืนยัน" @click="confirmUserStatusChange" />
+          <UButton
+            :label="$t('users.confirm')"
+            @click="confirmUserStatusChange"
+          />
         </div>
       </div>
     </AppModal>
     <AppModal
       v-if="userToDelete"
       :open="true"
-      title="ยืนยันการลบผู้ใช้งาน"
+      :title="$t('users.confirmUserDeletion')"
       @update:open="
         (open) => {
           if (!open) userToDelete = null
@@ -1550,30 +1600,30 @@ onMounted(() => {
           </div>
           <div>
             <h2 class="text-lg font-semibold text-foreground">
-              ยืนยันการลบผู้ใช้งาน
+              {{ $t('users.confirmUserDeletion') }}
             </h2>
             <p class="text-xs text-muted">
-              การดำเนินการนี้จะเก็บถาวรและนำบัญชีผู้ใช้ออกจากระบบ
+              {{ $t('users.thisArchivesTheAccountAndRemoves') }}
             </p>
           </div>
         </div>
         <p class="text-sm text-foreground">
-          คุณต้องการลบผู้ใช้งาน
+          {{ $t('users.deleteTheUser') }}
           <strong class="font-medium text-red-600 dark:text-red-400">{{
             userToDelete.displayName
           }}</strong>
-          ({{ userToDelete.email }}) ใช่หรือไม่?
+          ({{ userToDelete.email }}{{ $t('users.text') }}
         </p>
         <div class="flex justify-end gap-2 pt-2">
           <UButton
-            label="ยกเลิก"
+            :label="$t('users.cancel')"
             color="neutral"
             variant="outline"
             :disabled="isDeletingUser"
             @click="userToDelete = null"
           />
           <UButton
-            label="ลบผู้ใช้งาน"
+            :label="$t('users.deleteUser2')"
             color="error"
             icon="i-lucide-trash-2"
             :loading="isDeletingUser"

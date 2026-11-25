@@ -21,12 +21,12 @@ const props = withDefaults(
     ariaLabel?: string
   }>(),
   {
-    placeholder: '-- กรุณาเลือก --',
-    searchPlaceholder: 'ค้นหา…',
+    placeholder: '',
+    searchPlaceholder: '',
     disabled: false,
     required: false,
     controlClass: '',
-    ariaLabel: 'เลือกรายการ'
+    ariaLabel: ''
   }
 )
 
@@ -66,11 +66,17 @@ const selectedOption = computed(() => {
   )
 })
 
+const { t } = useI18n()
+const searchPlaceholderText = computed(
+  () => props.searchPlaceholder || t('common.searchEllipsis')
+)
+const ariaLabelText = computed(() => props.ariaLabel || t('common.chooseItem'))
+
 const displayLabel = computed(() => {
   if (selectedOption.value) {
     return selectedOption.value.label
   }
-  return props.placeholder
+  return props.placeholder || t('common.pleaseChoose')
 })
 
 const filteredOptions = computed(() => {
@@ -203,7 +209,7 @@ onBeforeUnmount(() => {
       ref="triggerRef"
       type="button"
       :disabled="disabled"
-      :aria-label="ariaLabel"
+      :aria-label="ariaLabelText"
       :aria-expanded="isOpen"
       class="w-full rounded-lg border border-default bg-default px-3 py-2 text-xs text-highlighted flex items-center justify-between gap-2 text-left focus:outline-none focus:ring-1 focus:ring-primary transition-all select-none"
       :class="[
@@ -280,16 +286,16 @@ onBeforeUnmount(() => {
             <input
               ref="searchInputRef"
               v-model="search"
-              :aria-label="`${ariaLabel} ค้นหา`"
+              :aria-label="$t('common.searchIn', { p0: ariaLabelText })"
               type="search"
-              :placeholder="searchPlaceholder"
+              :placeholder="searchPlaceholderText"
               class="w-full rounded-lg border border-default bg-default pl-8 pr-7 py-1.5 text-xs text-highlighted placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <button
               v-if="search"
               type="button"
               class="absolute right-2 text-muted hover:text-highlighted p-0.5 rounded"
-              :aria-label="`ล้างการค้นหา: ${ariaLabel}`"
+              :aria-label="$t('common.clearSearchFor', { p0: ariaLabelText })"
               @click="clearSearch"
             >
               <UIcon name="i-lucide-x" class="size-3.5" />
@@ -304,7 +310,7 @@ onBeforeUnmount(() => {
             v-if="!filteredOptions.length"
             class="py-6 text-center text-muted text-xs"
           >
-            ไม่พบข้อมูลที่ค้นหา
+            {{ $t('components.noMatchesFound') }}
           </div>
 
           <template v-else>
@@ -389,8 +395,10 @@ onBeforeUnmount(() => {
         <div
           class="flex items-center justify-between border-t border-default bg-muted/10 px-3 py-1.5 text-[11px] text-muted"
         >
-          <span>{{ filteredOptions.length }} รายการ</span>
-          <span v-if="search" class="text-[11px] text-primary">กำลังกรอง</span>
+          <span>{{ filteredOptions.length }} {{ $t('components.items') }}</span>
+          <span v-if="search" class="text-[11px] text-primary">{{
+            $t('components.filtering')
+          }}</span>
         </div>
       </div>
     </Transition>

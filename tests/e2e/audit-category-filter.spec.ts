@@ -27,7 +27,9 @@ test('audit action filter queries all pages and displays filtered total', async 
   })
   await page.goto('/app/audit')
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'หมวด Action', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'ประเภทการกระทำ', exact: true })
+    .click()
   await page.getByRole('button', { name: 'คำขอ DELETE', exact: true }).click()
   await expect(
     page.getByText('DELETE /api/v2/organizations/qa', { exact: true })

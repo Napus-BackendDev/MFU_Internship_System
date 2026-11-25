@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useI18n()
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface Province {
@@ -44,6 +45,21 @@ const REGIONS = [
   'ภาคตะวันออก',
   'ภาคตะวันตก'
 ] as const
+
+// Region names are stored in Thai; English mode only changes how they read.
+const REGION_EN: Readonly<Record<string, string>> = {
+  ภาคเหนือ: 'Northern',
+  ภาคกลาง: 'Central',
+  ภาคตะวันออกเฉียงเหนือ: 'Northeastern',
+  ภาคใต้: 'Southern',
+  ภาคตะวันออก: 'Eastern',
+  ภาคตะวันตก: 'Western',
+  ต่างประเทศ: 'Overseas'
+}
+const { locale: uiLocale } = useI18n()
+function regionLabel(region: string): string {
+  return uiLocale.value === 'en' ? (REGION_EN[region] ?? region) : region
+}
 
 interface ProvinceResponse {
   items: Province[]
@@ -213,8 +229,8 @@ async function handleSaveProvince() {
     !provinceForm.value.nameEn.trim()
   ) {
     toast.add({
-      title: 'กรุณากรอกข้อมูลให้ครบถ้วน',
-      description: 'โปรดระบุรหัสจังหวัด, ชื่อภาษาไทย และชื่อภาษาอังกฤษ',
+      title: t('settingsgeneral.pleaseFillInAllFields'),
+      description: t('settingsgeneral.pleaseEnterTheProvinceCodeThai'),
       color: 'error'
     })
     return
@@ -228,8 +244,10 @@ async function handleSaveProvince() {
         body: provinceForm.value
       })
       toast.add({
-        title: 'แก้ไขข้อมูลสำเร็จ',
-        description: `อัปเดตข้อมูลจังหวัด ${provinceForm.value.nameTh} เรียบร้อยแล้ว`,
+        title: t('settingsgeneral.saved'),
+        description: t('settingsgeneral.updatedTheProvinceP0', {
+          p0: provinceForm.value.nameTh
+        }),
         color: 'success'
       })
     } else {
@@ -238,8 +256,10 @@ async function handleSaveProvince() {
         body: provinceForm.value
       })
       toast.add({
-        title: 'เพิ่มจังหวัดสำเร็จ',
-        description: `เพิ่มจังหวัด ${provinceForm.value.nameTh} เข้าสู่ระบบแล้ว`,
+        title: t('settingsgeneral.provinceAdded'),
+        description: t('settingsgeneral.addedTheProvinceP0', {
+          p0: provinceForm.value.nameTh
+        }),
         color: 'success'
       })
     }
@@ -247,9 +267,10 @@ async function handleSaveProvince() {
     isProvinceModalOpen.value = false
     await refreshProvinces()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการบันทึก'
+    const msg =
+      err instanceof Error ? err.message : t('settingsgeneral.couldNotSave')
     toast.add({
-      title: 'บันทึกไม่สำเร็จ',
+      title: t('settingsgeneral.saveFailed'),
       description: msg,
       color: 'error'
     })
@@ -267,15 +288,21 @@ async function toggleProvinceStatus(province: Province) {
       body: { status: newStatus }
     })
     toast.add({
-      title: 'เปลี่ยนสถานะสำเร็จ',
-      description: `จังหวัด ${province.nameTh} เปลี่ยนเป็น ${newStatus === 'active' ? 'เปิดใช้งาน' : 'ระงับการใช้งาน'}`,
+      title: t('settingsgeneral.statusChanged'),
+      description:
+        newStatus === 'active'
+          ? t('settingsgeneral.p0IsNowActive', { p0: province.nameTh })
+          : t('settingsgeneral.p0IsNowInactive', { p0: province.nameTh }),
       color: 'success'
     })
     await refreshProvinces()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'ไม่สามารถเปลี่ยนสถานะได้'
+    const msg =
+      err instanceof Error
+        ? err.message
+        : t('settingsgeneral.couldNotChangeTheStatus')
     toast.add({
-      title: 'เกิดข้อผิดพลาด',
+      title: t('settingsgeneral.somethingWentWrong'),
       description: msg,
       color: 'error'
     })
@@ -286,7 +313,9 @@ async function handleDeleteProvince(province: Province) {
   if (!canManage.value || provincesPending.value || provincesError.value) return
   if (
     !confirm(
-      `เลิกใช้งานจังหวัด "${province.nameTh}" ใช่หรือไม่? ข้อมูลเดิมจะยังอยู่ และเปิดใช้งานใหม่ได้`
+      t('settingsgeneral.stopUsingTheProvinceP0Existing', {
+        p0: province.nameTh
+      })
     )
   ) {
     return
@@ -297,15 +326,18 @@ async function handleDeleteProvince(province: Province) {
       method: 'DELETE'
     })
     toast.add({
-      title: 'ลบข้อมูลสำเร็จ',
-      description: `เก็บจังหวัด ${province.nameTh} ไว้โดยไม่ลบข้อมูลอ้างอิง`,
+      title: t('settingsgeneral.removed'),
+      description: t('settingsgeneral.keptP0WithoutDeletingReferencedData', {
+        p0: province.nameTh
+      }),
       color: 'success'
     })
     await refreshProvinces()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'ไม่สามารถลบข้อมูลได้'
+    const msg =
+      err instanceof Error ? err.message : t('settingsgeneral.couldNotRemove')
     toast.add({
-      title: 'ลบไม่สำเร็จ',
+      title: t('settingsgeneral.removeFailed'),
       description: msg,
       color: 'error'
     })
@@ -316,11 +348,7 @@ async function handleDeleteProvince(province: Province) {
 const isResetting = ref(false)
 async function handleResetProvinces() {
   if (!canManage.value || provincesPending.value || provincesError.value) return
-  if (
-    !confirm(
-      'คุณต้องการรีเซ็ตข้อมูลจังหวัดทั้งหมดกลับเป็น 77 จังหวัดมาตรฐานของประเทศไทยใช่หรือไม่?'
-    )
-  ) {
+  if (!confirm(t('settingsgeneral.resetAllProvincesToThailandS'))) {
     return
   }
 
@@ -328,15 +356,16 @@ async function handleResetProvinces() {
   try {
     await api('/system-settings/provinces/reset', { method: 'POST' })
     toast.add({
-      title: 'รีเซ็ตข้อมูลสำเร็จ',
-      description: 'กู้คืนข้อมูล 77 จังหวัดมาตรฐานของประเทศไทยเรียบร้อยแล้ว',
+      title: t('settingsgeneral.resetComplete'),
+      description: t('settingsgeneral.restoredThailandSStandard77Provinces'),
       color: 'success'
     })
     await refreshProvinces()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'ไม่สามารถรีเซ็ตได้'
+    const msg =
+      err instanceof Error ? err.message : t('settingsgeneral.couldNotReset')
     toast.add({
-      title: 'รีเซ็ตไม่สำเร็จ',
+      title: t('settingsgeneral.resetFailed'),
       description: msg,
       color: 'error'
     })
@@ -361,8 +390,8 @@ function addCompanyType() {
   if (!val) return
   if (companyTypesList.value.includes(val)) {
     toast.add({
-      title: 'มีรายการนี้อยู่แล้ว',
-      description: `"${val}" มีอยู่ในรายการแล้ว`,
+      title: t('settingsgeneral.alreadyInTheList'),
+      description: t('settingsgeneral.p0IsAlreadyInTheList', { p0: val }),
       color: 'warning'
     })
     return
@@ -388,15 +417,16 @@ async function handleSaveCompanyTypes() {
       }
     })
     toast.add({
-      title: 'บันทึกประเภทสถานประกอบการสำเร็จ',
-      description: 'อัปเดตรายการประเภทสถานประกอบการเรียบร้อยแล้ว',
+      title: t('settingsgeneral.organizationTypesSaved'),
+      description: t('settingsgeneral.theListOfOrganizationTypesWas'),
       color: 'success'
     })
     await refreshConfig()
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการบันทึก'
+    const msg =
+      err instanceof Error ? err.message : t('settingsgeneral.couldNotSave')
     toast.add({
-      title: 'บันทึกไม่สำเร็จ',
+      title: t('settingsgeneral.saveFailed'),
       description: msg,
       color: 'error'
     })
@@ -413,10 +443,14 @@ async function handleSaveCompanyTypes() {
       class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
     >
       <div>
-        <p class="mfu-eyebrow">การกำหนดค่าระบบและข้อมูลพื้นฐาน (Master Data)</p>
-        <h1 class="mt-2 text-3xl font-bold text-highlighted">ตั้งค่าระบบ</h1>
+        <p class="mfu-eyebrow">
+          {{ $t('settingsgeneral.systemSettingsAndReferenceData') }}
+        </p>
+        <h1 class="mt-2 text-3xl font-bold text-highlighted">
+          {{ $t('settingsgeneral.systemSettings') }}
+        </h1>
         <p class="mt-1 text-xs text-muted">
-          จัดการข้อมูลจังหวัด (Provinces) และประเภทสถานประกอบการ (Company Types)
+          {{ $t('settingsgeneral.manageProvincesAndOrganizationTypes') }}
         </p>
       </div>
 
@@ -426,7 +460,7 @@ async function handleSaveCompanyTypes() {
           :disabled="provincesPending || Boolean(provincesError)"
           color="neutral"
           icon="i-lucide-rotate-ccw"
-          label="รีเซ็ต 77 จังหวัด"
+          :label="$t('settingsgeneral.resetTo77Provinces')"
           size="md"
           variant="outline"
           :loading="isResetting"
@@ -437,7 +471,7 @@ async function handleSaveCompanyTypes() {
           :disabled="provincesPending || Boolean(provincesError)"
           color="primary"
           icon="i-lucide-plus"
-          label="เพิ่มจังหวัดใหม่"
+          :label="$t('settingsgeneral.addProvince')"
           size="md"
           @click="openCreateProvinceModal"
         />
@@ -445,7 +479,7 @@ async function handleSaveCompanyTypes() {
           v-if="activeTab === 'companyTypes'"
           color="primary"
           icon="i-lucide-save"
-          label="บันทึกประเภทสถานประกอบการ"
+          :label="$t('settingsgeneral.saveOrganizationTypes')"
           size="md"
           :loading="isSavingCompanyTypes"
           :disabled="!canEditCompanyTypes"
@@ -466,7 +500,7 @@ async function handleSaveCompanyTypes() {
         @click="activeTab = 'provinces'"
       >
         <UIcon name="i-lucide-map-pin" class="size-4" />
-        <span>จังหวัด (Provinces)</span>
+        <span>{{ $t('settingsgeneral.provinces2') }}</span>
         <UBadge :label="String(totalProvinces)" size="xs" variant="subtle" />
       </button>
 
@@ -480,7 +514,7 @@ async function handleSaveCompanyTypes() {
         @click="activeTab = 'companyTypes'"
       >
         <UIcon name="i-lucide-tag" class="size-4" />
-        <span>ประเภทสถานประกอบการ (Company Types)</span>
+        <span>{{ $t('settingsgeneral.organizationTypes') }}</span>
         <UBadge
           :label="String(companyTypesList.length)"
           size="xs"
@@ -496,11 +530,13 @@ async function handleSaveCompanyTypes() {
       <UAlert
         v-if="provincesError"
         color="error"
-        title="โหลดข้อมูลจังหวัดไม่สำเร็จ"
-        description="ลองโหลดข้อมูลใหม่ ข้อมูลที่บันทึกไว้ยังไม่ถูกเปลี่ยนแปลง"
+        :title="$t('settingsgeneral.couldNotLoadProvinces')"
+        :description="$t('settingsgeneral.tryReloadingSavedDataHasNot')"
       >
         <template #actions
-          ><UButton label="ลองโหลดจังหวัดใหม่" @click="refreshProvinces()"
+          ><UButton
+            :label="$t('settingsgeneral.reloadProvinces')"
+            @click="refreshProvinces()"
         /></template>
       </UAlert>
       <!-- Stats Overview Cards -->
@@ -508,7 +544,9 @@ async function handleSaveCompanyTypes() {
         <UCard class="border-l-4 border-l-primary">
           <div class="flex items-center justify-between">
             <div>
-              <p class="text-xs text-muted">จังหวัดทั้งหมด</p>
+              <p class="text-xs text-muted">
+                {{ $t('settingsgeneral.allProvinces') }}
+              </p>
               <p class="text-2xl font-bold font-mono text-highlighted mt-1">
                 {{ totalProvinces }}
               </p>
@@ -520,7 +558,9 @@ async function handleSaveCompanyTypes() {
         <UCard class="border-l-4 border-l-emerald-500">
           <div class="flex items-center justify-between">
             <div>
-              <p class="text-xs text-muted">เปิดใช้งาน</p>
+              <p class="text-xs text-muted">
+                {{ $t('settingsgeneral.active2') }}
+              </p>
               <p
                 class="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1"
               >
@@ -537,7 +577,9 @@ async function handleSaveCompanyTypes() {
         <UCard class="border-l-4 border-l-rose-500">
           <div class="flex items-center justify-between">
             <div>
-              <p class="text-xs text-muted">ระงับใช้งาน</p>
+              <p class="text-xs text-muted">
+                {{ $t('settingsgeneral.inactive2') }}
+              </p>
               <p
                 class="text-2xl font-bold font-mono text-rose-600 dark:text-rose-400 mt-1"
               >
@@ -551,11 +593,13 @@ async function handleSaveCompanyTypes() {
         <UCard class="border-l-4 border-l-blue-500">
           <div class="flex items-center justify-between">
             <div>
-              <p class="text-xs text-muted">ครอบคลุมภูมิภาค</p>
+              <p class="text-xs text-muted">
+                {{ $t('settingsgeneral.regionsCovered') }}
+              </p>
               <p
                 class="text-2xl font-bold font-mono text-blue-600 dark:text-blue-400 mt-1"
               >
-                6 ภาค
+                {{ $t('settingsgeneral.n6Regions') }}
               </p>
             </div>
             <UIcon name="i-lucide-globe" class="size-8 text-blue-500/30" />
@@ -568,10 +612,10 @@ async function handleSaveCompanyTypes() {
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
           <UInput
             v-model="search"
-            aria-label="ค้นหาจังหวัด"
+            :aria-label="$t('settingsgeneral.searchProvinces')"
             class="flex-1"
             icon="i-lucide-search"
-            placeholder="ค้นหาชื่อจังหวัด (ไทย, English) หรือรหัส..."
+            :placeholder="$t('settingsgeneral.searchProvinceNameThaiEnglishOr')"
             size="md"
             @keyup.enter="() => refreshProvinces()"
           />
@@ -579,29 +623,37 @@ async function handleSaveCompanyTypes() {
           <div class="flex items-center gap-2">
             <select
               v-model="selectedRegion"
-              aria-label="กรองภูมิภาค"
+              :aria-label="$t('settingsgeneral.filterByRegion')"
               class="h-9 rounded-lg border border-default bg-default px-3 text-xs text-highlighted focus:border-primary focus:outline-none"
             >
-              <option value="all">ทุกภูมิภาค (All Regions)</option>
+              <option value="all">
+                {{ $t('settingsgeneral.allRegions') }}
+              </option>
               <option v-for="r in REGIONS" :key="r" :value="r">
-                {{ r }}
+                {{ regionLabel(r) }}
               </option>
             </select>
 
             <select
               v-model="selectedStatus"
-              aria-label="กรองสถานะจังหวัด"
+              :aria-label="$t('settingsgeneral.filterByStatus')"
               class="h-9 rounded-lg border border-default bg-default px-3 text-xs text-highlighted focus:border-primary focus:outline-none"
             >
-              <option value="all">ทุกสถานะ (All Statuses)</option>
-              <option value="active">เปิดใช้งาน (Active)</option>
-              <option value="inactive">ระงับใช้งาน (Inactive)</option>
+              <option value="all">
+                {{ $t('settingsgeneral.allStatuses') }}
+              </option>
+              <option value="active">
+                {{ $t('settingsgeneral.active2') }}
+              </option>
+              <option value="inactive">
+                {{ $t('settingsgeneral.inactive2') }}
+              </option>
             </select>
 
             <UButton
               color="primary"
               icon="i-lucide-search"
-              label="ค้นหา"
+              :label="$t('settingsgeneral.search')"
               size="md"
               :loading="provincesPending"
               @click="() => refreshProvinces()"
@@ -617,15 +669,17 @@ async function handleSaveCompanyTypes() {
             <thead>
               <tr>
                 <th class="w-12 text-center">#</th>
-                <th class="w-24">รหัส</th>
-                <th>ชื่อจังหวัด (ภาษาไทย)</th>
-                <th>Province Name (English)</th>
-                <th class="w-44">ภูมิภาค</th>
-                <th class="w-28 text-center">สถานะ</th>
+                <th class="w-24">{{ $t('settingsgeneral.code') }}</th>
+                <th>{{ $t('settingsgeneral.thaiName') }}</th>
+                <th>{{ $t('settingsgeneral.englishName') }}</th>
+                <th class="w-44">{{ $t('settingsgeneral.region') }}</th>
+                <th class="w-28 text-center">
+                  {{ $t('settingsgeneral.status') }}
+                </th>
                 <th
                   class="w-28 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
                 >
-                  การจัดการ
+                  {{ $t('settingsgeneral.actions') }}
                 </th>
               </tr>
             </thead>
@@ -655,7 +709,7 @@ async function handleSaveCompanyTypes() {
                     <UBadge
                       v-if="province.isCustom"
                       color="secondary"
-                      label="Custom"
+                      :label="$t('settingsgeneral.custom')"
                       size="xs"
                       variant="subtle"
                     />
@@ -669,7 +723,7 @@ async function handleSaveCompanyTypes() {
                 <td>
                   <UBadge
                     :color="getRegionBadgeColor(province.region)"
-                    :label="province.region"
+                    :label="regionLabel(province.region)"
                     size="sm"
                     variant="subtle"
                   />
@@ -678,7 +732,7 @@ async function handleSaveCompanyTypes() {
                 <td class="text-center">
                   <button
                     class="cursor-pointer transition-opacity hover:opacity-80"
-                    title="คลิกเพื่อสลับสถานะ"
+                    :title="$t('settingsgeneral.clickToChangeTheStatus')"
                     :disabled="!canManage || Boolean(provincesError)"
                     @click="toggleProvinceStatus(province)"
                   >
@@ -686,7 +740,11 @@ async function handleSaveCompanyTypes() {
                       :color="
                         province.status === 'active' ? 'success' : 'neutral'
                       "
-                      :label="province.status === 'active' ? 'ใช้งาน' : 'ระงับ'"
+                      :label="
+                        province.status === 'active'
+                          ? $t('settingsgeneral.active')
+                          : $t('settingsgeneral.inactive')
+                      "
                       size="sm"
                       variant="subtle"
                     />
@@ -702,7 +760,7 @@ async function handleSaveCompanyTypes() {
                       icon="i-lucide-pencil"
                       size="xs"
                       variant="ghost"
-                      title="แก้ไขจังหวัด"
+                      :title="$t('settingsgeneral.editProvince')"
                       class="!rounded-full size-7 p-0 flex items-center justify-center cursor-pointer hover:bg-muted/60"
                       :disabled="!canManage || Boolean(provincesError)"
                       @click="openEditProvinceModal(province)"
@@ -713,7 +771,7 @@ async function handleSaveCompanyTypes() {
                       icon="i-lucide-trash-2"
                       size="xs"
                       variant="ghost"
-                      title="ลบจังหวัด"
+                      :title="$t('settingsgeneral.removeProvince')"
                       class="!rounded-full size-7 p-0 flex items-center justify-center cursor-pointer hover:bg-red-500/10"
                       :disabled="!canManage || Boolean(provincesError)"
                       @click="handleDeleteProvince(province)"
@@ -734,10 +792,11 @@ async function handleSaveCompanyTypes() {
                     name="i-lucide-map-pin"
                     class="mx-auto mb-2 size-8 text-muted"
                   />
-                  <p class="font-medium">ไม่พบข้อมูลจังหวัดตามเงื่อนไข</p>
+                  <p class="font-medium">
+                    {{ $t('settingsgeneral.noProvincesMatchTheFilters') }}
+                  </p>
                   <p class="text-xs text-muted">
-                    คลิกปุ่ม &quot;รีเซ็ต 77 จังหวัด&quot;
-                    เพื่อกู้คืนข้อมูลเริ่มต้น
+                    {{ $t('settingsgeneral.clickResetTo77ProvincesTo') }}
                   </p>
                 </td>
               </tr>
@@ -749,7 +808,7 @@ async function handleSaveCompanyTypes() {
           v-model:page="page"
           v-model:page-size="pageSize"
           :total="provincesData?.items?.length ?? 0"
-          items-name="จังหวัด"
+          :items-name="$t('settingsgeneral.provinces')"
         />
       </UCard>
     </div>
@@ -761,12 +820,12 @@ async function handleSaveCompanyTypes() {
       <UAlert
         v-if="configError"
         color="error"
-        title="โหลดประเภทสถานประกอบการไม่สำเร็จ"
-        description="ลองโหลดข้อมูลใหม่ก่อนแก้ไขหรือบันทึก"
+        :title="$t('settingsgeneral.couldNotLoadOrganizationTypes')"
+        :description="$t('settingsgeneral.reloadBeforeEditingOrSaving')"
       >
         <template #actions
           ><UButton
-            label="ลองโหลดประเภทสถานประกอบการใหม่"
+            :label="$t('settingsgeneral.reloadOrganizationTypes')"
             @click="refreshConfig()"
         /></template>
       </UAlert>
@@ -775,14 +834,16 @@ async function handleSaveCompanyTypes() {
           <div class="flex items-center justify-between">
             <div>
               <h2 class="text-base font-bold text-highlighted">
-                ประเภทสถานประกอบการและหน่วยงาน (Company Types)
+                {{ $t('settingsgeneral.organizationTypes2') }}
               </h2>
               <p class="text-xs text-muted">
-                กำหนดประเภทของหน่วยงานที่เปิดรับนักศึกษาเข้าฝึกงานหรือปฏิบัติสหกิจศึกษา
+                {{ $t('settingsgeneral.setTheTypesOfOrganizationsThat') }}
               </p>
             </div>
             <UBadge
-              :label="`${companyTypesList.length} ประเภท`"
+              :label="
+                $t('settingsgeneral.p0Types', { p0: companyTypesList.length })
+              "
               size="md"
               variant="subtle"
             />
@@ -794,18 +855,18 @@ async function handleSaveCompanyTypes() {
           <div class="flex gap-2">
             <UInput
               v-model="newCompanyType"
-              aria-label="ประเภทสถานประกอบการใหม่"
+              :aria-label="$t('settingsgeneral.newOrganizationType')"
               :disabled="!canEditCompanyTypes"
               class="flex-1"
               icon="i-lucide-tag"
-              placeholder="ระบุประเภทสถานประกอบการ เช่น บริษัทเอกชน (Private Company)..."
+              :placeholder="$t('settingsgeneral.enterAnOrganizationTypeEG')"
               size="md"
               @keyup.enter="addCompanyType"
             />
             <UButton
               color="primary"
               icon="i-lucide-plus"
-              label="เพิ่มประเภท"
+              :label="$t('settingsgeneral.addType')"
               :disabled="!canEditCompanyTypes"
               size="md"
               @click="addCompanyType"
@@ -817,7 +878,7 @@ async function handleSaveCompanyTypes() {
             <h3
               class="text-xs font-semibold text-highlighted uppercase tracking-wider"
             >
-              รายการประเภทปัจจุบัน
+              {{ $t('settingsgeneral.currentTypes') }}
             </h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div
@@ -840,8 +901,8 @@ async function handleSaveCompanyTypes() {
                   icon="i-lucide-x"
                   size="xs"
                   variant="ghost"
-                  title="ลบประเภทนี้"
-                  :aria-label="`ลบประเภท ${type}`"
+                  :title="$t('settingsgeneral.removeThisType')"
+                  :aria-label="$t('settingsgeneral.removeTypeP0', { p0: type })"
                   :disabled="!canEditCompanyTypes"
                   class="!rounded-full size-7 p-0 flex items-center justify-center cursor-pointer hover:bg-red-500/10"
                   @click="removeCompanyType(idx)"
@@ -857,7 +918,7 @@ async function handleSaveCompanyTypes() {
             <UButton
               color="primary"
               icon="i-lucide-save"
-              label="บันทึกประเภทสถานประกอบการ"
+              :label="$t('settingsgeneral.saveOrganizationTypes')"
               size="md"
               :loading="isSavingCompanyTypes"
               :disabled="!canEditCompanyTypes"
@@ -874,7 +935,7 @@ async function handleSaveCompanyTypes() {
     <AppModal
       v-if="isProvinceModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('settingsgeneral.manageData')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -903,16 +964,18 @@ async function handleSaveCompanyTypes() {
             <div>
               <h2 class="text-lg font-bold text-highlighted">
                 {{
-                  editingProvinceId ? 'แก้ไขข้อมูลจังหวัด' : 'เพิ่มจังหวัดใหม่'
+                  editingProvinceId
+                    ? $t('settingsgeneral.editProvince2')
+                    : $t('settingsgeneral.addProvince')
                 }}
               </h2>
               <p class="text-xs text-muted">
-                กำหนดรหัส ชื่อภาษาไทย/อังกฤษ และภูมิภาคของจังหวัด
+                {{ $t('settingsgeneral.setTheCodeThaiEnglishNames') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('settingsgeneral.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -924,11 +987,12 @@ async function handleSaveCompanyTypes() {
         <form class="space-y-4" @submit.prevent="handleSaveProvince">
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1">
-              รหัสจังหวัด (Province Code) <span class="text-rose-500">*</span>
+              {{ $t('settingsgeneral.provinceCode') }}
+              <span class="text-rose-500">*</span>
             </label>
             <UInput
               v-model="provinceForm.code"
-              placeholder="เช่น TH-57, CRI, TH-10"
+              :placeholder="$t('settingsgeneral.eGTh57CriTh')"
               size="md"
               required
             />
@@ -937,22 +1001,24 @@ async function handleSaveCompanyTypes() {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                ชื่อจังหวัด (ภาษาไทย) <span class="text-rose-500">*</span>
+                {{ $t('settingsgeneral.thaiName') }}
+                <span class="text-rose-500">*</span>
               </label>
               <UInput
                 v-model="provinceForm.nameTh"
-                placeholder="เช่น เชียงราย"
+                :placeholder="$t('settingsgeneral.eG')"
                 size="md"
                 required
               />
             </div>
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                Province Name (English) <span class="text-rose-500">*</span>
+                {{ $t('settingsgeneral.englishName') }}
+                <span class="text-rose-500">*</span>
               </label>
               <UInput
                 v-model="provinceForm.nameEn"
-                placeholder="เช่น Chiang Rai"
+                :placeholder="$t('settingsgeneral.eGChiangRai')"
                 size="md"
                 required
               />
@@ -962,29 +1028,35 @@ async function handleSaveCompanyTypes() {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                ภูมิภาค (Region)
+                {{ $t('settingsgeneral.region') }}
               </label>
               <select
                 v-model="provinceForm.region"
                 class="w-full h-10 rounded-lg border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none"
               >
                 <option v-for="r in REGIONS" :key="r" :value="r">
-                  {{ r }}
+                  {{ regionLabel(r) }}
                 </option>
-                <option value="ต่างประเทศ">ต่างประเทศ (Overseas)</option>
+                <option value="ต่างประเทศ">
+                  {{ $t('settingsgeneral.overseas') }}
+                </option>
               </select>
             </div>
 
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                สถานะ (Status)
+                {{ $t('settingsgeneral.status') }}
               </label>
               <select
                 v-model="provinceForm.status"
                 class="w-full h-10 rounded-lg border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none"
               >
-                <option value="active">เปิดใช้งาน (Active)</option>
-                <option value="inactive">ระงับใช้งาน (Inactive)</option>
+                <option value="active">
+                  {{ $t('settingsgeneral.active2') }}
+                </option>
+                <option value="inactive">
+                  {{ $t('settingsgeneral.inactive2') }}
+                </option>
               </select>
             </div>
           </div>
@@ -994,14 +1066,18 @@ async function handleSaveCompanyTypes() {
           >
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('settingsgeneral.cancel')"
               variant="outline"
               @click="isProvinceModalOpen = false"
             />
             <UButton
               color="primary"
               icon="i-lucide-save"
-              :label="editingProvinceId ? 'บันทึกการแก้ไข' : 'เพิ่มจังหวัด'"
+              :label="
+                editingProvinceId
+                  ? $t('settingsgeneral.saveChanges')
+                  : $t('settingsgeneral.addProvince2')
+              "
               :loading="isSubmittingProvince"
               type="submit"
             />

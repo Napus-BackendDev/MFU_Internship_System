@@ -20,7 +20,7 @@
             </span>
           </span>
         </NuxtLink>
-        <ColorModeButton />
+        <LanguageSwitcher />
       </UContainer>
     </header>
     <main id="main-content"><slot /></main>

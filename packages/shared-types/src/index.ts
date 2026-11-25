@@ -203,3 +203,20 @@ export interface HealthStatus {
   readonly timestamp: string
   readonly version: string
 }
+
+const EVALUATION_SECTION_ORDER: Readonly<Record<string, number>> = {
+  general: 0,
+  special: 1,
+  suggestion: 2
+}
+
+/** Keeps evaluator-facing sections ordered: Soft Skill -> Hard Skill -> Suggestion. */
+export function sortEvaluationSections<
+  T extends { readonly category?: string; readonly schoolId?: string }
+>(sections: readonly T[]): T[] {
+  const rank = (s: T): number =>
+    EVALUATION_SECTION_ORDER[
+      s.category ?? (s.schoolId ? 'special' : 'general')
+    ] ?? 1
+  return [...sections].sort((a, b) => rank(a) - rank(b))
+}

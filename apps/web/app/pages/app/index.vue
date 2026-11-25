@@ -20,6 +20,9 @@ import {
   type StudentGeneratedDocument
 } from '~/utils/student-documents'
 
+const { t } = useI18n()
+const { localized, dateLocale, messageLocale } = useLocalizedText()
+
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface Overview {
@@ -174,10 +177,10 @@ const documentTemplateAvailability = ref<
   transcript: { status: 'idle' }
 })
 const certificateDocumentState = computed(() =>
-  getStudentDocumentState(studentDocs.value, 'certificate')
+  getStudentDocumentState(studentDocs.value, 'certificate', messageLocale.value)
 )
 const transcriptDocumentState = computed(() =>
-  getStudentDocumentState(studentDocs.value, 'transcript')
+  getStudentDocumentState(studentDocs.value, 'transcript', messageLocale.value)
 )
 const certificateSourceDocument = computed(() =>
   documentSource.value
@@ -381,8 +384,9 @@ async function loadStudentData(): Promise<void> {
       const source = completedPlacementCandidates[0]
       if (!source) throw new Error('DOCUMENT_PLACEMENT_REQUIRED')
       if (source.assignments.length > 50) {
-        documentSourceUnavailableReason.value =
-          'ผลประเมินในรอบนี้เกินจำนวนที่ระบบออกเอกสารได้ กรุณาติดต่อเจ้าหน้าที่ตรวจสอบ'
+        documentSourceUnavailableReason.value = t(
+          'dashboard.thisCycleHasMoreEvaluationsThan'
+        )
       } else {
         try {
           const evaluations = await Promise.all(
@@ -414,16 +418,19 @@ async function loadStudentData(): Promise<void> {
           }
         } catch (err: unknown) {
           console.error('Failed to resolve document evaluation sources:', err)
-          documentSourceUnavailableReason.value =
-            'ตรวจสอบผลประเมินเพื่อออกเอกสารไม่สำเร็จ กรุณาโหลดข้อมูลใหม่'
+          documentSourceUnavailableReason.value = t(
+            'dashboard.couldNotCheckTheEvaluationsFor'
+          )
         }
       }
     } else if (completedPlacementCandidates.length > 1) {
-      documentSourceUnavailableReason.value =
-        'พบรอบฝึกงานที่จบแล้วและมีผลประเมินหลายรอบ กรุณาติดต่อเจ้าหน้าที่ให้ตรวจสอบก่อนออกเอกสาร'
+      documentSourceUnavailableReason.value = t(
+        'dashboard.severalCompletedInternshipsWithEvaluationsWere'
+      )
     } else {
-      documentSourceUnavailableReason.value =
-        'เอกสารจะออกได้เมื่อสถานประกอบการส่งผลประเมินเรียบร้อยแล้ว'
+      documentSourceUnavailableReason.value = t(
+        'dashboard.documentsCanBeIssuedOnceThe'
+      )
     }
 
     if (
@@ -453,12 +460,12 @@ async function loadStudentData(): Promise<void> {
           []
       } catch (err: unknown) {
         console.error('Failed to load evaluation record:', err)
-        studentDataError.value = 'ไม่สามารถโหลดผลประเมินได้'
+        studentDataError.value = t('dashboard.couldNotLoadTheEvaluationResults')
       }
     }
   } catch (err: unknown) {
     console.error('loadStudentData failed:', err)
-    studentDataError.value = 'ไม่สามารถโหลดข้อมูลนักศึกษาได้ กรุณาลองใหม่'
+    studentDataError.value = t('dashboard.couldNotLoadStudentDataPlease')
   } finally {
     studentDataLoading.value = false
   }
@@ -477,53 +484,14 @@ function refreshAllAdmin(): void {
   void loadAdminDirectoryData()
 }
 
-const isStaff = computed(() =>
-  Boolean(auth.actor?.roles.includes('internshipStaff'))
-)
-const staffWizardOpen = ref(false)
-const studentWizardOpen = ref(false)
-
-function checkStaffFirstTimeWizard(): void {
-  // Staff setup wizard disabled per user request
-}
-
-function checkStudentFirstTimeWizard(): void {
-  if (import.meta.client && isStudent.value && auth.actor?.id) {
-    const key = `student_wizard_${auth.actor.id}`
-    const hasCompleted = localStorage.getItem(key)
-    if (!hasCompleted) {
-      studentWizardOpen.value = true
-    }
-  }
-}
-
-function onStaffWizardCompleted(): void {
-  refreshAllAdmin()
-}
-
 onMounted(() => {
-  if (isStudent.value) {
-    void loadStudentData()
-    checkStudentFirstTimeWizard()
-  } else {
-    void loadAdminDirectoryData()
-    if (isStaff.value) {
-      checkStaffFirstTimeWizard()
-    }
-  }
+  if (isStudent.value) void loadStudentData()
+  else void loadAdminDirectoryData()
 })
 
 watch(isStudent, (val) => {
-  if (val) {
-    void loadStudentData()
-    checkStudentFirstTimeWizard()
-  } else {
-    void loadAdminDirectoryData()
-  }
-})
-
-watch(isStaff, (val) => {
-  if (val) checkStaffFirstTimeWizard()
+  if (val) void loadStudentData()
+  else void loadAdminDirectoryData()
 })
 
 watch([downloadModalOpen, documentSource], ([isOpen, source]) => {
@@ -537,6 +505,7 @@ interface CohortMean {
   readonly hardSkillMean?: number | null
   readonly softSkillMean?: number | null
   readonly scaleMax?: number | null
+  readonly unavailableReason?: 'error'
 }
 
 const cohortMean = ref<CohortMean | null>(null)
@@ -544,7 +513,11 @@ async function loadCohortMean(): Promise<void> {
   try {
     cohortMean.value = await api<CohortMean>('/evaluations/cohort-mean')
   } catch {
-    cohortMean.value = { available: false, cohortSize: 0 }
+    cohortMean.value = {
+      available: false,
+      cohortSize: 0,
+      unavailableReason: 'error'
+    }
   }
 }
 watch(
@@ -657,8 +630,8 @@ const softSkillSubSections = computed<SkillSubSection[]>(() => {
   return studentEvaluationView.value.softSkillQuestions.map((question) => {
     return {
       id: question.id,
-      title: question.label.th,
-      titleEn: question.label.en,
+      title: localized(question.label),
+      titleEn: '',
       score: question.score,
       maxScore: question.scaleMax,
       icon: getSoftSkillIcon(question.id)
@@ -671,8 +644,8 @@ const hardSkillSubSections = computed<SkillSubSection[]>(() => {
   return studentEvaluationView.value.hardSkillQuestions.map((question) => {
     return {
       id: question.id,
-      title: question.label.th,
-      titleEn: question.label.en,
+      title: localized(question.label),
+      titleEn: '',
       score: question.score,
       maxScore: question.scaleMax,
       icon: getHardSkillIcon(question.id)
@@ -684,8 +657,8 @@ const hardSkillSubSections = computed<SkillSubSection[]>(() => {
 const dynamicSuggestions = computed<SuggestionDetailItem[]>(() => {
   return studentEvaluationView.value.suggestions.map((suggestion) => ({
     id: suggestion.id,
-    title: suggestion.label.th,
-    titleEn: suggestion.label.en,
+    title: localized(suggestion.label),
+    titleEn: '',
     value: suggestion.value ?? '—',
     icon: suggestion.id.toLowerCase().includes('strength')
       ? 'i-lucide-sparkles'
@@ -743,7 +716,7 @@ function formatThaiDate(isoString?: string, fallback: string = '-'): string {
   try {
     const d = new Date(isoString)
     if (isNaN(d.getTime())) return fallback
-    return d.toLocaleDateString('th-TH', {
+    return d.toLocaleDateString(dateLocale.value, {
       day: 'numeric',
       month: 'long',
       year: 'numeric'
@@ -849,9 +822,8 @@ const activeDocContext = computed<TargetStudentDocContext>(() => {
 // Official documents are not issued by a browser-side mock/template.
 function notifyDocumentsUnavailable(): void {
   toast.add({
-    title: 'ระบบออกเอกสารยังไม่พร้อม',
-    description:
-      'เอกสารจะดาวน์โหลดได้เมื่อมีแม่แบบที่อนุมัติและไฟล์ที่ออกจากระบบจริง',
+    title: t('dashboard.documentIssuingIsNotReady'),
+    description: t('dashboard.documentsCanBeDownloadedOnceAn'),
     color: 'warning',
     icon: 'i-lucide-info'
   })
@@ -884,8 +856,7 @@ function _downloadDocumentAsDoc(type: 'certification' | 'referral'): void {
   let docBody = ''
 
   if (type === 'certification') {
-    title =
-      'ใบประกาศนียบัตรรับรองการฝึกงาน (Certificate of Internship Completion)'
+    title = t('dashboard.certificateOfInternshipCompletion')
     filename = `Certification-${doc.studentId}.doc`
     docBody = `
       <div style="border: 4px double #d97706; padding: 40px; text-align: center; font-family: 'TH Sarabun New', 'Sarabun', Tahoma, sans-serif;">
@@ -926,7 +897,7 @@ function _downloadDocumentAsDoc(type: 'certification' | 'referral'): void {
       </div>
     `
   } else {
-    title = 'หนังสือส่งตัวนักศึกษาฝึกงาน (Official Referral Letter)'
+    title = t('dashboard.officialReferralLetter')
     filename = `Referral-Letter-${doc.studentId}.doc`
     docBody = `
       <div style="padding: 40px; font-family: 'TH Sarabun New', 'Sarabun', Tahoma, sans-serif; font-size: 14pt; line-height: 1.6;">
@@ -998,8 +969,8 @@ function _downloadDocumentAsDoc(type: 'certification' | 'referral'): void {
   URL.revokeObjectURL(url)
 
   toast.add({
-    title: 'ดาวน์โหลดไฟล์เอกสารสำเร็จ',
-    description: `ดาวน์โหลด ${filename} เรียบร้อยแล้ว สามารถเปิดด้วย Microsoft Word ได้ทันที`,
+    title: t('dashboard.documentDownloaded'),
+    description: t('dashboard.downloadedP0YouCanOpenIt', { p0: filename }),
     color: 'success',
     icon: 'i-lucide-file-down'
   })
@@ -1042,24 +1013,29 @@ function canRequestDocument(type: StudentDocumentType): boolean {
 }
 
 function documentRequestLabel(type: StudentDocumentType): string {
-  if (activeDocumentGeneration.value === type) return 'กำลังส่งคำขอ'
+  if (activeDocumentGeneration.value === type)
+    return t('dashboard.sendingRequest')
   const existing = documentSourceRecord(type)
   if (existing) {
     return {
-      queued: 'รอจัดทำ PDF',
-      processing: 'กำลังจัดทำ PDF',
-      ready: 'ออกเอกสารแล้ว',
-      failed: 'รอตรวจสอบเอกสาร'
+      queued: t('dashboard.waitingToCreatePdf'),
+      processing: t('dashboard.creatingPdf'),
+      ready: t('dashboard.issued'),
+      failed: t('dashboard.waitingForDocumentCheck')
     }[existing.status]
   }
-  if (hasUnverifiableDocumentSource(type)) return 'ตรวจสอบเอกสารเดิม'
-  if (!documentSource.value) return 'ยังออกไม่ได้'
+  if (hasUnverifiableDocumentSource(type))
+    return t('dashboard.checkExistingDocument')
+  if (!documentSource.value) return t('dashboard.cannotIssueYet')
   const templateState = documentTemplateAvailability.value[type]
   if (templateState.status === 'loading' || templateState.status === 'idle') {
-    return 'กำลังตรวจแม่แบบ'
+    return t('dashboard.checkingTemplate')
   }
-  if (templateState.status !== 'available') return 'แม่แบบยังไม่พร้อม'
-  return documentSource.value ? 'ขอออก PDF' : 'ยังออกไม่ได้'
+  if (templateState.status !== 'available')
+    return t('dashboard.templateNotReady')
+  return documentSource.value
+    ? t('dashboard.requestPdf')
+    : t('dashboard.cannotIssueYet')
 }
 
 function templateAvailabilityFailure(
@@ -1073,25 +1049,24 @@ function templateAvailabilityFailure(
   if (failure.message === 'DOCUMENT_TEMPLATE_UNAVAILABLE') {
     return {
       status: 'unavailable',
-      message: 'ยังไม่มีแม่แบบที่เผยแพร่และพร้อมใช้งานสำหรับเอกสารชนิดนี้'
+      message: t('dashboard.thereIsNoPublishedActiveTemplate')
     }
   }
   if (failure.message === 'DOCUMENT_TEMPLATE_AMBIGUOUS') {
     return {
       status: 'ambiguous',
-      message:
-        'พบแม่แบบที่เผยแพร่หลายแบบ กรุณาติดต่อเจ้าหน้าที่ให้กำหนดแม่แบบหลัก'
+      message: t('dashboard.severalPublishedTemplatesWereFoundPlease')
     }
   }
   if (failure.status === 403 || failure.statusCode === 403) {
     return {
       status: 'error',
-      message: 'บัญชีนี้ไม่มีสิทธิ์ตรวจสอบแม่แบบเอกสาร'
+      message: t('dashboard.thisAccountCannotCheckDocumentTemplates')
     }
   }
   return {
     status: 'error',
-    message: 'ตรวจสอบแม่แบบเอกสารไม่สำเร็จ กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่'
+    message: t('dashboard.couldNotCheckTheDocumentTemplate')
   }
 }
 
@@ -1242,8 +1217,8 @@ async function requestStudentDocument(
       ...studentDocs.value.filter((item) => item.id !== document.id)
     ]
     toast.add({
-      title: 'รับคำขอจัดทำเอกสารแล้ว',
-      description: 'งานเข้าคิวแล้ว สถานะจะเปลี่ยนเมื่อ PDF จัดทำเสร็จ',
+      title: t('dashboard.documentRequestReceived'),
+      description: t('dashboard.queuedTheStatusWillChangeWhen'),
       color: 'success',
       icon: 'i-lucide-clock-3'
     })
@@ -1262,18 +1237,18 @@ async function requestStudentDocument(
     const code = failure.data?.code
     const description =
       code === 'DOCUMENT_TEMPLATE_UNAVAILABLE'
-        ? 'ยังไม่มีแม่แบบที่เผยแพร่และพร้อมใช้งานสำหรับเอกสารชนิดนี้'
+        ? t('dashboard.thereIsNoPublishedActiveTemplate')
         : code === 'DOCUMENT_TEMPLATE_AMBIGUOUS'
-          ? 'พบแม่แบบที่เผยแพร่หลายแบบ กรุณาติดต่อเจ้าหน้าที่ให้กำหนดแม่แบบหลัก'
+          ? t('dashboard.severalPublishedTemplatesWereFoundPlease')
           : code === 'DOCUMENT_COMPLETED_PLACEMENT_REQUIRED'
-            ? 'สถานะรอบฝึกงานยังไม่สมบูรณ์ จึงยังออกเอกสารไม่ได้'
+            ? t('dashboard.theInternshipIsNotCompleteYet')
             : code === 'DOCUMENT_SOURCE_DATA_INCOMPLETE'
-              ? 'ข้อมูลนักศึกษา หลักสูตร สถานประกอบการ หรือภาคเรียนยังไม่ครบ'
+              ? t('dashboard.studentProgramOrganizationOrTermDetails')
               : status === 429
-                ? 'ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่'
-                : 'ตรวจสอบเงื่อนไขการออกเอกสารไม่ผ่าน กรุณาโหลดข้อมูลใหม่หรือติดต่อเจ้าหน้าที่'
+                ? t('dashboard.tooManyRequestsPleaseWaitA')
+                : t('dashboard.theDocumentRequirementsWereNotMet')
     toast.add({
-      title: 'ขอออกเอกสารไม่สำเร็จ',
+      title: t('dashboard.documentRequestFailed'),
       description,
       color: 'error',
       icon: 'i-lucide-circle-alert'
@@ -1293,7 +1268,7 @@ async function downloadDocument(type: StudentDocumentType): Promise<void> {
   if (!issuedDocument) {
     toast.add({
       title: documentState.label,
-      description: 'ระบบจะแสดงปุ่มดาวน์โหลดเมื่อมีไฟล์ PDF ที่ออกสำเร็จ',
+      description: t('dashboard.aDownloadButtonAppearsOnceThe'),
       color: documentState.latest?.status === 'failed' ? 'error' : 'warning',
       icon:
         documentState.latest?.status === 'failed'
@@ -1329,15 +1304,15 @@ async function downloadDocument(type: StudentDocumentType): Promise<void> {
     link.click()
     link.remove()
     toast.add({
-      title: 'เริ่มดาวน์โหลดเอกสาร',
-      description: 'กำลังดาวน์โหลด PDF จากไฟล์ที่ระบบออกไว้',
+      title: t('dashboard.downloadStarted'),
+      description: t('dashboard.downloadingTheIssuedPdf'),
       color: 'success',
       icon: 'i-lucide-file-down'
     })
   } catch {
     toast.add({
-      title: 'ดาวน์โหลดเอกสารไม่สำเร็จ',
-      description: 'กรุณารีเฟรชสถานะแล้วลองใหม่อีกครั้ง',
+      title: t('dashboard.downloadFailed'),
+      description: t('dashboard.pleaseRefreshTheStatusAndTry'),
       color: 'error',
       icon: 'i-lucide-circle-alert'
     })
@@ -1349,25 +1324,25 @@ async function downloadDocument(type: StudentDocumentType): Promise<void> {
 // Admin Overview Cards
 const _adminCards = computed(() => [
   {
-    label: 'นักศึกษาทั้งหมด',
+    label: t('dashboard.allStudents'),
     value: overviewData.value?.students ?? 0,
     icon: 'i-lucide-graduation-cap',
     color: 'primary' as const
   },
   {
-    label: 'รอประเมิน',
+    label: t('dashboard.awaitingEvaluation'),
     value: overviewData.value?.assignments.pending ?? 0,
     icon: 'i-lucide-clock-3',
     color: 'warning' as const
   },
   {
-    label: 'ส่งแล้ว',
+    label: t('dashboard.submitted'),
     value: overviewData.value?.assignments.submitted ?? 0,
     icon: 'i-lucide-circle-check',
     color: 'success' as const
   },
   {
-    label: 'อีเมลผิดพลาด',
+    label: t('dashboard.emailFailed'),
     value: overviewData.value?.failedDeliveries ?? 0,
     icon: 'i-lucide-mail-warning',
     color: 'error' as const
@@ -1405,11 +1380,12 @@ const _adminCards = computed(() => [
               <div class="flex flex-wrap items-center gap-2">
                 <UBadge
                   color="success"
-                  label="กำลังศึกษา / ฝึกงานวิชาชีพ"
+                  :label="$t('dashboard.studyingProfessionalInternship')"
                   variant="soft"
                 />
                 <span class="font-mono text-xs text-muted">
-                  รหัสนักศึกษา: {{ studentProfile?.studentId ?? '-' }}
+                  {{ $t('dashboard.studentId') }}
+                  {{ studentProfile?.studentId ?? '-' }}
                 </span>
               </div>
               <h1 class="text-2xl sm:text-3xl font-bold text-highlighted">
@@ -1431,17 +1407,9 @@ const _adminCards = computed(() => [
             class="flex flex-wrap items-center gap-3 border-t border-default/70 pt-4 md:border-t-0 md:pt-0"
           >
             <UButton
-              color="secondary"
-              icon="i-lucide-sparkles"
-              label="คู่มือแนะนำ (Guide)"
-              size="sm"
-              variant="subtle"
-              @click="studentWizardOpen = true"
-            />
-            <UButton
               color="neutral"
               icon="i-lucide-refresh-cw"
-              label="รีเฟรชข้อมูล"
+              :label="$t('dashboard.refresh')"
               :loading="studentDataLoading"
               size="sm"
               variant="outline"
@@ -1450,8 +1418,9 @@ const _adminCards = computed(() => [
             <UButton
               color="primary"
               icon="i-lucide-download"
-              label="สถานะเอกสาร"
-              size="sm"
+              :label="$t('dashboard.documentsDownloadPdf')"
+              size="md"
+              class="min-h-11"
               @click="openStudentDocumentModal"
             />
           </div>
@@ -1462,58 +1431,56 @@ const _adminCards = computed(() => [
           class="mt-6 grid gap-4 border-t border-default/80 pt-6 sm:grid-cols-2 lg:grid-cols-3"
         >
           <div class="space-y-1">
-            <p class="text-xs text-muted font-medium">สำนักวิชา (School)</p>
-            <p class="text-sm font-semibold text-highlighted">
-              {{ studentSchool?.name.th ?? '-' }}
+            <p class="text-xs text-muted font-medium">
+              {{ $t('dashboard.school') }}
             </p>
-            <p class="text-[11px] text-muted truncate">
-              {{ studentSchool?.name.en ?? '-' }}
+            <p class="text-sm font-semibold text-highlighted">
+              {{ localized(studentSchool?.name) || '-' }}
             </p>
           </div>
 
           <div class="space-y-1">
             <p class="text-xs text-muted font-medium">
-              สาขาวิชา / หลักสูตร (Program)
+              {{ $t('dashboard.program') }}
             </p>
             <p class="text-sm font-semibold text-highlighted">
-              {{ studentProgram?.name.th ?? '-' }}
-            </p>
-            <p class="text-[11px] text-muted truncate">
-              {{ studentProgram?.name.en ?? '-' }}
+              {{ localized(studentProgram?.name) || '-' }}
             </p>
           </div>
 
           <div class="space-y-1">
             <p class="text-xs text-muted font-medium">
-              สถานประกอบการ (Company)
+              {{ $t('dashboard.organization') }}
             </p>
             <p class="text-sm font-semibold text-highlighted truncate">
               {{
-                studentPlacement?.positionTitle?.th ??
-                studentProfile?.company ??
+                localized(studentPlacement?.positionTitle) ||
+                studentProfile?.company ||
                 '-'
               }}
             </p>
             <p class="text-[11px] text-muted truncate">
-              {{ studentOrg?.name.th ?? '-' }}
+              {{ localized(studentOrg?.name) || '-' }}
             </p>
           </div>
         </div>
       </header>
 
       <!-- 2. Dashboard แสดงสถานะ ซึ่งได้มาจากตัวของผู้ทำฟอร์มคนทำฟอร์ม (Form Respondent Status) -->
-      <section class="space-y-4" aria-label="สถานะการประเมินจากผู้ทำฟอร์ม">
+      <section
+        class="space-y-4"
+        :aria-label="$t('dashboard.evaluationStatusFromTheEvaluator')"
+      >
         <div class="flex items-center justify-between">
           <div>
             <h2
               class="text-xl font-bold text-highlighted flex items-center gap-2"
             >
               <UIcon name="i-lucide-activity" class="size-5 text-primary" />
-              สถานะการฝึกงานและผลจากผู้ทำแบบฟอร์ม
+              {{ $t('dashboard.internshipStatusAndEvaluationResult') }}
             </h2>
             <p class="text-xs text-muted">
-              สถานะความก้าวหน้าและการประเมินสมรรถนะ ซึ่งบันทึกโดยผู้ทำฟอร์ม
-              (ผู้ประเมินสถานประกอบการ)
+              {{ $t('dashboard.progressAndCompetencyEvaluationRecordedBy') }}
             </p>
           </div>
 
@@ -1543,10 +1510,10 @@ const _adminCards = computed(() => [
             />
             {{
               studentAssignment?.status === 'submitted'
-                ? 'ผู้ทำฟอร์มประเมินผลเรียบร้อยแล้ว'
+                ? $t('dashboard.evaluationSubmitted')
                 : studentAssignment?.status === 'inProgress'
-                  ? 'ผู้ทำฟอร์มกำลังประเมิน'
-                  : 'รอผู้ทำฟอร์มประเมิน'
+                  ? $t('dashboard.evaluationInProgress')
+                  : $t('dashboard.waitingForTheEvaluator')
             }}
           </UBadge>
         </div>
@@ -1564,7 +1531,7 @@ const _adminCards = computed(() => [
               class="size-5 text-emerald-600"
             />
             <h3 class="text-base font-bold text-highlighted">
-              ผลประเมินที่ส่งแล้ว
+              {{ $t('dashboard.submittedEvaluation') }}
             </h3>
           </div>
 
@@ -1572,21 +1539,55 @@ const _adminCards = computed(() => [
             v-if="!studentEvaluationView.hasQuestionSnapshot"
             color="warning"
             icon="i-lucide-circle-alert"
-            title="ไม่พบ snapshot ของแบบประเมินสำหรับแสดงรายละเอียด"
-            description="ระบบจะแสดงเฉพาะคะแนนหมวดที่บันทึกไว้จากผลประเมิน ไม่สร้างคำถามหรือคะแนนทดแทน"
+            :title="$t('dashboard.theFormDetailsForThisEvaluation')"
+            :description="$t('dashboard.onlyTheSavedCategoryScoresAre')"
             variant="soft"
           />
 
-          <section class="space-y-3">
+          <section
+            v-if="hardSkillSubSections.length || softSkillSubSections.length"
+            class="space-y-3"
+            aria-labelledby="skill-radar-heading"
+          >
+            <div class="flex items-center gap-2">
+              <UIcon name="i-lucide-radar" class="size-4 text-primary" />
+              <h4
+                id="skill-radar-heading"
+                class="text-xs font-bold text-highlighted"
+              >
+                {{ $t('dashboard.competencyOverviewRadarChart') }}
+              </h4>
+            </div>
+            <div class="grid gap-4 lg:grid-cols-2">
+              <SkillRadarChart
+                category="hard"
+                :items="hardSkillSubSections"
+                :my-mean="studentEvaluationView.hardSkillScore?.average"
+                :cohort-mean="
+                  cohortMean?.available ? cohortMean.hardSkillMean : null
+                "
+              />
+              <SkillRadarChart
+                category="soft"
+                :items="softSkillSubSections"
+                :my-mean="studentEvaluationView.softSkillScore?.average"
+                :cohort-mean="
+                  cohortMean?.available ? cohortMean.softSkillMean : null
+                "
+              />
+            </div>
+          </section>
+
+          <section class="space-y-3 border-t border-default/60 pt-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <UIcon name="i-lucide-smile" class="size-4 text-emerald-600" />
                 <h4 class="text-xs font-bold text-highlighted">
-                  ทักษะทั่วไปและความประพฤติ (Soft Skills)
+                  {{ $t('dashboard.softSkills') }}
                 </h4>
               </div>
               <span class="text-[11px] text-muted">
-                เฉลี่ย {{ softSkillsAverage
+                {{ $t('dashboard.average') }} {{ softSkillsAverage
                 }}<template
                   v-if="
                     studentEvaluationView.softSkillScore?.scaleMax !== null &&
@@ -1598,9 +1599,9 @@ const _adminCards = computed(() => [
                     studentEvaluationView.softSkillScore.scaleMax.toFixed(1)
                   }}</template
                 >
-                · ตอบ
+                {{ $t('dashboard.answered') }}
                 {{ studentEvaluationView.softSkillScore?.answeredCount ?? 0 }}
-                ข้อ
+                {{ $t('dashboard.questions') }}
               </span>
             </div>
             <div
@@ -1621,7 +1622,6 @@ const _adminCards = computed(() => [
                     <p class="text-xs font-semibold text-highlighted">
                       {{ question.title }}
                     </p>
-                    <p class="text-[11px] text-muted">{{ question.titleEn }}</p>
                   </div>
                 </div>
                 <span
@@ -1633,13 +1633,13 @@ const _adminCards = computed(() => [
                     / {{ question.maxScore.toFixed(1) }}</template
                   >
                 </span>
-                <span v-else class="text-[11px] text-muted shrink-0"
-                  >ไม่มีคะแนน</span
-                >
+                <span v-else class="text-[11px] text-muted shrink-0">{{
+                  $t('dashboard.noScore')
+                }}</span>
               </div>
             </div>
             <p v-else class="text-xs text-muted">
-              ไม่มีรายการ Soft Skill ใน snapshot แบบประเมิน
+              {{ $t('dashboard.theFormHasNoSoftSkill') }}
             </p>
           </section>
 
@@ -1648,11 +1648,11 @@ const _adminCards = computed(() => [
               <div class="flex items-center gap-2">
                 <UIcon name="i-lucide-layers" class="size-4 text-primary" />
                 <h4 class="text-xs font-bold text-highlighted">
-                  ทักษะวิชาชีพเฉพาะด้าน (Hard Skills)
+                  {{ $t('dashboard.hardSkills') }}
                 </h4>
               </div>
               <span class="text-[11px] text-muted">
-                เฉลี่ย {{ hardSkillsAverage
+                {{ $t('dashboard.average') }} {{ hardSkillsAverage
                 }}<template
                   v-if="
                     studentEvaluationView.hardSkillScore?.scaleMax !== null &&
@@ -1664,9 +1664,9 @@ const _adminCards = computed(() => [
                     studentEvaluationView.hardSkillScore.scaleMax.toFixed(1)
                   }}</template
                 >
-                · ตอบ
+                {{ $t('dashboard.answered') }}
                 {{ studentEvaluationView.hardSkillScore?.answeredCount ?? 0 }}
-                ข้อ
+                {{ $t('dashboard.questions') }}
               </span>
             </div>
             <div
@@ -1687,7 +1687,6 @@ const _adminCards = computed(() => [
                     <p class="text-xs font-semibold text-highlighted">
                       {{ question.title }}
                     </p>
-                    <p class="text-[11px] text-muted">{{ question.titleEn }}</p>
                   </div>
                 </div>
                 <span
@@ -1699,13 +1698,13 @@ const _adminCards = computed(() => [
                     / {{ question.maxScore.toFixed(1) }}</template
                   >
                 </span>
-                <span v-else class="text-[11px] text-muted shrink-0"
-                  >ไม่มีคะแนน</span
-                >
+                <span v-else class="text-[11px] text-muted shrink-0">{{
+                  $t('dashboard.noScore')
+                }}</span>
               </div>
             </div>
             <p v-else class="text-xs text-muted">
-              ไม่มีรายการ Hard Skill ใน snapshot แบบประเมิน
+              {{ $t('dashboard.theFormHasNoHardSkill') }}
             </p>
           </section>
 
@@ -1716,7 +1715,7 @@ const _adminCards = computed(() => [
                 class="size-4 text-amber-500"
               />
               <h4 class="text-xs font-bold text-highlighted">
-                ข้อเสนอแนะจากสถานประกอบการ
+                {{ $t('dashboard.feedbackFromTheOrganization') }}
               </h4>
             </div>
             <div
@@ -1737,9 +1736,6 @@ const _adminCards = computed(() => [
                     <p class="text-xs font-semibold text-highlighted">
                       {{ suggestion.title }}
                     </p>
-                    <p class="text-[11px] text-muted">
-                      {{ suggestion.titleEn }}
-                    </p>
                   </div>
                 </div>
                 <p
@@ -1750,62 +1746,24 @@ const _adminCards = computed(() => [
               </div>
             </div>
             <p v-else class="text-xs text-muted">
-              ไม่มีข้อความข้อเสนอแนะใน snapshot แบบประเมิน
+              {{ $t('dashboard.noFeedbackWasGiven') }}
             </p>
           </section>
 
-          <section
-            v-if="cohortMean?.available"
-            class="rounded-xl border border-default p-4 space-y-3"
-            aria-labelledby="cohort-mean-heading"
-          >
-            <h3 id="cohort-mean-heading" class="text-sm font-semibold">
-              ค่าเฉลี่ยรุ่น (Mean) — สาขาและปีการศึกษาเดียวกัน
-              {{ cohortMean.cohortSize }} คน
-            </h3>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div
-                v-for="row in [
-                  {
-                    label: 'Soft Skill',
-                    mine: studentEvaluationView.softSkillScore?.average,
-                    mean: cohortMean.softSkillMean
-                  },
-                  {
-                    label: 'Hard Skill',
-                    mine: studentEvaluationView.hardSkillScore?.average,
-                    mean: cohortMean.hardSkillMean
-                  }
-                ]"
-                :key="row.label"
-                class="rounded-lg bg-muted/20 p-3"
-              >
-                <p class="text-xs text-muted">{{ row.label }}</p>
-                <p class="mt-1 text-sm">
-                  ของฉัน
-                  <strong>{{
-                    typeof row.mine === 'number' ? row.mine.toFixed(2) : '—'
-                  }}</strong>
-                  · ค่าเฉลี่ยรุ่น
-                  <strong>{{
-                    typeof row.mean === 'number' ? row.mean.toFixed(2) : '—'
-                  }}</strong>
-                  <span v-if="cohortMean.scaleMax" class="text-muted">
-                    / {{ cohortMean.scaleMax }}</span
-                  >
-                </p>
-              </div>
-            </div>
-          </section>
           <UAlert
-            v-else
+            v-if="!cohortMean?.available"
             color="neutral"
             icon="i-lucide-info"
-            title="ยังไม่มีค่าเฉลี่ยรุ่น"
+            :title="$t('dashboard.noCohortMeanYet')"
             :description="
               cohortMean
-                ? `ต้องมีผลประเมินในสาขาและปีการศึกษาเดียวกันอย่างน้อย ${cohortMean.minimum ?? 3} คน (ตอนนี้มี ${cohortMean.cohortSize} คน) เพื่อไม่ให้เปิดเผยคะแนนของเพื่อนรายบุคคล`
-                : 'กำลังคำนวณค่าเฉลี่ยรุ่น'
+                ? cohortMean.unavailableReason === 'error'
+                  ? $t('dashboard.couldNotLoadTheCohortMean')
+                  : $t('dashboard.atLeastP0StudentsInThe', {
+                      p0: cohortMean.minimum ?? 3,
+                      p1: cohortMean.cohortSize
+                    })
+                : $t('dashboard.calculatingTheCohortMean')
             "
             variant="soft"
           />
@@ -1821,19 +1779,23 @@ const _adminCards = computed(() => [
         v-if="overviewError"
         color="error"
         icon="i-lucide-circle-alert"
-        title="ไม่สามารถโหลดข้อมูลภาพรวมได้"
+        :title="$t('dashboard.couldNotLoadTheOverview')"
         variant="soft"
       />
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p class="mfu-eyebrow">ยินดีต้อนรับ {{ auth.actor?.displayName }}</p>
-          <h1 class="mt-2 text-3xl font-bold text-highlighted">ภาพรวมระบบ</h1>
+          <p class="mfu-eyebrow">
+            {{ $t('dashboard.welcome') }} {{ auth.actor?.displayName }}
+          </p>
+          <h1 class="mt-2 text-3xl font-bold text-highlighted">
+            {{ $t('dashboard.systemOverview') }}
+          </h1>
         </div>
         <div class="flex items-center gap-2">
           <UButton
             color="neutral"
             icon="i-lucide-refresh-cw"
-            label="รีเฟรช"
+            :label="$t('dashboard.refresh2')"
             :loading="overviewPending"
             variant="outline"
             @click="refreshAllAdmin"
@@ -1842,7 +1804,9 @@ const _adminCards = computed(() => [
       </header>
 
       <!-- ทะเบียนนักศึกษาฝึกงานและสถานะการประเมิน พร้อมตัวกรองปี/ภาคเรียน และส่งออก Excel 2 ภาษา -->
-      <section aria-label="ทะเบียนนักศึกษาและผลประเมิน">
+      <section
+        :aria-label="$t('dashboard.studentRegisterAndEvaluationResults')"
+      >
         <AdminStudentDirectory
           :refresh-version="adminDirectoryRefreshVersion"
           @refresh="loadAdminDirectoryData"
@@ -1871,16 +1835,15 @@ const _adminCards = computed(() => [
             </span>
             <div>
               <h2 class="text-base sm:text-lg font-bold text-highlighted">
-                เอกสารสำหรับนักศึกษา
+                {{ $t('dashboard.studentDocuments') }}
               </h2>
               <p class="text-xs text-muted">
-                เอกสารจะพร้อมดาวน์โหลดเมื่อมีแม่แบบที่อนุมัติและระบบออก PDF
-                บันทึกไฟล์จริงแล้ว
+                {{ $t('dashboard.documentsCanBeDownloadedOnceAn2') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('dashboard.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -1912,7 +1875,7 @@ const _adminCards = computed(() => [
                   </span>
                   <UBadge
                     color="warning"
-                    label="Certification"
+                    :label="$t('dashboard.certification')"
                     size="xs"
                     variant="subtle"
                   />
@@ -1923,33 +1886,40 @@ const _adminCards = computed(() => [
                     class="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 font-semibold"
                   >
                     <UIcon name="i-lucide-sparkles" class="size-3.5" />
-                    เอกสารฉบับที่ 1: เกียรติบัตรรับรอง
+                    {{ $t('dashboard.document1Certificate') }}
                   </div>
                   <h3
                     class="text-base font-bold text-highlighted mt-1 group-hover:text-primary transition-colors"
                   >
-                    ใบประกาศนียบัตรรับรองการฝึกงาน
+                    {{ $t('dashboard.certificateOfInternshipCompletion') }}
                   </h3>
                   <p class="text-[11px] text-muted font-mono">
-                    Certificate of Internship Completion
+                    {{ $t('dashboard.officialCertificate') }}
                   </p>
                   <p class="text-xs text-muted mt-2 leading-relaxed">
-                    ใบรับรองจะยังไม่ถือเป็นเอกสารทางการจนกว่าจะออกจากระบบด้วยแม่แบบและผู้ลงนามที่ได้รับอนุมัติ
+                    {{ $t('dashboard.theCertificateIsOfficialOnlyWhen') }}
                   </p>
                 </div>
 
                 <div class="border-t border-default/70 pt-3 space-y-1 text-xs">
                   <div class="flex justify-between text-muted">
-                    <span>เลขที่เอกสาร:</span>
+                    <span>{{ $t('dashboard.documentNumber') }}</span>
                     <span class="font-mono font-semibold text-muted">{{
                       certificateDocumentState.downloadable?.documentNumber ??
-                      'ยังไม่มี'
+                      $t('dashboard.noneYet')
                     }}</span>
                   </div>
                   <div class="flex justify-between text-muted">
-                    <span>สถานะเอกสาร:</span>
+                    <span>{{ $t('dashboard.documentStatus') }}</span>
                     <span
-                      class="font-semibold text-warning-600 flex items-center gap-1"
+                      class="font-semibold flex items-center gap-1"
+                      :class="
+                        certificateDocumentState.downloadable
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : certificateDocumentState.latest?.status === 'failed'
+                            ? 'text-error'
+                            : 'text-amber-600 dark:text-amber-400'
+                      "
                       role="status"
                     >
                       <UIcon
@@ -1965,16 +1935,16 @@ const _adminCards = computed(() => [
                   </div>
                 </div>
 
-                <div class="pt-2 flex flex-wrap items-center gap-2">
+                <div class="pt-2 flex flex-col sm:flex-row gap-2">
                   <UButton
                     color="primary"
                     icon="i-lucide-file-plus-2"
                     :label="documentRequestLabel('certificate')"
                     :loading="activeDocumentGeneration === 'certificate'"
                     :disabled="!canRequestDocument('certificate')"
-                    size="xs"
+                    size="md"
                     variant="outline"
-                    class="flex-1 justify-center min-w-[80px]"
+                    class="w-full sm:flex-1 justify-center min-h-11"
                     @click="requestStudentDocument('certificate')"
                   />
                   <UButton
@@ -1982,16 +1952,16 @@ const _adminCards = computed(() => [
                     icon="i-lucide-printer"
                     :label="
                       activeDocumentDownload === 'certificate'
-                        ? 'กำลังเตรียมไฟล์'
+                        ? $t('dashboard.preparingFile')
                         : certificateDocumentState.downloadable
-                          ? 'ดาวน์โหลด PDF'
-                          : 'ไฟล์ยังไม่พร้อม'
+                          ? $t('dashboard.downloadPdf')
+                          : $t('dashboard.fileNotReady')
                     "
                     :loading="activeDocumentDownload === 'certificate'"
                     :disabled="!certificateDocumentState.downloadable"
-                    size="xs"
+                    size="md"
                     variant="solid"
-                    class="flex-1 justify-center min-w-[90px]"
+                    class="w-full sm:flex-1 justify-center min-h-11"
                     @click="downloadDocument('certificate')"
                   />
                 </div>
@@ -2008,7 +1978,7 @@ const _adminCards = computed(() => [
                 >
                   {{
                     documentTemplateAvailability.certificate.message ??
-                    'กำลังตรวจสอบแม่แบบที่เผยแพร่'
+                    $t('dashboard.checkingThePublishedTemplate')
                   }}
                 </p>
               </div>
@@ -2027,7 +1997,7 @@ const _adminCards = computed(() => [
                   </span>
                   <UBadge
                     color="info"
-                    label="Transcript"
+                    :label="$t('dashboard.transcript')"
                     size="xs"
                     variant="subtle"
                   />
@@ -2038,34 +2008,40 @@ const _adminCards = computed(() => [
                     class="flex items-center gap-1.5 text-xs text-sky-700 dark:text-sky-400 font-semibold"
                   >
                     <UIcon name="i-lucide-shield-check" class="size-3.5" />
-                    เอกสารฉบับที่ 2: Transcript
+                    {{ $t('dashboard.document2Transcript') }}
                   </div>
                   <h3
                     class="text-base font-bold text-highlighted mt-1 group-hover:text-primary transition-colors"
                   >
-                    ใบบันทึกผลการฝึกงาน
+                    {{ $t('dashboard.internshipTranscript') }}
                   </h3>
                   <p class="text-[11px] text-muted font-mono">
-                    Internship Transcript
+                    {{ $t('dashboard.competencyScores') }}
                   </p>
                   <p class="text-xs text-muted mt-2 leading-relaxed">
-                    Transcript จะแสดงผลประเมินจากข้อมูลจริงหลังแม่แบบและ PDF
-                    renderer ผ่านการอนุมัติ
+                    {{ $t('dashboard.showsTheRealHardAndSoft') }}
                   </p>
                 </div>
 
                 <div class="border-t border-default/70 pt-3 space-y-1 text-xs">
                   <div class="flex justify-between text-muted">
-                    <span>เลขที่เอกสาร:</span>
+                    <span>{{ $t('dashboard.documentNumber') }}</span>
                     <span class="font-mono font-semibold text-muted">{{
                       transcriptDocumentState.downloadable?.documentNumber ??
-                      'ยังไม่มี'
+                      $t('dashboard.noneYet')
                     }}</span>
                   </div>
                   <div class="flex justify-between text-muted">
-                    <span>สถานะเอกสาร:</span>
+                    <span>{{ $t('dashboard.documentStatus') }}</span>
                     <span
-                      class="font-semibold text-warning-600 flex items-center gap-1"
+                      class="font-semibold flex items-center gap-1"
+                      :class="
+                        transcriptDocumentState.downloadable
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : transcriptDocumentState.latest?.status === 'failed'
+                            ? 'text-error'
+                            : 'text-amber-600 dark:text-amber-400'
+                      "
                       role="status"
                     >
                       <UIcon
@@ -2081,16 +2057,16 @@ const _adminCards = computed(() => [
                   </div>
                 </div>
 
-                <div class="pt-2 flex flex-wrap items-center gap-2">
+                <div class="pt-2 flex flex-col sm:flex-row gap-2">
                   <UButton
                     color="primary"
                     icon="i-lucide-file-plus-2"
                     :label="documentRequestLabel('transcript')"
                     :loading="activeDocumentGeneration === 'transcript'"
                     :disabled="!canRequestDocument('transcript')"
-                    size="xs"
+                    size="md"
                     variant="outline"
-                    class="flex-1 justify-center min-w-[80px]"
+                    class="w-full sm:flex-1 justify-center min-h-11"
                     @click="requestStudentDocument('transcript')"
                   />
                   <UButton
@@ -2098,16 +2074,16 @@ const _adminCards = computed(() => [
                     icon="i-lucide-printer"
                     :label="
                       activeDocumentDownload === 'transcript'
-                        ? 'กำลังเตรียมไฟล์'
+                        ? $t('dashboard.preparingFile')
                         : transcriptDocumentState.downloadable
-                          ? 'ดาวน์โหลด PDF'
-                          : 'ไฟล์ยังไม่พร้อม'
+                          ? $t('dashboard.downloadPdf')
+                          : $t('dashboard.fileNotReady')
                     "
                     :loading="activeDocumentDownload === 'transcript'"
                     :disabled="!transcriptDocumentState.downloadable"
-                    size="xs"
+                    size="md"
                     variant="solid"
-                    class="flex-1 justify-center min-w-[90px]"
+                    class="w-full sm:flex-1 justify-center min-h-11"
                     @click="downloadDocument('transcript')"
                   />
                 </div>
@@ -2124,7 +2100,7 @@ const _adminCards = computed(() => [
                 >
                   {{
                     documentTemplateAvailability.transcript.message ??
-                    'กำลังตรวจสอบแม่แบบที่เผยแพร่'
+                    $t('dashboard.checkingThePublishedTemplate')
                   }}
                 </p>
               </div>
@@ -2138,7 +2114,7 @@ const _adminCards = computed(() => [
         >
           <UButton
             color="neutral"
-            label="ปิดหน้าต่าง"
+            :label="$t('dashboard.close')"
             size="sm"
             variant="outline"
             @click="downloadModalOpen = false"
@@ -2172,8 +2148,8 @@ const _adminCards = computed(() => [
               <span class="text-sm font-bold text-highlighted block">
                 {{
                   previewDocType === 'certification'
-                    ? 'ใบประกาศนียบัตรรับรองการฝึกงาน (Certification)'
-                    : 'หนังสือส่งตัวนักศึกษาฝึกงาน (Official Referral Letter)'
+                    ? $t('dashboard.certificateOfInternshipCompletion')
+                    : $t('dashboard.officialReferralLetter')
                 }}
               </span>
               <span class="text-[11px] text-muted">
@@ -2187,12 +2163,12 @@ const _adminCards = computed(() => [
             <UButton
               color="primary"
               icon="i-lucide-printer"
-              label="พิมพ์ / บันทึก PDF"
+              :label="$t('dashboard.printSavePdf')"
               size="xs"
               @click="triggerPrint"
             />
             <UButton
-              aria-label="ปิดหน้าต่าง"
+              :aria-label="$t('dashboard.close')"
               color="neutral"
               icon="i-lucide-x"
               size="xs"
@@ -2234,7 +2210,7 @@ const _adminCards = computed(() => [
               <h2
                 class="font-heading text-2xl sm:text-3xl font-black text-slate-900 mt-2"
               >
-                ใบประกาศนียบัตรรับรองการฝึกงาน
+                {{ $t('dashboard.certificateOfInternshipCompletion') }}
               </h2>
               <p
                 class="text-xs font-semibold tracking-widest text-slate-500 mt-0.5"
@@ -2405,7 +2381,8 @@ const _adminCards = computed(() => [
                 {{ activeDocContext.nameTh || activeDocContext.nameEn }}
               </p>
               <p>
-                <strong>รหัสนักศึกษา:</strong> {{ activeDocContext.studentId }}
+                <strong>{{ $t('dashboard.studentId') }}</strong>
+                {{ activeDocContext.studentId }}
               </p>
               <p>
                 <strong>สำนักวิชา / หลักสูตร:</strong>
@@ -2448,16 +2425,6 @@ const _adminCards = computed(() => [
         </div>
       </template>
     </UModal>
-
-    <!-- สำหรับเจ้าหน้าที่ฝึกงาน: คอมโพเนนต์ Wizard สำหรับผู้เข้าใช้งานครั้งแรก -->
-    <StaffOnboardingWizard
-      v-if="isStaff"
-      v-model="staffWizardOpen"
-      @completed="onStaffWizardCompleted"
-    />
-
-    <!-- สำหรับนักศึกษา: คอมโพเนนต์ Wizard 3 ขั้นตอน สำหรับผู้เข้าใช้งานครั้งแรก -->
-    <StudentOnboardingWizard v-if="isStudent" v-model="studentWizardOpen" />
   </div>
 </template>
 

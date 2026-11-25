@@ -158,9 +158,9 @@ test('System Admin can link exact subject with reason and idempotency key', asyn
   })
 
   await openUserMenu(page, mock.getUsersCount)
-  await page.getByText('เชื่อมบัญชี MFU SSO (OIDC)', { exact: true }).click()
+  await page.getByText('เชื่อมบัญชี MFU SSO', { exact: true }).click()
   await page
-    .getByPlaceholder('ค่า sub จาก MFU Identity Provider')
+    .getByPlaceholder('ค่า sub จากระบบยืนยันตัวตนของ มฟล.')
     .fill('Exact-CaseSensitive-Subject')
   await page
     .getByPlaceholder('บันทึกเหตุผลที่ตรวจยืนยันตัวตนและผู้อนุมัติ')
@@ -191,6 +191,6 @@ test('Internship Staff does not see the OIDC account-link action', async ({
     page.getByText('Internship Staff', { exact: true })
   ).toBeVisible()
   await expect(
-    page.getByText('เชื่อมบัญชี MFU SSO (OIDC)', { exact: true })
+    page.getByText('เชื่อมบัญชี MFU SSO', { exact: true })
   ).toHaveCount(0)
 })

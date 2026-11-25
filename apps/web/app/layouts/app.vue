@@ -2,13 +2,15 @@
 import type { RoleKey } from '@internship/shared-types'
 import type { NavigationMenuItem } from '@nuxt/ui'
 
-interface AppNavigationItem extends NavigationMenuItem {
+interface AppNavigationItem extends Omit<NavigationMenuItem, 'label'> {
+  readonly labelKey: string
   readonly allowedRoles?: readonly RoleKey[]
 }
 
 const auth = useAuthStore()
 const route = useRoute()
 const localePath = useLocalePath()
+const { t } = useI18n()
 const runtimeConfig = useRuntimeConfig()
 
 const sidebarCollapsed = ref(false)
@@ -16,7 +18,7 @@ const signingOut = ref(false)
 
 const allNavigationItems: readonly AppNavigationItem[] = [
   {
-    label: 'ภาพรวม',
+    labelKey: 'nav.overview',
     to: '/app',
     icon: 'i-lucide-layout-dashboard',
     exact: true,
@@ -29,20 +31,20 @@ const allNavigationItems: readonly AppNavigationItem[] = [
     ]
   },
   {
-    label: 'ข้อมูลการฝึกงาน',
+    labelKey: 'nav.internship',
     to: '/app',
     icon: 'i-lucide-layout-dashboard',
     exact: true,
     allowedRoles: ['student']
   },
   {
-    label: 'นักศึกษา',
+    labelKey: 'nav.students',
     to: '/app/students',
     icon: 'i-lucide-graduation-cap',
     allowedRoles: ['systemAdmin', 'internshipStaff', 'coordinator', 'auditor']
   },
   {
-    label: 'การประเมิน',
+    labelKey: 'nav.evaluations',
     to: '/app/evaluations',
     icon: 'i-lucide-clipboard-check',
     exact: true,
@@ -55,51 +57,45 @@ const allNavigationItems: readonly AppNavigationItem[] = [
     ]
   },
   {
-    label: 'แบบฟอร์มประเมิน',
+    labelKey: 'nav.forms',
     to: '/app/evaluations/forms',
     icon: 'i-lucide-form-input',
     allowedRoles: ['systemAdmin', 'internshipStaff']
   },
   {
-    label: 'เอกสาร',
+    labelKey: 'nav.documents',
     to: '/app/documents',
     icon: 'i-lucide-file-text',
     allowedRoles: ['systemAdmin', 'internshipStaff', 'coordinator', 'auditor']
   },
   {
-    label: 'ผู้ใช้งานระบบ',
+    labelKey: 'nav.users',
     to: '/app/users',
     icon: 'i-lucide-users',
     allowedRoles: ['systemAdmin', 'internshipStaff']
   },
   {
-    label: 'Audit Logs',
+    labelKey: 'nav.audit',
     to: '/app/audit',
     icon: 'i-lucide-shield-check',
     allowedRoles: ['systemAdmin', 'auditor']
   },
   {
-    label: 'สำนักวิชาและหลักสูตร',
+    labelKey: 'nav.academic',
     to: '/app/settings/academic',
     icon: 'i-lucide-building-2',
     allowedRoles: ['systemAdmin', 'internshipStaff']
   },
   {
-    label: 'ตั้งค่าจดหมาย',
+    labelKey: 'nav.email',
     to: '/app/settings/email',
     icon: 'i-lucide-mails',
     allowedRoles: ['systemAdmin', 'internshipStaff']
   },
   {
-    label: 'ตั้งค่า SMTP',
+    labelKey: 'nav.smtp',
     to: '/app/settings/smtp',
     icon: 'i-lucide-mail',
-    allowedRoles: ['systemAdmin']
-  },
-  {
-    label: 'ตั้งค่า AI',
-    to: '/app/settings/ai',
-    icon: 'i-lucide-sparkles',
     allowedRoles: ['systemAdmin']
   }
 ]
@@ -122,8 +118,9 @@ const links = computed<NavigationMenuItem[]>(() => {
   if (isStudent.value) {
     return allNavigationItems
       .filter((item) => item.allowedRoles?.includes('student'))
-      .map(({ allowedRoles: _a, ...item }) => ({
+      .map(({ allowedRoles: _a, labelKey, ...item }) => ({
         ...item,
+        label: t(labelKey),
         to: typeof item.to === 'string' ? localePath(item.to) : item.to
       }))
   }
@@ -134,8 +131,9 @@ const links = computed<NavigationMenuItem[]>(() => {
       if (!item.allowedRoles || item.allowedRoles.length === 0) return true
       return item.allowedRoles.some((r) => currentRoles.includes(r))
     })
-    .map(({ allowedRoles: _a, ...item }) => ({
+    .map(({ allowedRoles: _a, labelKey, ...item }) => ({
       ...item,
+      label: t(labelKey),
       to: typeof item.to === 'string' ? localePath(item.to) : item.to
     }))
 })
@@ -148,86 +146,32 @@ const canManageAcademic = computed(() =>
   )
 )
 
-const roleLabels: Readonly<Record<RoleKey, string>> = {
-  systemAdmin: 'ผู้ดูแลระบบ (Admin)',
-  internshipStaff: 'เจ้าหน้าที่ฝึกงาน / คนทำแบบฟอร์ม',
-  coordinator: 'อาจารย์ที่ปรึกษา (Advisor)',
-  student: 'นักศึกษา (Student)',
-  evaluator: 'ผู้ประเมินภายนอก',
-  auditor: 'ผู้ตรวจสอบ'
-}
-
 interface PageHeaderMeta {
   readonly title: string
   readonly description: string
 }
 
-const pageMetadataMap: Readonly<Record<string, PageHeaderMeta>> = {
-  '/app': {
-    title: 'ภาพรวม',
-    description: 'แดชบอร์ดสรุปสถิติและภาพรวมสถานะการฝึกงานของนักศึกษา'
-  },
-  '/app/students': {
-    title: 'นักศึกษา',
-    description:
-      'จัดการรายชื่อ ข้อมูลสถานประกอบการ และติดตามความก้าวหน้าการฝึกงาน'
-  },
-  '/app/evaluations/forms': {
-    title: 'แบบฟอร์มประเมิน',
-    description: 'สร้างและจัดการเกณฑ์ประเมิน แยกหมวดทั่วไปและหมวดเฉพาะสำนักวิชา'
-  },
-  '/app/evaluations/forms/create': {
-    title: 'สร้างแบบฟอร์มการประเมิน',
-    description:
-      'กำหนดเกณฑ์ประเมินสมรรถนะ หมวดทั่วไป หมวดเฉพาะสำนักวิชา และหมวดคำแนะนำ'
-  },
-  '/app/evaluations': {
-    title: 'การประเมิน',
-    description:
-      'ติดตามรอบการประเมิน มอบหมายผู้ประเมิน และตรวจสอบผลคะแนนสมรรถนะ'
-  },
-  '/app/documents': {
-    title: 'เอกสาร',
-    description:
-      'จัดการแม่แบบเอกสาร หนังสือส่งตัว และออกใบ Internship Transcript'
-  },
-  '/app/users': {
-    title: 'ผู้ใช้งานระบบ',
-    description:
-      'จัดการบัญชีผู้ใช้งาน สิทธิ์การเข้าถึง และสังกัดของบุคลากรและนักศึกษา'
-  },
-  '/app/audit': {
-    title: 'Audit Logs',
-    description:
-      'ตรวจสอบประวัติการเข้าใช้งานและการเปลี่ยนแปลงข้อมูลในระบบเพื่อความโปร่งใส'
-  },
-  '/app/settings/academic': {
-    title: 'สำนักวิชาและหลักสูตร',
-    description:
-      'กำหนดโครงสร้างสำนักวิชา หลักสูตร และสาขาวิชาที่เปิดรับการฝึกงาน'
-  },
-  '/app/settings/general': {
-    title: 'ตั้งค่าระบบและข้อมูลพื้นฐาน',
-    description:
-      'จัดการข้อมูลจังหวัด (Provinces) และประเภทสถานประกอบการ (Company Types)'
-  },
-  '/app/settings/email': {
-    title: 'ตั้งค่าจดหมาย',
-    description: 'จัดการแม่แบบและการตกแต่งจดหมายแจ้งสถานประกอบการและผู้ประเมิน'
-  },
-  '/app/settings/smtp': {
-    title: 'ตั้งค่าระบบส่งอีเมล (SMTP)',
-    description: 'กำหนดค่าเซิร์ฟเวอร์ส่งอีเมลระบบและการแจ้งเตือนอัตโนมัติ'
-  },
-  '/app/settings/ai': {
-    title: 'ตั้งค่า AI สรุป Feedback',
-    description:
-      'กำหนดโมเดล Gemini คีย์ และคำสั่งสำหรับสรุปข้อเสนอแนะของผู้ประเมิน'
-  },
-  '/app/support': {
-    title: 'ช่วยเหลือและสนับสนุน',
-    description:
-      'ศูนย์รวมคำถามที่พบบ่อย คู่มือการใช้งาน และช่องทางติดต่อเจ้าหน้าที่'
+// Page header keys under `pageHeader.*` in the locale files.
+const pageHeaderKeys: Readonly<Record<string, string>> = {
+  '/app': 'overview',
+  '/app/students': 'students',
+  '/app/evaluations/forms': 'forms',
+  '/app/evaluations/forms/create': 'formCreate',
+  '/app/evaluations': 'evaluations',
+  '/app/documents': 'documents',
+  '/app/users': 'users',
+  '/app/audit': 'audit',
+  '/app/settings/academic': 'academic',
+  '/app/settings/general': 'general',
+  '/app/settings/email': 'email',
+  '/app/settings/smtp': 'smtp',
+  '/app/support': 'support'
+}
+
+function pageHeader(key: string): PageHeaderMeta {
+  return {
+    title: t(`pageHeader.${key}.title`),
+    description: t(`pageHeader.${key}.description`)
   }
 }
 
@@ -237,46 +181,41 @@ const pageTitle = computed(() => {
     return route.path === link.to || route.path.startsWith(`${link.to}/`)
   })
 
-  return currentLink?.label ?? 'Internship Transcript'
+  return currentLink?.label ?? t('pageHeader.default.title')
 })
 
 const currentPageInfo = computed<PageHeaderMeta>(() => {
-  const currentPath = route.path.replace(/^\/en(?=\/|$)/, '')
+  const currentPath = route.path
 
-  if (isStudent.value && currentPath === '/app') {
-    return {
-      title: 'ข้อมูลการฝึกงานและเอกสาร',
-      description:
-        'แดชบอร์ดข้อมูลนักศึกษา ติดตามสถานะจากผู้ทำฟอร์ม และดาวน์โหลดแบบฟอร์มรับรอง'
-    }
-  }
+  if (isStudent.value && currentPath === '/app')
+    return pageHeader('studentHome')
 
-  const directMatch = pageMetadataMap[currentPath]
-  if (directMatch) {
-    return directMatch
-  }
+  const directMatch = pageHeaderKeys[currentPath]
+  if (directMatch) return pageHeader(directMatch)
 
-  const sortedKeys = Object.keys(pageMetadataMap).sort(
+  const sortedKeys = Object.keys(pageHeaderKeys).sort(
     (a, b) => b.length - a.length
   )
   for (const key of sortedKeys) {
-    if (key !== '/app' && currentPath.startsWith(key)) {
-      const nestedMatch = pageMetadataMap[key]
-      if (nestedMatch) return nestedMatch
+    const nestedMatch = pageHeaderKeys[key]
+    if (key !== '/app' && currentPath.startsWith(key) && nestedMatch) {
+      return pageHeader(nestedMatch)
     }
   }
 
   return {
     title: pageTitle.value,
-    description: 'ระบบจัดการและออกเอกสารรับรองการฝึกงาน มหาวิทยาลัยแม่ฟ้าหลวง'
+    description: t('pageHeader.default.description')
   }
 })
 
-const actorName = computed(() => auth.actor?.displayName ?? 'ผู้ใช้งานระบบ')
+const actorName = computed(
+  () => auth.actor?.displayName ?? t('roles.unknownUser')
+)
 
 const actorRole = computed(() => {
   const primaryRole = auth.actor?.roles[0]
-  return primaryRole ? roleLabels[primaryRole] : 'บัญชีผู้ใช้งาน'
+  return primaryRole ? t(`roles.${primaryRole}`) : t('roles.account')
 })
 
 const actorAvatar = computed(() => {
@@ -315,8 +254,8 @@ async function signOut(): Promise<void> {
       :max-size="256"
       :menu="{
         side: 'left',
-        title: 'เมนูหลัก',
-        description: 'เมนูนำทางของระบบ Internship Transcript'
+        title: t('nav.menuTitle'),
+        description: t('nav.menuDescription')
       }"
       :min-size="256"
       :ui="{
@@ -333,7 +272,7 @@ async function signOut(): Promise<void> {
     >
       <template #toggle="{ open, toggle }">
         <UButton
-          :aria-label="open ? 'ปิดเมนูหลัก' : 'เปิดเมนูหลัก'"
+          :aria-label="open ? t('nav.closeMenu') : t('nav.openMenu')"
           :icon="open ? 'i-lucide-x' : 'i-lucide-menu'"
           color="neutral"
           size="xl"
@@ -347,7 +286,7 @@ async function signOut(): Promise<void> {
           class="flex h-11 w-full items-center justify-between overflow-hidden"
         >
           <NuxtLink
-            aria-label="ไปหน้าภาพรวม"
+            :aria-label="t('brand.goHome')"
             class="flex min-w-0 items-center gap-3 rounded-lg transition-all duration-300 ease-in-out"
             :class="
               isCollapsed
@@ -370,7 +309,9 @@ async function signOut(): Promise<void> {
           </NuxtLink>
 
           <UDashboardSidebarCollapse
-            :aria-label="isCollapsed ? 'ขยายเมนูหลัก' : 'ยุบเมนูหลัก'"
+            :aria-label="
+              isCollapsed ? t('nav.expandMenu') : t('nav.collapseMenu')
+            "
             class="shrink-0 transition-all duration-300 ease-in-out"
             :class="
               isCollapsed
@@ -383,7 +324,7 @@ async function signOut(): Promise<void> {
       </template>
 
       <template #default="{ collapsed }">
-        <nav aria-label="เมนูหลัก" class="w-full">
+        <nav :aria-label="t('nav.menuTitle')" class="w-full">
           <UNavigationMenu
             :collapsed="collapsed"
             :items="links"
@@ -412,11 +353,11 @@ async function signOut(): Promise<void> {
         <div class="mt-auto pt-2 border-t border-default space-y-1">
           <UTooltip
             :disabled="!collapsed"
-            text="ช่วยเหลือและสนับสนุน"
+            :text="t('nav.support')"
             :content="{ side: 'right', align: 'center' }"
           >
             <UButton
-              aria-label="ช่วยเหลือและสนับสนุน"
+              :aria-label="t('nav.support')"
               :block="!collapsed"
               :class="[
                 'min-h-11 rounded-lg border border-transparent transition-colors',
@@ -429,7 +370,7 @@ async function signOut(): Promise<void> {
               ]"
               color="neutral"
               icon="i-lucide-life-buoy"
-              :label="collapsed ? undefined : 'ช่วยเหลือและสนับสนุน'"
+              :label="collapsed ? undefined : t('nav.support')"
               size="md"
               :to="$localePath('/app/support')"
               variant="ghost"
@@ -439,11 +380,11 @@ async function signOut(): Promise<void> {
           <UTooltip
             v-if="canManageAcademic"
             :disabled="!collapsed"
-            text="ตั้งค่าระบบ"
+            :text="t('nav.settings')"
             :content="{ side: 'right', align: 'center' }"
           >
             <UButton
-              aria-label="ตั้งค่าระบบ"
+              :aria-label="t('nav.settings')"
               :block="!collapsed"
               :class="[
                 'min-h-11 rounded-lg border border-transparent transition-colors',
@@ -456,7 +397,7 @@ async function signOut(): Promise<void> {
               ]"
               color="neutral"
               icon="i-lucide-settings"
-              :label="collapsed ? undefined : 'ตั้งค่าระบบ'"
+              :label="collapsed ? undefined : t('nav.settings')"
               size="md"
               :to="$localePath('/app/settings/general')"
               variant="ghost"
@@ -499,9 +440,12 @@ async function signOut(): Promise<void> {
           </div>
 
           <!-- ฝั่งขวา (อยู่ข้างหลังตัว Account ในบรรทัดเดียว): ปุ่มออกจากระบบ -->
-          <UTooltip text="ออกจากระบบ" :content="{ side: 'top', align: 'end' }">
+          <UTooltip
+            :text="t('nav.signOut')"
+            :content="{ side: 'top', align: 'end' }"
+          >
             <UButton
-              aria-label="ออกจากระบบ"
+              :aria-label="t('nav.signOut')"
               color="neutral"
               icon="i-lucide-log-out"
               size="sm"
@@ -533,11 +477,11 @@ async function signOut(): Promise<void> {
           </UTooltip>
 
           <UTooltip
-            text="ออกจากระบบ"
+            :text="t('nav.signOut')"
             :content="{ side: 'right', align: 'center' }"
           >
             <UButton
-              aria-label="ออกจากระบบ"
+              :aria-label="t('nav.signOut')"
               color="neutral"
               icon="i-lucide-log-out"
               size="sm"
@@ -561,7 +505,7 @@ async function signOut(): Promise<void> {
       >
         <template #toggle>
           <UDashboardSidebarToggle
-            aria-label="เปิดเมนูหลัก"
+            :aria-label="t('nav.openMenu')"
             class="lg:hidden"
           />
         </template>
@@ -584,10 +528,10 @@ async function signOut(): Promise<void> {
             v-if="!isProduction"
             class="hidden sm:inline-flex"
             color="warning"
-            label="Development"
+            :label="t('nav.development')"
             variant="subtle"
           />
-          <ColorModeButton />
+          <LanguageSwitcher />
         </template>
       </UDashboardNavbar>
 

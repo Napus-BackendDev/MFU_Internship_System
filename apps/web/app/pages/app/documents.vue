@@ -18,6 +18,9 @@ import { resolveUniqueStudentPlacement } from '~/utils/document-preview'
 import { adaptCanonicalDocumentForEditor } from '~/utils/document-template-editor'
 import { loadAllPages, type PaginatedItems } from '~/utils/load-all-pages'
 
+const { t } = useI18n()
+const { dateLocale } = useLocalizedText()
+
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface StudentItem {
@@ -221,8 +224,6 @@ const selectedFontFileInput = ref<HTMLInputElement | null>(null)
 const fontRightsBasis = ref('')
 const fontRightsConfirmed = ref(false)
 const isUploadingImageAsset = ref(false)
-const selectedImageFile = ref<File | null>(null)
-const selectedImageFileInput = ref<HTMLInputElement | null>(null)
 const imageRightsBasis = ref('')
 const imageRightsConfirmed = ref(false)
 const selectedImageAssetType = computed(() => {
@@ -240,11 +241,11 @@ const selectableImageAssets = computed(() =>
 function showTemplateApiError(error: unknown): void {
   // useApi has already turned API codes into a message a person can act on.
   toast.add({
-    title: 'จัดการแม่แบบไม่สำเร็จ',
+    title: t('documents.templateActionFailed'),
     description:
       error instanceof Error && error.message
         ? error.message
-        : 'บันทึกไม่สำเร็จ ข้อมูลในตัวแก้ไขยังอยู่ กรุณาลองใหม่',
+        : t('documents.couldNotSaveYourEditsAre'),
     color: 'error'
   })
 }
@@ -516,15 +517,24 @@ async function retryReferenceData(): Promise<void> {
 
 // Font Options for Canvas typography
 const fontFamilies = [
-  { label: 'Sarabun (ทางการ / มาตรฐานราชการ)', value: 'Sarabun, sans-serif' },
-  { label: 'Prompt (โมเดิร์น / ทันสมัยคมชัด)', value: 'Prompt, sans-serif' },
-  { label: 'Kanit (คณิต / หัวกลมร่วมสมัย)', value: 'Kanit, sans-serif' },
-  { label: 'Charm (ชาร์ม / ลายมือเกียรติบัตร)', value: 'Charm, cursive' },
   {
-    label: 'Serif (คลาสสิก / หรูหราทางการ)',
+    label: t('documents.sarabunFormalGovernmentStandard'),
+    value: 'Sarabun, sans-serif'
+  },
+  { label: t('documents.promptModern'), value: 'Prompt, sans-serif' },
+  {
+    label: t('documents.kanitRoundedContemporary'),
+    value: 'Kanit, sans-serif'
+  },
+  { label: t('documents.charmCertificateScript'), value: 'Charm, cursive' },
+  {
+    label: t('documents.serifClassicFormal'),
     value: 'ui-serif, Georgia, serif'
   },
-  { label: 'Monospace (ตัวเลขอ้างอิง)', value: 'ui-monospace, monospace' }
+  {
+    label: t('documents.monospaceReferenceNumbers'),
+    value: 'ui-monospace, monospace'
+  }
 ]
 
 // Default Elements for Transcript Template
@@ -1062,16 +1072,16 @@ const statusFilter = ref<'all' | 'active' | 'draft' | 'inactive'>('all')
 const typeFilter = ref<'all' | 'pdf' | 'certificate'>('all')
 
 const docTypeOptions = [
-  { value: 'all', label: 'ทุกรูปแบบ' },
-  { value: 'pdf', label: 'PDF (ใบบันทึกผล)' },
-  { value: 'certificate', label: 'Certification (ใบประกาศ)' }
+  { value: 'all', label: t('documents.allTypes') },
+  { value: 'pdf', label: t('documents.pdfTranscript') },
+  { value: 'certificate', label: t('documents.certificate') }
 ]
 
 const docStatusOptions = [
-  { value: 'all', label: 'ทั้งหมด' },
-  { value: 'active', label: 'เปิดใช้งานอยู่' },
-  { value: 'draft', label: 'ฉบับร่าง' },
-  { value: 'inactive', label: 'ปิดใช้งาน' }
+  { value: 'all', label: t('documents.all') },
+  { value: 'active', label: t('documents.active') },
+  { value: 'draft', label: t('documents.draft') },
+  { value: 'inactive', label: t('documents.inactive') }
 ]
 
 const filteredDocuments = computed(() => {
@@ -1228,9 +1238,113 @@ const overlappingPairs = ref<readonly [string, string][]>([])
 const previewScores = ref<Readonly<Record<string, string>>>({})
 const canvasScale = ref<number>(0.9) // zoom level
 const studioPanel = ref<'canvas' | 'tools' | 'properties'>('canvas')
-const canvaSidebarTab = ref<
-  'variables' | 'text' | 'shapes' | 'tables' | 'elements' | 'background'
->('variables')
+type StudioSidebarTab =
+  | 'text'
+  | 'variables'
+  | 'shapes'
+  | 'tables'
+  | 'uploads'
+  | 'background'
+  | 'layers'
+// null collapses the side panel, as clicking the active rail icon does in Canva.
+const canvaSidebarTab = ref<StudioSidebarTab | null>('text')
+const STUDIO_RAIL: readonly {
+  readonly id: StudioSidebarTab
+  readonly icon: string
+  readonly labelKey: string
+}[] = [
+  { id: 'text', icon: 'i-lucide-type', labelKey: 'documents.text' },
+  {
+    id: 'variables',
+    icon: 'i-lucide-braces',
+    labelKey: 'documents.variables2'
+  },
+  { id: 'shapes', icon: 'i-lucide-shapes', labelKey: 'documents.railElements' },
+  { id: 'tables', icon: 'i-lucide-table', labelKey: 'documents.table' },
+  {
+    id: 'uploads',
+    icon: 'i-lucide-cloud-upload',
+    labelKey: 'documents.railUploads'
+  },
+  {
+    id: 'background',
+    icon: 'i-lucide-image',
+    labelKey: 'documents.background3'
+  },
+  { id: 'layers', icon: 'i-lucide-layers', labelKey: 'documents.railLayers' }
+]
+function toggleSidebarTab(tab: StudioSidebarTab): void {
+  canvaSidebarTab.value = canvaSidebarTab.value === tab ? null : tab
+}
+const SHORTCUT_GROUPS: readonly {
+  readonly titleKey: string
+  readonly items: readonly {
+    readonly labelKey: string
+    readonly keys: readonly string[]
+  }[]
+}[] = [
+  {
+    titleKey: 'documents.shortcutsBasics',
+    items: [
+      { labelKey: 'documents.scUndo', keys: ['Ctrl', 'Z'] },
+      { labelKey: 'documents.scRedo', keys: ['Ctrl', 'Shift', 'Z'] },
+      { labelKey: 'documents.scSave', keys: ['Ctrl', 'S'] },
+      { labelKey: 'documents.scCopy', keys: ['Ctrl', 'C'] },
+      { labelKey: 'documents.scCut', keys: ['Ctrl', 'X'] },
+      { labelKey: 'documents.scPaste', keys: ['Ctrl', 'V'] },
+      { labelKey: 'documents.scDuplicate', keys: ['Ctrl', 'D'] },
+      { labelKey: 'documents.scDelete', keys: ['Delete'] },
+      { labelKey: 'documents.scSelectAll', keys: ['Ctrl', 'A'] },
+      { labelKey: 'documents.scMulti', keys: ['Shift', 'Click'] },
+      { labelKey: 'documents.scDeselect', keys: ['Esc'] },
+      { labelKey: 'documents.scEdit', keys: ['Enter'] },
+      { labelKey: 'documents.scHelp', keys: ['?'] }
+    ]
+  },
+  {
+    titleKey: 'documents.shortcutsAdd',
+    items: [
+      { labelKey: 'documents.scText', keys: ['T'] },
+      { labelKey: 'documents.scRect', keys: ['R'] },
+      { labelKey: 'documents.scCircle', keys: ['C'] },
+      { labelKey: 'documents.scLine', keys: ['L'] }
+    ]
+  },
+  {
+    titleKey: 'documents.shortcutsText',
+    items: [
+      { labelKey: 'documents.scBold', keys: ['Ctrl', 'B'] },
+      { labelKey: 'documents.scItalic', keys: ['Ctrl', 'I'] },
+      { labelKey: 'documents.scUnderline', keys: ['Ctrl', 'U'] }
+    ]
+  },
+  {
+    titleKey: 'documents.shortcutsArrange',
+    items: [
+      { labelKey: 'documents.scNudge', keys: ['←', '↑', '→', '↓'] },
+      { labelKey: 'documents.scNudgeBig', keys: ['Shift', '←'] },
+      { labelKey: 'documents.scForward', keys: ['Ctrl', ']'] },
+      { labelKey: 'documents.scBackward', keys: ['Ctrl', '['] },
+      { labelKey: 'documents.scFront', keys: ['Ctrl', 'Alt', ']'] },
+      { labelKey: 'documents.scBack', keys: ['Ctrl', 'Alt', '['] },
+      { labelKey: 'documents.scFreeMove', keys: ['Alt', 'Drag'] }
+    ]
+  },
+  {
+    titleKey: 'documents.shortcutsView',
+    items: [
+      { labelKey: 'documents.scZoomIn', keys: ['Ctrl', '+'] },
+      { labelKey: 'documents.scZoomOut', keys: ['Ctrl', '−'] },
+      { labelKey: 'documents.scFit', keys: ['Ctrl', '0'] },
+      { labelKey: 'documents.scWheel', keys: ['Ctrl', 'Wheel'] }
+    ]
+  }
+]
+const showDocSettings = ref(false)
+const showShortcutHelp = ref(false)
+const showArrangeMenu = ref(false)
+const canvasScrollEl = ref<HTMLElement | null>(null)
+const contentTextareaEl = ref<HTMLTextAreaElement | null>(null)
 const livePreviewMode = ref<'variables' | 'real_data'>('real_data')
 
 const dynamicStudentValues = computed<Record<string, string>>(() => ({
@@ -1264,8 +1378,8 @@ function previewValuesFor(
   )
 
   let period = placementAmbiguous
-    ? '[เลือกภาคการศึกษาของการฝึกงาน]'
-    : '[ไม่พบข้อมูลช่วงเวลาฝึกงาน]'
+    ? t('documents.chooseTheInternshipTerm')
+    : t('documents.noInternshipDates')
   if (placement?.startsAt && placement?.endsAt) {
     const sDate = new Date(placement.startsAt).toLocaleDateString('th-TH', {
       year: 'numeric',
@@ -1277,35 +1391,36 @@ function previewValuesFor(
       month: 'short',
       day: 'numeric'
     })
-    period = `${sDate} ถึง ${eDate}`
+    period = t('documents.p0ToP1', { p0: sDate, p1: eDate })
   }
 
   return {
-    student_id: std?.studentId || '[ไม่พบรหัสนักศึกษา]',
+    student_id: std?.studentId || t('documents.noStudentId'),
     academic_year: std?.academicYear
       ? String(std.academicYear)
-      : '[ไม่พบปีการศึกษา]',
-    student_name: std?.name?.th || std?.name?.en || '[ไม่พบชื่อนักศึกษา]',
-    student_name_th: std?.name?.th || '[ไม่พบชื่อนักศึกษา]',
-    student_name_en: std?.name?.en || '[ไม่พบชื่อภาษาอังกฤษ]',
+      : t('documents.noAcademicYear'),
+    student_name:
+      std?.name?.th || std?.name?.en || t('documents.noStudentName'),
+    student_name_th: std?.name?.th || t('documents.noStudentName'),
+    student_name_en: std?.name?.en || t('documents.noEnglishName'),
     school_name: school
       ? `${school.name.th} (${school.name.en})`
-      : '[ไม่พบสำนักวิชา]',
+      : t('documents.noSchool'),
     program_name: program
       ? `${program.name.th} (${program.name.en})`
-      : '[ไม่พบหลักสูตร]',
+      : t('documents.noProgram'),
     organization_name: org
       ? `${org.name.th} (${org.name.en})`
-      : '[ไม่พบสถานประกอบการ]',
+      : t('documents.noOrganization'),
     company_name: org
       ? `${org.name.th} (${org.name.en})`
-      : '[ไม่พบสถานประกอบการ]',
-    position_title: placement?.positionTitle?.th || '[ไม่พบตำแหน่งฝึกงาน]',
+      : t('documents.noOrganization'),
+    position_title: placement?.positionTitle?.th || t('documents.noPosition'),
     training_period: period,
-    total_hours: '[ยังไม่มีข้อมูลชั่วโมงจากระบบ]',
-    evaluation_grade: '[ไม่มีเกรดรวมตามนโยบาย MVP]',
-    issue_date: '[กำหนดเมื่อออกเอกสารจริง]',
-    doc_number: '[กำหนดเลขที่โดยระบบเมื่อออกเอกสารจริง]',
+    total_hours: t('documents.noHoursDataYet'),
+    evaluation_grade: t('documents.noOverallGradeUnderTheCurrent'),
+    issue_date: t('documents.setWhenTheDocumentIsIssued'),
+    doc_number: t('documents.numberedWhenTheDocumentIsIssued'),
     suggestion:
       'มีความกระตือรือร้นในการเรียนรู้ และทำงานร่วมกับผู้อื่นได้ดีมาก',
     evaluator_suggestion:
@@ -1376,6 +1491,10 @@ async function loadPreviewScores(studentId: string): Promise<void> {
       if (answered > 0) {
         scores[`${prefix}_score`] = String(Math.round(earned * 100) / 100)
         scores[`${prefix}_max_score`] = String(Math.round(max * 100) / 100)
+        scores[`${prefix}_mean`] = (earned / answered).toFixed(2)
+        scores[`${prefix}_mean_max`] = String(
+          Math.round((max / answered) * 100) / 100
+        )
       }
     }
     previewScores.value = scores
@@ -1395,18 +1514,26 @@ function renderElementContent(text: string): string {
 }
 
 function scorePreviewCell(key: string): string {
-  return livePreviewMode.value === 'variables'
-    ? `{{${key}}}`
-    : (dynamicStudentValues.value[key] ?? '—')
+  if (livePreviewMode.value !== 'variables') {
+    return dynamicStudentValues.value[key] ?? '—'
+  }
+  // The mean is computed by the table itself; it is not a template variable.
+  return key.endsWith('_mean') || key.endsWith('_mean_max')
+    ? t('documents.calculatedAutomatically')
+    : `{{${key}}}`
 }
 
 // Available Dynamic Variables Chips
 const availableVariables = [
-  { key: 'student_id', label: 'รหัสนักศึกษา', tag: '{{student_id}}' },
-  { key: 'academic_year', label: 'ปีการศึกษา', tag: '{{academic_year}}' },
+  { key: 'student_id', label: t('documents.studentId'), tag: '{{student_id}}' },
+  {
+    key: 'academic_year',
+    label: t('documents.academicYear'),
+    tag: '{{academic_year}}'
+  },
   {
     key: 'student_name_th',
-    label: 'ชื่อ-นามสกุล (ไทย)',
+    label: t('documents.fullNameThai'),
     tag: '{{student_name_th}}'
   },
   {
@@ -1416,45 +1543,61 @@ const availableVariables = [
   },
   {
     key: 'student_name',
-    label: 'ชื่อนักศึกษา (ทั่วไป)',
+    label: t('documents.studentNameGeneral'),
     tag: '{{student_name}}'
   },
-  { key: 'school_name', label: 'สำนักวิชา', tag: '{{school_name}}' },
-  { key: 'program_name', label: 'สาขาวิชา/หลักสูตร', tag: '{{program_name}}' },
+  { key: 'school_name', label: t('documents.school'), tag: '{{school_name}}' },
+  {
+    key: 'program_name',
+    label: t('documents.program'),
+    tag: '{{program_name}}'
+  },
   {
     key: 'organization_name',
-    label: 'สถานประกอบการ',
+    label: t('documents.organization'),
     tag: '{{organization_name}}'
   },
   {
     key: 'company_name',
-    label: 'ชื่อสถานประกอบการ (Company)',
+    label: t('documents.organizationName'),
     tag: '{{company_name}}'
   },
-  { key: 'position_title', label: 'ตำแหน่งงาน', tag: '{{position_title}}' },
+  {
+    key: 'position_title',
+    label: t('documents.position'),
+    tag: '{{position_title}}'
+  },
   {
     key: 'training_period',
-    label: 'ช่วงเวลาฝึกงาน',
+    label: t('documents.internshipPeriod'),
     tag: '{{training_period}}'
   },
-  { key: 'total_hours', label: 'จำนวนชั่วโมงรวม', tag: '{{total_hours}}' },
+  {
+    key: 'total_hours',
+    label: t('documents.totalHours'),
+    tag: '{{total_hours}}'
+  },
   {
     key: 'suggestion',
-    label: 'ข้อเสนอแนะผู้ประเมิน (Suggestion)',
+    label: t('documents.evaluatorFeedback'),
     tag: '{{suggestion}}'
   },
   {
     key: 'hard_skill_score',
-    label: 'คะแนนที่ได้ Hard Skill',
+    label: t('documents.hardSkillScore'),
     tag: '{{hard_skill_score}}'
   },
   {
     key: 'soft_skill_score',
-    label: 'คะแนนที่ได้ Soft Skill',
+    label: t('documents.softSkillScore'),
     tag: '{{soft_skill_score}}'
   },
-  { key: 'issue_date', label: 'วันที่ออกเอกสาร', tag: '{{issue_date}}' },
-  { key: 'doc_number', label: 'เลขที่เอกสาร', tag: '{{doc_number}}' }
+  { key: 'issue_date', label: t('documents.issueDate'), tag: '{{issue_date}}' },
+  {
+    key: 'doc_number',
+    label: t('documents.documentNumber'),
+    tag: '{{doc_number}}'
+  }
 ]
 
 // Format Selection Modal state
@@ -1473,11 +1616,12 @@ async function selectFormatAndOpenStudio(type: 'pdf' | 'certificate') {
     const newDoc: DocumentTemplateItem = {
       id: `draft-${code}`,
       code,
-      nameTh: 'ใบประกาศนียบัตรรับรองการฝึกงาน (Certificate of Completion)',
+      nameTh: t('documents.certificateOfCompletion'),
       nameEn: 'Certificate of Professional Internship Completion',
       docType: 'certificate',
-      description:
-        'เกียรติบัตรรับรองการผ่านการฝึกงานอย่างเป็นทางการ (A4 แนวนอน)',
+      description: t(
+        'documents.officialInternshipCompletionCertificateA4Landsca'
+      ),
       createdAt: new Date().toISOString(),
       status: 'inactive',
       versionStatus: 'draft',
@@ -1490,11 +1634,10 @@ async function selectFormatAndOpenStudio(type: 'pdf' | 'certificate') {
     const newDoc: DocumentTemplateItem = {
       id: `draft-${code}`,
       code,
-      nameTh: 'ใบบันทึกผลการประเมินการฝึกงาน (Internship Transcript)',
+      nameTh: t('documents.internshipTranscript'),
       nameEn: 'Internship Transcript & Competency Report',
       docType: 'pdf',
-      description:
-        'เอกสารรายงานผลคะแนนสมรรถนะรายหมวด บันทึกเวลาฝึกงาน (A4 แนวตั้ง)',
+      description: t('documents.competencyScoresByCategoryAndInternship'),
       createdAt: new Date().toISOString(),
       status: 'inactive',
       versionStatus: 'draft',
@@ -1549,7 +1692,8 @@ async function useStandardDocumentFont(): Promise<void> {
   isUploadingFontAsset.value = true
   try {
     const response = await fetch('/fonts/Sarabun-Regular.ttf')
-    if (!response.ok) throw new Error('โหลดฟอนต์มาตรฐานไม่สำเร็จ')
+    if (!response.ok)
+      throw new Error(t('documents.couldNotLoadTheStandardFont'))
     const bytes = await response.arrayBuffer()
     const sha256 = Array.from(
       new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
@@ -1590,8 +1734,8 @@ async function prepareSupportedDocumentCopy(): Promise<void> {
   if (
     !doc ||
     !(await confirmStudioAction(
-      'ยืนยันปรับสำเนาสำหรับ PDF',
-      'ปรับสำเนานี้สำหรับ PDF: ใช้พื้นหลังว่าง ลบตรา/ลายเซ็นที่ยังไม่มีไฟล์รับรอง และใช้ Sarabun กับข้อความทั้งหมด ข้อความชั่วโมงที่ไม่มีข้อมูลจะแสดงข้อความแจ้งแทน ฉบับ Published เดิมจะไม่เปลี่ยน และการบันทึกจะสร้าง Draft ใหม่'
+      t('documents.prepareACopyForPdf'),
+      t('documents.prepareThisCopyForPdfBlank')
     ))
   )
     return
@@ -1605,7 +1749,7 @@ async function prepareSupportedDocumentCopy(): Promise<void> {
     const unavailableHours = /\{\{\s*total_hours\s*\}\}/gu
     element.content = element.content.replace(
       unavailableHours,
-      '[ไม่มีข้อมูลชั่วโมงจากระบบ]'
+      t('documents.noHoursData')
     )
     if (element.variableKey === 'total_hours') {
       element.type = 'text'
@@ -1613,11 +1757,11 @@ async function prepareSupportedDocumentCopy(): Promise<void> {
     }
     if (element.tableData) {
       element.tableData.headers = element.tableData.headers.map((value) =>
-        value.replace(unavailableHours, '[ไม่มีข้อมูลชั่วโมงจากระบบ]')
+        value.replace(unavailableHours, t('documents.noHoursData'))
       )
       element.tableData.rows = element.tableData.rows.map((row) =>
         row.map((value) =>
-          value.replace(unavailableHours, '[ไม่มีข้อมูลชั่วโมงจากระบบ]')
+          value.replace(unavailableHours, t('documents.noHoursData'))
         )
       )
     }
@@ -1675,8 +1819,8 @@ async function uploadSelectedFont(): Promise<void> {
   const rightsBasis = fontRightsBasis.value.trim()
   if (!file || !rightsBasis || !fontRightsConfirmed.value) {
     toast.add({
-      title: 'ข้อมูลฟอนต์ยังไม่ครบ',
-      description: 'เลือกไฟล์ ระบุที่มาสิทธิ์ และยืนยันว่ามีสิทธิ์ใช้ไฟล์นี้',
+      title: t('documents.fontDetailsAreIncomplete'),
+      description: t('documents.chooseAFileGiveItsLicence'),
       color: 'warning'
     })
     return
@@ -1702,9 +1846,8 @@ async function uploadSelectedFont(): Promise<void> {
     if (selectedFontFileInput.value) selectedFontFileInput.value.value = ''
     fontRightsConfirmed.value = false
     toast.add({
-      title: 'ลงทะเบียนฟอนต์ในพื้นที่ส่วนตัวแล้ว',
-      description:
-        'ฟอนต์ถูกเลือกให้ Draft นี้ ต้องบันทึก Draft เพื่อเก็บการเลือก',
+      title: t('documents.fontRegistered'),
+      description: t('documents.theFontIsSelectedForThis'),
       color: 'success'
     })
   } catch (error: unknown) {
@@ -1722,8 +1865,8 @@ async function openCanvaStudio(doc?: DocumentTemplateItem) {
   }
   if (doc.templateStatus === 'archived') {
     toast.add({
-      title: 'แม่แบบถูกเก็บถาวรแล้ว',
-      description: 'เปิดดูและแก้ไขแม่แบบที่เก็บถาวรไม่ได้',
+      title: t('documents.templateArchived'),
+      description: t('documents.archivedTemplatesCannotBeOpenedOr'),
       color: 'warning'
     })
     return
@@ -1746,7 +1889,7 @@ async function openCanvaStudio(doc?: DocumentTemplateItem) {
         )
       )
     }
-    selectedElementId.value = activeEditingDoc.value.elements[0]?.id || null
+    selectedElementIds.value = []
     savedEditorState.value = null
     isCanvaStudioOpen.value = true
     void refreshFontAssets()
@@ -1760,9 +1903,8 @@ async function openCanvaStudio(doc?: DocumentTemplateItem) {
     )
     if ((version.fontAssetKeys?.length ?? 0) > 1) {
       toast.add({
-        title: 'แม่แบบมีการผูกฟอนต์หลายไฟล์',
-        description:
-          'renderer รุ่นนี้รองรับฟอนต์หลักหนึ่งไฟล์ จึงไม่เปิดบันทึกทับเพื่อป้องกันข้อมูลฟอนต์สูญหาย',
+        title: t('documents.theTemplateUsesSeveralFontFiles'),
+        description: t('documents.thisRendererSupportsOneMainFont'),
         color: 'warning'
       })
       return
@@ -1816,13 +1958,12 @@ async function openCanvaStudio(doc?: DocumentTemplateItem) {
         fontAssetKeys: [...(version.fontAssetKeys ?? [])],
         elements: JSON.parse(JSON.stringify(elements))
       }
-      selectedElementId.value = activeEditingDoc.value.elements[0]?.id || null
+      selectedElementIds.value = []
       savedEditorState.value = getStudioEditorState(activeEditingDoc.value)
       isCanvaStudioOpen.value = true
       toast.add({
-        title: 'เปิดแม่แบบในตัวแก้ไขเรียบร้อย',
-        description:
-          'ระบบจัดเตรียมโครงร่าง Designer สำหรับแม่แบบนี้เรียบร้อยแล้ว เมื่อบันทึกจะอัปเดตเป็นรูปแบบมาตรฐาน',
+        title: t('documents.templateOpened'),
+        description: t('documents.theDesignerLayoutIsReadySaving'),
         color: 'info'
       })
       void refreshFontAssets()
@@ -1864,7 +2005,7 @@ async function openCanvaStudio(doc?: DocumentTemplateItem) {
         structuredClone(element)
       ) as CanvasElement[]
     }
-    selectedElementId.value = activeEditingDoc.value.elements[0]?.id || null
+    selectedElementIds.value = []
     savedEditorState.value = getStudioEditorState(activeEditingDoc.value)
     // Tables made before earned scores held a literal "—"; the upgrade counts as an edit.
     activeEditingDoc.value.elements = activeEditingDoc.value.elements.map(
@@ -1874,9 +2015,8 @@ async function openCanvaStudio(doc?: DocumentTemplateItem) {
     void loadBackgroundPreview(activeEditingDoc.value)
     if (adapted.migratedFromV1) {
       toast.add({
-        title: 'เปิดแม่แบบรุ่นเก่าในตัวแก้ไขได้แล้ว',
-        description:
-          'บันทึกจะย้าย Draft นี้เป็น schema รุ่นใหม่ โดยเก็บฉบับ Published เดิมไว้',
+        title: t('documents.olderTemplateOpened'),
+        description: t('documents.savingMovesThisDraftToThe'),
         color: 'warning'
       })
     }
@@ -1887,12 +2027,6 @@ async function openCanvaStudio(doc?: DocumentTemplateItem) {
   }
 }
 
-function handleSelectedImageFileChange(event: Event): void {
-  const input = event.target
-  selectedImageFile.value =
-    input instanceof HTMLInputElement ? (input.files?.[0] ?? null) : null
-}
-
 function selectedSignatureAssetKey(index: 0 | 1): string {
   const selected = selectedElement.value
   return selected?.type === 'signature'
@@ -1901,10 +2035,10 @@ function selectedSignatureAssetKey(index: 0 | 1): string {
 }
 
 function imageAssetLabel(key: string | undefined): string {
-  if (!key) return 'ยังไม่เลือก asset ที่ได้รับอนุมัติ'
+  if (!key) return t('documents.noApprovedImageSelected')
   return (
     availableImageAssets.value.find((asset) => asset.key === key)
-      ?.originalName ?? 'ไม่พบ asset นี้ในคลังที่ใช้งานได้'
+      ?.originalName ?? t('documents.thisImageIsNotInThe')
   )
 }
 
@@ -1917,74 +2051,6 @@ function setSignatureAssetKey(index: 0 | 1, key: string): void {
   ]
   keys[index] = key
   selected.assetKeys = keys
-}
-
-async function uploadSelectedImageAsset(): Promise<void> {
-  if (!canManageDocumentTemplates.value) return
-  const file = selectedImageFile.value
-  const assetType = selectedImageAssetType.value
-  const rightsBasis = imageRightsBasis.value.trim()
-  if (!assetType || !file || !rightsBasis || !imageRightsConfirmed.value) {
-    toast.add({
-      title: 'ข้อมูลรูปภาพยังไม่ครบ',
-      description:
-        'เลือกไฟล์ PNG ระบุที่มาสิทธิ์ และยืนยันว่ามีสิทธิ์ใช้ไฟล์นี้',
-      color: 'warning'
-    })
-    return
-  }
-  if (file.size === 0 || file.size > 8 * 1024 * 1024) {
-    toast.add({
-      title: 'ขนาดไฟล์ไม่ถูกต้อง',
-      description: 'ไฟล์รูปภาพต้องมีขนาดไม่เกิน 8 MB',
-      color: 'warning'
-    })
-    return
-  }
-
-  const form = new FormData()
-  form.append('file', file)
-  form.append('assetType', assetType)
-  form.append('rightsBasis', rightsBasis)
-  form.append('rightsConfirmed', 'true')
-  isUploadingImageAsset.value = true
-  try {
-    const asset = await api<DocumentAssetApiItem>('/document-assets', {
-      method: 'POST',
-      body: form
-    })
-    availableImageAssets.value = [
-      asset,
-      ...availableImageAssets.value.filter((item) => item.key !== asset.key)
-    ]
-    if (assetType === 'emblem' && selectedElement.value?.type === 'emblem') {
-      selectedElement.value.assetKey = asset.key
-    }
-    if (
-      assetType === 'signature' &&
-      selectedElement.value?.type === 'signature'
-    ) {
-      const keys = selectedElement.value.assetKeys ?? []
-      const emptyIndex = keys[0] ? (keys[1] ? -1 : 1) : 0
-      if (emptyIndex === 0 || emptyIndex === 1) {
-        setSignatureAssetKey(emptyIndex, asset.key)
-      }
-    }
-    selectedImageFile.value = null
-    if (selectedImageFileInput.value) selectedImageFileInput.value.value = ''
-    imageRightsBasis.value = ''
-    imageRightsConfirmed.value = false
-    toast.add({
-      title: 'ลงทะเบียนรูปภาพส่วนตัวแล้ว',
-      description:
-        'รูปถูกเลือกให้ Draft นี้ ต้องบันทึก Draft เพื่อเก็บการเลือก',
-      color: 'success'
-    })
-  } catch (error: unknown) {
-    showTemplateApiError(error)
-  } finally {
-    isUploadingImageAsset.value = false
-  }
 }
 
 function buildCanonicalJson(
@@ -2013,8 +2079,8 @@ async function requestCloseStudio(): Promise<void> {
   if (
     hasUnsavedChanges.value &&
     !(await confirmStudioAction(
-      'ยืนยันปิด Designer',
-      'มีการแก้ไขที่ยังไม่บันทึก ต้องการปิดและทิ้งการแก้ไขหรือไม่?'
+      t('documents.closeTheDesigner'),
+      t('documents.youHaveUnsavedChangesCloseAnd')
     ))
   ) {
     return
@@ -2065,16 +2131,16 @@ async function publishStudioDraft(): Promise<void> {
   }
   if (hasUnsavedChanges.value) {
     toast.add({
-      title: 'บันทึก Draft ก่อนเผยแพร่',
-      description: 'ระบบจะเผยแพร่เฉพาะ version ที่บันทึกแล้ว',
+      title: t('documents.saveTheDraftBeforePublishing'),
+      description: t('documents.onlyASavedVersionCanBe'),
       color: 'warning'
     })
     return
   }
   if (
     !(await confirmStudioAction(
-      'ยืนยันเผยแพร่แม่แบบ',
-      'ฉบับ Published จะแก้ไขไม่ได้ ระบบจะใช้ version ที่เผยแพร่สำหรับออก PDF และเก็บฉบับเดิมไว้เป็นประวัติ'
+      t('documents.publishTheTemplate'),
+      t('documents.aPublishedVersionCannotBeEdited')
     ))
   ) {
     return
@@ -2101,26 +2167,24 @@ async function publishStudioDraft(): Promise<void> {
       item.templateId === doc.templateId ? publishedDoc : item
     )
     toast.add({
-      title: 'เผยแพร่แม่แบบแล้ว',
-      description:
-        'ระบบตรวจและล็อก version นี้แล้ว พร้อมใช้กับการออก PDF ตามสิทธิ์และเงื่อนไขการฝึกงาน',
+      title: t('documents.templatePublished'),
+      description: t('documents.thisVersionIsCheckedAndLocked'),
       color: 'success'
     })
     void refreshTemplates().catch(() => {
       toast.add({
-        title: 'เผยแพร่แล้ว แต่รีโหลดรายการไม่สำเร็จ',
-        description:
-          'แม่แบบถูก Published จาก API แล้ว; ลองรีโหลดรายการเพื่อยืนยันสถานะล่าสุด',
+        title: t('documents.publishedButTheListCouldNot'),
+        description: t('documents.theTemplateWasPublishedReloadThe'),
         color: 'warning'
       })
     })
   } catch (error: unknown) {
     toast.add({
-      title: 'เผยแพร่แม่แบบไม่สำเร็จ',
+      title: t('documents.publishFailed'),
       description:
         error instanceof Error && error.message
           ? error.message
-          : 'เผยแพร่ไม่สำเร็จ Draft ยังอยู่ กรุณาตรวจการเชื่อมต่อแล้วลองใหม่',
+          : t('documents.publishFailedTheDraftIsKept'),
       color: 'error'
     })
   } finally {
@@ -2169,8 +2233,11 @@ async function confirmTemplateActivation(): Promise<void> {
     })
 
     toast.add({
-      title: 'เปิดใช้งานแม่แบบสำเร็จ',
-      description: `เปิดใช้งานแม่แบบ ${doc.code} เป็นแม่แบบ ${typeLabel} หลักเรียบร้อยแล้ว`,
+      title: t('documents.templateActivated'),
+      description: t('documents.p0IsNowTheMainP1', {
+        p0: doc.nameTh || doc.code,
+        p1: typeLabel
+      }),
       color: 'success'
     })
 
@@ -2189,8 +2256,10 @@ async function deactivateDocumentTemplate(
   if (!canManageDocumentTemplates.value || isActivatingTemplate.value) return
   if (
     !(await confirmStudioAction(
-      'ยืนยันปิดใช้งานแม่แบบ',
-      `ปิดใช้งาน ${doc.nameTh || doc.code} นักศึกษาจะออกเอกสารจากแม่แบบนี้ไม่ได้จนกว่าจะเปิดใช้งานอีกครั้ง เอกสารที่ออกแล้วไม่เปลี่ยน`
+      t('documents.deactivateTheTemplate'),
+      t('documents.deactivateP0StudentsCannotIssueDocuments', {
+        p0: doc.nameTh || doc.code
+      })
     ))
   ) {
     return
@@ -2204,8 +2273,10 @@ async function deactivateDocumentTemplate(
         : item
     )
     toast.add({
-      title: 'ปิดใช้งานแม่แบบแล้ว',
-      description: `${doc.code} ยังอยู่ในรายการและเปิดใช้งานอีกครั้งได้`,
+      title: t('documents.templateDeactivated'),
+      description: t('documents.p0StaysInTheListAnd', {
+        p0: doc.nameTh || doc.code
+      }),
       color: 'success'
     })
     void refreshTemplates().catch(() => {})
@@ -2230,17 +2301,19 @@ async function confirmDeactivateDocument(): Promise<void> {
   try {
     await api(`/document-templates/${doc.id}`, { method: 'DELETE' })
     toast.add({
-      title: 'ลบเทมเพลตสำเร็จ',
-      description: `ลบและเก็บถาวรเทมเพลต ${doc.nameTh || doc.nameEn} เรียบร้อยแล้ว`,
+      title: t('documents.templateRemoved'),
+      description: t('documents.removedAndArchivedP0', {
+        p0: doc.nameTh || doc.nameEn
+      }),
       color: 'success'
     })
     templateToDeactivate.value = null
     await refreshTemplates()
   } catch (err: unknown) {
     const msg =
-      err instanceof Error ? err.message : 'ไม่สามารถยกเลิกการใช้งานได้'
+      err instanceof Error ? err.message : t('documents.couldNotDeactivate')
     toast.add({
-      title: 'ไม่สามารถยกเลิกการใช้งานได้',
+      title: t('documents.couldNotDeactivate'),
       description: msg,
       color: 'error'
     })
@@ -2263,7 +2336,7 @@ function getDocMenuItems(doc: DocumentTemplateItem): ActionMenuItem[][] {
 
   const items: ActionMenuItem[] = [
     {
-      label: 'เปิดใน Designer',
+      label: t('documents.openInDesigner'),
       icon: 'i-lucide-layout-template',
       onSelect: () => {
         void openCanvaStudio(doc)
@@ -2273,7 +2346,7 @@ function getDocMenuItems(doc: DocumentTemplateItem): ActionMenuItem[][] {
 
   if (isCurrentlyActive) {
     items.push({
-      label: `ปิดใช้งาน (${typeLabel} หลัก)`,
+      label: t('documents.deactivateMainP0', { p0: typeLabel }),
       icon: 'i-lucide-power-off',
       onSelect: () => {
         void deactivateDocumentTemplate(doc)
@@ -2281,7 +2354,7 @@ function getDocMenuItems(doc: DocumentTemplateItem): ActionMenuItem[][] {
     })
   } else {
     items.push({
-      label: `เปิดใช้งาน (${typeLabel} หลัก)`,
+      label: t('documents.activateMainP0', { p0: typeLabel }),
       icon: 'i-lucide-power',
       onSelect: () => {
         void activateDocumentTemplate(doc)
@@ -2291,7 +2364,7 @@ function getDocMenuItems(doc: DocumentTemplateItem): ActionMenuItem[][] {
 
   const deleteGroup: ActionMenuItem[] = [
     {
-      label: 'ลบ / เก็บถาวรเทมเพลต...',
+      label: t('documents.removeArchiveTemplate'),
       icon: 'i-lucide-trash-2',
       color: 'error',
       disabled: isCurrentlyActive,
@@ -2331,8 +2404,8 @@ async function saveStudioChanges() {
     !hasUnsavedChanges.value
   ) {
     toast.add({
-      title: 'ไม่มีการแก้ไขใหม่',
-      description: 'ไม่สร้าง version เพิ่ม เพราะเนื้อหาเหมือนฉบับที่บันทึกแล้ว',
+      title: t('documents.noNewChanges'),
+      description: t('documents.noNewVersionWasCreatedBecause'),
       color: 'neutral'
     })
     return
@@ -2406,16 +2479,17 @@ async function saveStudioChanges() {
     activeEditingDoc.value = savedDoc
     savedEditorState.value = getStudioEditorState(savedDoc)
     toast.add({
-      title: 'บันทึกฉบับร่างลงระบบแล้ว',
-      description:
-        'แม่แบบถูกบันทึกเป็น Draft แล้ว กดเผยแพร่เมื่อพร้อมใช้ออก PDF',
+      title: t('documents.draftSaved'),
+      description: t('documents.theTemplateIsSavedAsA'),
       color: 'success'
     })
     refreshOverlaps()
     if (overlappingPairs.value.length > 0) {
       toast.add({
-        title: `มีองค์ประกอบทับกัน ${overlappingPairs.value.length} จุด`,
-        description: 'บันทึกแล้ว แต่ข้อความอาจซ้อนกันใน PDF กรุณาตรวจตำแหน่ง',
+        title: t('documents.p0OverlappingElements', {
+          p0: overlappingPairs.value.length
+        }),
+        description: t('documents.savedButTextMayOverlapIn'),
         color: 'warning'
       })
     }
@@ -2447,7 +2521,6 @@ function bringToFront() {
     const [item] = els.splice(idx, 1)
     if (item) {
       els.push(item)
-      toast.add({ title: 'นำมาไว้ข้างหน้าสุดแล้ว', color: 'neutral' })
     }
   }
 }
@@ -2462,7 +2535,6 @@ function bringForward() {
     if (itemA && itemB) {
       els[idx] = itemB
       els[idx + 1] = itemA
-      toast.add({ title: 'เลื่อนขึ้นข้างหน้า 1 ชั้น', color: 'neutral' })
     }
   }
 }
@@ -2477,7 +2549,6 @@ function sendBackward() {
     if (itemA && itemB) {
       els[idx] = itemB
       els[idx - 1] = itemA
-      toast.add({ title: 'เลื่อนลงข้างหลัง 1 ชั้น', color: 'neutral' })
     }
   }
 }
@@ -2490,7 +2561,6 @@ function sendToBack() {
     const [item] = els.splice(idx, 1)
     if (item) {
       els.unshift(item)
-      toast.add({ title: 'นำไปไว้ข้างหลังสุดแล้ว', color: 'neutral' })
     }
   }
 }
@@ -2631,7 +2701,6 @@ function addShape(
 
   activeEditingDoc.value.elements.push(newEl)
   selectedElementId.value = newEl.id
-  toast.add({ title: 'เพิ่มรูปทรงเรียบร้อยแล้ว', color: 'success' })
 }
 
 // =========================================================================
@@ -2692,7 +2761,6 @@ function addCustomTable(preset: 'competency' | 'hours_log' | 'blank_3x3') {
 
   activeEditingDoc.value.elements.push(newTableEl)
   selectedElementId.value = newTableEl.id
-  toast.add({ title: 'เพิ่มตารางลงในเอกสารเรียบร้อยแล้ว', color: 'success' })
 }
 
 function addTableRow() {
@@ -2742,11 +2810,6 @@ function addVariableElement(vKey: string, vTag: string) {
   selectedElementId.value = newEl.id
   const added = activeEditingDoc.value.elements.at(-1)
   if (added) fitVariableToContent(added)
-  toast.add({
-    title: 'เพิ่มตัวแปรสำเร็จ',
-    description: `เพิ่มตัวแปร ${vTag} ลงบนเอกสารแล้ว`,
-    color: 'success'
-  })
 }
 
 function addTextElement(type: 'heading' | 'subheading' | 'body') {
@@ -2803,6 +2866,564 @@ function deleteSelectedElement() {
   selectedElementIds.value = []
 }
 
+function addEmblemElement(assetKey?: string): void {
+  const doc = activeEditingDoc.value
+  if (!doc) return
+  const el: CanvasElement = {
+    id: `el-emblem-${Date.now()}`,
+    type: 'emblem',
+    content: 'MFU-CREST',
+    x: Math.round((getDocumentCanvasSize(doc).width - 74) / 2),
+    y: 50,
+    width: 74,
+    height: 74,
+    fontSize: 14,
+    fontWeight: 'normal',
+    color: '#b45309',
+    textAlign: 'center',
+    ...(assetKey ? { assetKey } : {})
+  }
+  doc.elements.push(el)
+  selectedElementId.value = el.id
+}
+
+function addSignatureElement(assetKey?: string): void {
+  const doc = activeEditingDoc.value
+  if (!doc) return
+  const el: CanvasElement = {
+    id: `el-sig-${Date.now()}`,
+    type: 'signature',
+    content: 'DUAL_SIGNATURES',
+    x: 60,
+    y: Math.max(0, getDocumentCanvasSize(doc).height - 260),
+    width: Math.min(674, getDocumentCanvasSize(doc).width - 120),
+    height: 90,
+    fontSize: 11,
+    fontFamily: 'Sarabun, sans-serif',
+    fontWeight: 'normal',
+    color: '#0f172a',
+    textAlign: 'center',
+    ...(assetKey ? { assetKeys: [assetKey, ''] } : {})
+  }
+  doc.elements.push(el)
+  selectedElementId.value = el.id
+}
+
+// =========================================================================
+// UNDO / REDO — whole-design snapshots; a drag settles into one step.
+// =========================================================================
+const historyPast = ref<string[]>([])
+const historyFuture = ref<string[]>([])
+let historyBase: string | null = null
+let historyTimer: ReturnType<typeof setTimeout> | undefined
+const HISTORY_LIMIT = 100
+
+function studioSnapshotOf(doc: DocumentTemplateItem): string {
+  return JSON.stringify({
+    elements: doc.elements,
+    backgroundType: doc.backgroundType,
+    backgroundAssetKey: doc.backgroundAssetKey ?? null,
+    bgOpacity: doc.bgOpacity,
+    fontAssetKeys: doc.fontAssetKeys ?? []
+  })
+}
+const studioSnapshot = computed(() =>
+  activeEditingDoc.value && isCanvaStudioOpen.value
+    ? studioSnapshotOf(activeEditingDoc.value)
+    : null
+)
+function commitHistory(): void {
+  clearTimeout(historyTimer)
+  const current = studioSnapshot.value
+  if (current && historyBase !== null && current !== historyBase) {
+    historyPast.value.push(historyBase)
+    if (historyPast.value.length > HISTORY_LIMIT) historyPast.value.shift()
+    historyFuture.value = []
+  }
+  historyBase = current
+}
+watch(isCanvaStudioOpen, () => {
+  clearTimeout(historyTimer)
+  historyPast.value = []
+  historyFuture.value = []
+  historyBase = studioSnapshot.value
+})
+watch(studioSnapshot, (next) => {
+  if (next === null || historyBase === null) {
+    historyBase = next
+    return
+  }
+  clearTimeout(historyTimer)
+  if (next === historyBase) return
+  historyTimer = setTimeout(commitHistory, 350)
+})
+function applyStudioSnapshot(snapshot: string): void {
+  const doc = activeEditingDoc.value
+  if (!doc) return
+  const data = JSON.parse(snapshot) as {
+    elements: CanvasElement[]
+    backgroundType: DocumentTemplateItem['backgroundType']
+    backgroundAssetKey: string | null
+    bgOpacity: number
+    fontAssetKeys: string[]
+  }
+  historyBase = snapshot
+  doc.elements = data.elements
+  doc.backgroundType = data.backgroundType
+  if (data.backgroundAssetKey) doc.backgroundAssetKey = data.backgroundAssetKey
+  else delete doc.backgroundAssetKey
+  doc.bgOpacity = data.bgOpacity
+  doc.fontAssetKeys = data.fontAssetKeys
+  const ids = new Set(data.elements.map((el) => el.id))
+  selectedElementIds.value = selectedElementIds.value.filter((id) =>
+    ids.has(id)
+  )
+}
+function undoStudio(): void {
+  commitHistory()
+  const previous = historyPast.value.pop()
+  if (previous === undefined || historyBase === null) return
+  historyFuture.value.push(historyBase)
+  applyStudioSnapshot(previous)
+}
+function redoStudio(): void {
+  commitHistory()
+  const next = historyFuture.value.pop()
+  if (next === undefined || historyBase === null) return
+  historyPast.value.push(historyBase)
+  applyStudioSnapshot(next)
+}
+
+// =========================================================================
+// CLIPBOARD (in-designer only; nothing touches the system clipboard)
+// =========================================================================
+const studioClipboard = ref<CanvasElement[]>([])
+let pasteCount = 0
+function copySelection(): void {
+  const doc = activeEditingDoc.value
+  if (!doc) return
+  const picked = doc.elements.filter((el) =>
+    selectedElementIds.value.includes(el.id)
+  )
+  if (picked.length === 0) return
+  studioClipboard.value = picked.map((el) => structuredClone(toRaw(el)))
+  pasteCount = 0
+}
+function cutSelection(): void {
+  copySelection()
+  deleteSelectedElement()
+}
+function pasteClipboard(): void {
+  const doc = activeEditingDoc.value
+  if (!doc || studioClipboard.value.length === 0) return
+  pasteCount += 1
+  const page = getDocumentCanvasSize(doc)
+  const stamp = Date.now()
+  const copies = studioClipboard.value.map((el, index) =>
+    normalizeCanvasElement(
+      {
+        ...structuredClone(toRaw(el)),
+        id: `el-copy-${stamp}-${index}`,
+        x: el.x + 20 * pasteCount,
+        y: el.y + 20 * pasteCount
+      },
+      page
+    )
+  )
+  doc.elements.push(...copies)
+  selectedElementIds.value = copies.map((copy) => copy.id)
+}
+
+// =========================================================================
+// ZOOM
+// =========================================================================
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 2
+function setZoom(value: number): void {
+  canvasScale.value =
+    Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value)) * 100) / 100
+}
+function zoomIn(): void {
+  setZoom(canvasScale.value + 0.1)
+}
+function zoomOut(): void {
+  setZoom(canvasScale.value - 0.1)
+}
+function zoomToFit(): void {
+  const box = canvasScrollEl.value
+  if (!box || box.clientWidth === 0) return
+  setZoom(
+    Math.min(
+      (box.clientWidth - 48) / studioCanvasWidth.value,
+      (box.clientHeight - 96) / studioCanvasHeight.value
+    )
+  )
+}
+function handleCanvasWheel(e: WheelEvent): void {
+  if (!e.ctrlKey && !e.metaKey) return
+  e.preventDefault()
+  setZoom(canvasScale.value + (e.deltaY < 0 ? 0.05 : -0.05))
+}
+
+// =========================================================================
+// LAYERS
+// =========================================================================
+function moveLayer(id: string, to: 'front' | 'forward' | 'backward' | 'back') {
+  const els = activeEditingDoc.value?.elements
+  if (!els) return
+  const idx = els.findIndex((el) => el.id === id)
+  if (idx === -1) return
+  const target =
+    to === 'front'
+      ? els.length - 1
+      : to === 'back'
+        ? 0
+        : to === 'forward'
+          ? Math.min(els.length - 1, idx + 1)
+          : Math.max(0, idx - 1)
+  if (target === idx) return
+  const [item] = els.splice(idx, 1)
+  if (item) els.splice(target, 0, item)
+}
+// Topmost first, as Canva lists layers.
+const layerList = computed(() =>
+  [...(activeEditingDoc.value?.elements ?? [])].reverse()
+)
+function layerIcon(el: CanvasElement): string {
+  if (el.type === 'custom_table' || el.type === 'table') return 'i-lucide-table'
+  if (el.type === 'emblem') return 'i-lucide-image'
+  if (el.type === 'signature') return 'i-lucide-pen-line'
+  if (el.type === 'variable') return 'i-lucide-braces'
+  if (el.type === 'shape' || el.type === 'divider') return 'i-lucide-square'
+  return 'i-lucide-type'
+}
+function selectLayer(e: MouseEvent, id: string): void {
+  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+    selectedElementIds.value = selectedElementIds.value.includes(id)
+      ? selectedElementIds.value.filter((item) => item !== id)
+      : [...selectedElementIds.value, id]
+    return
+  }
+  selectedElementIds.value = [id]
+}
+
+// =========================================================================
+// STYLE SHORTCUTS
+// =========================================================================
+const TEXT_STYLED_TYPES = new Set([
+  'text',
+  'variable',
+  'heading',
+  'badge',
+  'shape',
+  'custom_table'
+])
+function selectedStyledElements(): CanvasElement[] {
+  return (activeEditingDoc.value?.elements ?? []).filter(
+    (el) =>
+      selectedElementIds.value.includes(el.id) && TEXT_STYLED_TYPES.has(el.type)
+  )
+}
+function toggleTextStyle(style: 'bold' | 'italic' | 'underline'): void {
+  const targets = selectedStyledElements()
+  if (targets.length === 0) return
+  const first = targets[0]!
+  if (style === 'bold') {
+    const next = first.fontWeight === 'bold' ? 'normal' : 'bold'
+    for (const el of targets) el.fontWeight = next
+  } else if (style === 'italic') {
+    const next = first.fontStyle === 'italic' ? 'normal' : 'italic'
+    for (const el of targets) el.fontStyle = next
+  } else {
+    const next = first.textDecoration === 'underline' ? 'none' : 'underline'
+    for (const el of targets) el.textDecoration = next
+  }
+}
+function stepFontSize(delta: number): void {
+  for (const el of selectedStyledElements()) {
+    el.fontSize = Math.min(72, Math.max(8, Math.round(el.fontSize + delta)))
+  }
+}
+
+// =========================================================================
+// DRAG FROM THE SIDE PANEL ONTO THE PAGE
+// =========================================================================
+type PaletteItem =
+  | {
+      readonly kind: 'text'
+      readonly variant: 'heading' | 'subheading' | 'body'
+    }
+  | { readonly kind: 'variable'; readonly key: string; readonly tag: string }
+  | {
+      readonly kind: 'shape'
+      readonly shape:
+        'rectangle' | 'rounded' | 'circle' | 'line' | 'star' | 'banner'
+    }
+  | {
+      readonly kind: 'table'
+      readonly preset: 'competency' | 'hours_log' | 'blank_3x3'
+    }
+  | { readonly kind: 'emblem'; readonly assetKey?: string }
+  | { readonly kind: 'signature'; readonly assetKey?: string }
+const PALETTE_MIME = 'application/x-studio-item'
+
+function insertPaletteItem(item: PaletteItem): void {
+  if (item.kind === 'text') addTextElement(item.variant)
+  else if (item.kind === 'variable') addVariableElement(item.key, item.tag)
+  else if (item.kind === 'shape') addShape(item.shape)
+  else if (item.kind === 'table') addCustomTable(item.preset)
+  else if (item.kind === 'emblem') addEmblemElement(item.assetKey)
+  else addSignatureElement(item.assetKey)
+  // On a phone the panel covers the page, so show the result.
+  if (import.meta.client && window.innerWidth < 1024)
+    studioPanel.value = 'canvas'
+}
+function startPaletteDrag(e: DragEvent, item: PaletteItem): void {
+  if (!e.dataTransfer) return
+  e.dataTransfer.setData(PALETTE_MIME, JSON.stringify(item))
+  e.dataTransfer.effectAllowed = 'copy'
+}
+const isPaperDropTarget = ref(false)
+function handlePaperDragOver(e: DragEvent): void {
+  const types = e.dataTransfer?.types ?? []
+  if (!types.includes(PALETTE_MIME) && !types.includes('Files')) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+  isPaperDropTarget.value = true
+}
+function handlePaperDrop(e: DragEvent): void {
+  isPaperDropTarget.value = false
+  const doc = activeEditingDoc.value
+  const transfer = e.dataTransfer
+  if (!doc || !transfer) return
+  e.preventDefault()
+  const file = transfer.files?.[0]
+  if (file) {
+    queueStudioUpload(file)
+    return
+  }
+  const raw = transfer.getData(PALETTE_MIME)
+  if (!raw) return
+  const item = JSON.parse(raw) as PaletteItem
+  const paper = e.currentTarget as HTMLElement
+  const bounds = paper.getBoundingClientRect()
+  const scale = canvasScale.value || 1
+  const at = {
+    x: (e.clientX - bounds.left) / scale,
+    y: (e.clientY - bounds.top) / scale
+  }
+  insertPaletteItem(item)
+  const el = doc.elements.at(-1)
+  if (!el) return
+  const page = getDocumentCanvasSize(doc)
+  const rect = elementRect(el)
+  el.x = Math.round(
+    Math.max(0, Math.min(page.width - rect.width, at.x - rect.width / 2))
+  )
+  el.y = Math.round(
+    Math.max(0, Math.min(page.height - rect.height, at.y - rect.height / 2))
+  )
+}
+
+// =========================================================================
+// RIGHT-CLICK MENU
+// =========================================================================
+const contextMenu = ref<{ x: number; y: number } | null>(null)
+function openContextMenu(e: MouseEvent, el?: CanvasElement): void {
+  e.preventDefault()
+  e.stopPropagation()
+  if (el && !selectedElementIds.value.includes(el.id)) {
+    selectedElementIds.value = [el.id]
+  }
+  contextMenu.value = {
+    x: Math.min(e.clientX, window.innerWidth - 232),
+    y: Math.min(e.clientY, window.innerHeight - 380)
+  }
+}
+function runContextAction(action: () => void): void {
+  contextMenu.value = null
+  action()
+}
+function editSelectedContent(): void {
+  studioPanel.value = 'properties'
+  void nextTick(() => contentTextareaEl.value?.focus())
+}
+
+// =========================================================================
+// UPLOADS (images, signatures and backgrounds)
+// =========================================================================
+type StudioUploadKind = 'emblem' | 'signature' | 'background'
+const uploadKind = ref<StudioUploadKind>('emblem')
+const pendingUploadFile = ref<File | null>(null)
+const pendingUploadPreview = ref<string | null>(null)
+const isUploadDropActive = ref(false)
+const uploadLibraryFilter = ref<'emblem' | 'signature'>('emblem')
+const assetPreviews = ref<Record<string, string>>({})
+const loadingPreviews = new Set<string>()
+
+// Files are resized and converted to PNG before upload (the API allows 8 MB);
+// refuse very large originals up front so the browser does not stall.
+const MAX_RAW_UPLOAD_BYTES = 20 * 1024 * 1024
+function queueStudioUpload(file: File): void {
+  if (!file.type.startsWith('image/')) {
+    toast.add({
+      title: t('documents.uploadImagesOnly'),
+      description: `${t('documents.uploadNotAnImage', { p0: file.name })}\nCode: UPLOAD_NOT_AN_IMAGE`,
+      color: 'error',
+      icon: 'i-lucide-bug',
+      ui: { description: 'whitespace-pre-line' }
+    })
+    return
+  }
+  if (file.size > MAX_RAW_UPLOAD_BYTES) {
+    toast.add({
+      title: t('documents.imageDetailsAreIncomplete'),
+      description: `${t('documents.uploadFileTooLarge', {
+        p0: (file.size / 1024 / 1024).toFixed(1),
+        p1: MAX_RAW_UPLOAD_BYTES / 1024 / 1024
+      })}\nCode: UPLOAD_FILE_TOO_LARGE`,
+      color: 'error',
+      icon: 'i-lucide-bug',
+      ui: { description: 'whitespace-pre-line' }
+    })
+    return
+  }
+  if (pendingUploadPreview.value)
+    URL.revokeObjectURL(pendingUploadPreview.value)
+  pendingUploadFile.value = file
+  pendingUploadPreview.value = URL.createObjectURL(file)
+  canvaSidebarTab.value = 'uploads'
+  studioPanel.value = 'tools'
+}
+function clearPendingUpload(): void {
+  if (pendingUploadPreview.value)
+    URL.revokeObjectURL(pendingUploadPreview.value)
+  pendingUploadFile.value = null
+  pendingUploadPreview.value = null
+}
+function handleUploadInput(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) queueStudioUpload(file)
+}
+function handleUploadDrop(e: DragEvent): void {
+  isUploadDropActive.value = false
+  const file = e.dataTransfer?.files?.[0]
+  if (file) queueStudioUpload(file)
+}
+const libraryAssets = computed(() =>
+  availableImageAssets.value.filter(
+    (asset) => asset.assetType === uploadLibraryFilter.value
+  )
+)
+async function loadAssetPreview(key: string): Promise<void> {
+  if (assetPreviews.value[key] || loadingPreviews.has(key)) return
+  loadingPreviews.add(key)
+  try {
+    const { dataUrl } = await api<{ readonly dataUrl: string }>(
+      '/document-assets/preview',
+      { query: { key } }
+    )
+    assetPreviews.value = { ...assetPreviews.value, [key]: dataUrl }
+  } catch {
+    // The tile keeps its file-name placeholder.
+  } finally {
+    loadingPreviews.delete(key)
+  }
+}
+watch(
+  () => [
+    ...libraryAssets.value.map((asset) => asset.key),
+    ...(activeEditingDoc.value?.elements ?? []).flatMap((el) =>
+      el.type === 'emblem'
+        ? [el.assetKey ?? '']
+        : el.type === 'signature'
+          ? [...(el.assetKeys ?? [])]
+          : []
+    )
+  ],
+  (keys) => {
+    if (!isCanvaStudioOpen.value) return
+    for (const key of keys) if (key) void loadAssetPreview(key)
+  }
+)
+function useLibraryAsset(asset: DocumentAssetApiItem): void {
+  const selected = selectedElement.value
+  if (asset.assetType === 'emblem') {
+    if (selected?.type === 'emblem') selected.assetKey = asset.key
+    else addEmblemElement(asset.key)
+    return
+  }
+  if (selected?.type === 'signature') {
+    const keys = selected.assetKeys ?? []
+    setSignatureAssetKey(keys[0] ? 1 : 0, asset.key)
+  } else {
+    addSignatureElement(asset.key)
+  }
+}
+
+async function uploadStudioImage(): Promise<void> {
+  if (!canManageDocumentTemplates.value) return
+  const file = pendingUploadFile.value
+  const rightsBasis =
+    imageRightsBasis.value.trim() || t('documents.defaultRightsBasis')
+  if (!file || !imageRightsConfirmed.value) {
+    toast.add({
+      title: t('documents.imageDetailsAreIncomplete'),
+      description: t('documents.chooseAPngGiveItsLicence'),
+      color: 'warning'
+    })
+    return
+  }
+  const kind = uploadKind.value
+  isUploadingImageAsset.value = true
+  try {
+    const png = await backgroundFileToPng(file)
+    if (png.size === 0 || png.size > 8 * 1024 * 1024) {
+      throw new Error(t('documents.imagesMustBe8MbOr'))
+    }
+    const form = new FormData()
+    form.append('file', png)
+    form.append('assetType', kind)
+    form.append('rightsBasis', rightsBasis)
+    form.append('rightsConfirmed', 'true')
+    const asset = await api<DocumentAssetApiItem>('/document-assets', {
+      method: 'POST',
+      body: form
+    })
+    const previewUrl = URL.createObjectURL(png)
+    if (kind === 'background') {
+      if (activeEditingDoc.value) {
+        activeEditingDoc.value.backgroundAssetKey = asset.key
+        activeEditingDoc.value.backgroundType = 'custom'
+        activeEditingDoc.value.customBgUrl = previewUrl
+      }
+    } else {
+      assetPreviews.value = { ...assetPreviews.value, [asset.key]: previewUrl }
+      availableImageAssets.value = [
+        asset,
+        ...availableImageAssets.value.filter((item) => item.key !== asset.key)
+      ]
+      uploadLibraryFilter.value = kind
+      useLibraryAsset(asset)
+    }
+    clearPendingUpload()
+    toast.add({
+      title:
+        kind === 'background'
+          ? t('documents.backgroundUploaded')
+          : t('documents.imageRegistered'),
+      description: t('documents.saveTheDraftToKeepThis'),
+      color: 'success'
+    })
+  } catch (error: unknown) {
+    showTemplateApiError(error)
+  } finally {
+    isUploadingImageAsset.value = false
+  }
+}
+
 // =========================================================================
 // CANVAS GEOMETRY, GUIDES AND SELECTION
 // =========================================================================
@@ -2822,12 +3443,13 @@ function elementRect(el: CanvasElement): CanvasRect {
 }
 
 function elementLabel(el: CanvasElement | undefined): string {
-  if (!el) return 'องค์ประกอบ'
-  if (el.type === 'table' || el.type === 'custom_table') return 'ตาราง'
-  if (el.type === 'signature') return 'ลายเซ็น'
-  if (el.type === 'emblem') return 'ตราสัญลักษณ์'
+  if (!el) return t('documents.element')
+  if (el.type === 'table' || el.type === 'custom_table')
+    return t('documents.table')
+  if (el.type === 'signature') return t('documents.signature')
+  if (el.type === 'emblem') return t('documents.emblem')
   const text = el.content.trim()
-  if (!text) return 'รูปทรง'
+  if (!text) return t('documents.shape')
   return text.length > 24 ? `${text.slice(0, 24)}…` : text
 }
 
@@ -3094,7 +3716,28 @@ function handleCanvasMouseDown(e: MouseEvent): void {
 
 function handleStudioKeydown(e: KeyboardEvent): void {
   const doc = activeEditingDoc.value
-  if (!isCanvaStudioOpen.value || !doc || studioConfirmation.value) return
+  if (
+    !isCanvaStudioOpen.value ||
+    !doc ||
+    studioConfirmation.value ||
+    showShortcutHelp.value
+  )
+    return
+  const mod = e.ctrlKey || e.metaKey
+  const key = e.key.toLowerCase()
+  // Save works everywhere, as in Canva, so typing never loses a draft.
+  if (mod && key === 's') {
+    e.preventDefault()
+    if (
+      canManageDocumentTemplates.value &&
+      !isLoadingFontAssets.value &&
+      !isUploadingFontAsset.value &&
+      !isSavingTemplate.value &&
+      !isPublishingTemplate.value
+    )
+      void saveStudioChanges()
+    return
+  }
   const target = e.target
   if (
     target instanceof HTMLElement &&
@@ -3103,12 +3746,75 @@ function handleStudioKeydown(e: KeyboardEvent): void {
   ) {
     return
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+  contextMenu.value = null
+  if (mod) {
+    const shortcut: Readonly<Record<string, () => void>> = {
+      z: () => (e.shiftKey ? redoStudio() : undoStudio()),
+      y: redoStudio,
+      a: () => {
+        selectedElementIds.value = doc.elements.map((el) => el.id)
+      },
+      c: copySelection,
+      x: cutSelection,
+      v: pasteClipboard,
+      d: duplicateSelectedElement,
+      b: () => toggleTextStyle('bold'),
+      i: () => toggleTextStyle('italic'),
+      u: () => toggleTextStyle('underline'),
+      '=': zoomIn,
+      '+': zoomIn,
+      '-': zoomOut,
+      '0': zoomToFit,
+      '/': () => {
+        showShortcutHelp.value = true
+      }
+    }
+    const layer: Readonly<Record<string, 'forward' | 'backward'>> = {
+      BracketRight: 'forward',
+      BracketLeft: 'backward'
+    }
+    const direction = layer[e.code]
+    if (direction) {
+      e.preventDefault()
+      const id = selectedElementId.value
+      if (id)
+        moveLayer(
+          id,
+          e.altKey ? (direction === 'forward' ? 'front' : 'back') : direction
+        )
+      return
+    }
+    const run = shortcut[key]
+    if (run) {
+      e.preventDefault()
+      run()
+    }
+    return
+  }
+  if (e.altKey) return
+  if (e.key === '?') {
     e.preventDefault()
-    selectedElementIds.value = doc.elements.map((el) => el.id)
+    showShortcutHelp.value = true
+    return
+  }
+  const quickAdd: Readonly<Record<string, () => void>> = {
+    t: () => addTextElement('body'),
+    r: () => addShape('rectangle'),
+    c: () => addShape('circle'),
+    l: () => addShape('line')
+  }
+  const add = !e.shiftKey ? quickAdd[key] : undefined
+  if (add) {
+    e.preventDefault()
+    add()
     return
   }
   if (selectedElementIds.value.length === 0) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    editSelectedContent()
+    return
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault()
     deleteSelectedElement()
@@ -3142,15 +3848,45 @@ function handleStudioKeydown(e: KeyboardEvent): void {
     el.y += dy
   }
 }
-onMounted(() => window.addEventListener('keydown', handleStudioKeydown))
-onBeforeUnmount(() =>
+// Esc first clears menus and the selection; only an idle Esc closes the designer.
+function handleStudioEscape(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || !isCanvaStudioOpen.value) return
+  if (studioConfirmation.value || showShortcutHelp.value) return
+  const consume = (): void => {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  }
+  if (contextMenu.value || showDocSettings.value || showArrangeMenu.value) {
+    consume()
+    contextMenu.value = null
+    showDocSettings.value = false
+    showArrangeMenu.value = false
+    return
+  }
+  const target = e.target
+  if (
+    target instanceof HTMLElement &&
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  ) {
+    consume()
+    target.blur()
+    return
+  }
+  if (selectedElementIds.value.length > 0) {
+    consume()
+    selectedElementIds.value = []
+  }
+}
+onMounted(() => {
+  window.addEventListener('keydown', handleStudioKeydown)
+  window.addEventListener('keydown', handleStudioEscape, true)
+})
+onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleStudioKeydown)
-)
+  window.removeEventListener('keydown', handleStudioEscape, true)
+})
 
 // Background Image Upload for Studio
-const bgRightsBasis = ref('')
-const bgRightsConfirmed = ref(false)
-const isUploadingBackground = ref(false)
 const MAX_BACKGROUND_SIDE = 4096
 
 async function loadBackgroundPreview(doc: DocumentTemplateItem): Promise<void> {
@@ -3184,58 +3920,10 @@ async function backgroundFileToPng(file: File): Promise<File> {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/png')
   )
-  if (!blob) throw new Error('แปลงไฟล์ภาพไม่สำเร็จ กรุณาใช้ไฟล์ PNG หรือ JPG')
+  if (!blob) throw new Error(t('documents.couldNotConvertTheImagePlease'))
   return new File([blob], `${file.name.replace(/\.[^.]+$/u, '')}.png`, {
     type: 'image/png'
   })
-}
-
-async function handleStudioBgUpload(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  const rightsBasis = bgRightsBasis.value.trim()
-  if (!file || !activeEditingDoc.value) return
-  if (!rightsBasis || !bgRightsConfirmed.value) {
-    toast.add({
-      title: 'ยังอัปโหลดภาพพื้นหลังไม่ได้',
-      description: 'ระบุที่มาสิทธิ์และยืนยันว่ามีสิทธิ์ใช้ภาพก่อนเลือกไฟล์',
-      color: 'warning'
-    })
-    return
-  }
-  isUploadingBackground.value = true
-  try {
-    const png = await backgroundFileToPng(file)
-    if (png.size > 8 * 1024 * 1024) {
-      throw new Error('ภาพใหญ่เกิน 8 MB หลังแปลงเป็น PNG กรุณาลดขนาดภาพ')
-    }
-    const form = new FormData()
-    form.append('file', png)
-    form.append('assetType', 'background')
-    form.append('rightsBasis', rightsBasis)
-    form.append('rightsConfirmed', 'true')
-    const asset = await api<DocumentAssetApiItem>('/document-assets', {
-      method: 'POST',
-      body: form
-    })
-    if (activeEditingDoc.value) {
-      activeEditingDoc.value.backgroundAssetKey = asset.key
-      activeEditingDoc.value.backgroundType = 'custom'
-      activeEditingDoc.value.customBgUrl = URL.createObjectURL(png)
-    }
-    bgRightsBasis.value = ''
-    bgRightsConfirmed.value = false
-    toast.add({
-      title: 'อัปโหลดภาพพื้นหลังแล้ว',
-      description: 'กดบันทึก Draft เพื่อเก็บภาพนี้ไว้ในแม่แบบ',
-      color: 'success'
-    })
-  } catch (error: unknown) {
-    showTemplateApiError(error)
-  } finally {
-    isUploadingBackground.value = false
-  }
 }
 </script>
 
@@ -3244,8 +3932,8 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
     <UAlert
       color="warning"
       icon="i-lucide-shield-check"
-      title="บันทึกแม่แบบเป็น Draft ผ่านระบบแล้ว"
-      description="เผยแพร่ Draft ที่ผ่านการตรวจ schema ฟอนต์และสิทธิ์ asset ก่อนใช้กับการออก PDF; ฉบับ Published และเอกสารที่ออกแล้วเก็บเป็นประวัติ"
+      :title="$t('documents.templatesAreSavedAsDrafts')"
+      :description="$t('documents.publishADraftThatPassesThe')"
       variant="soft"
     />
 
@@ -3257,14 +3945,14 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         class="flex-1"
         color="error"
         icon="i-lucide-circle-alert"
-        title="โหลดแม่แบบจากระบบไม่สำเร็จ"
-        description="ไม่แสดงข้อมูลตัวอย่างแทนข้อมูลจริง ตรวจสิทธิ์และการเชื่อมต่อ API แล้วลองใหม่"
+        :title="$t('documents.couldNotLoadTemplates')"
+        :description="$t('documents.noSampleDataIsShownInstead')"
         variant="soft"
       />
       <UButton
         color="neutral"
         icon="i-lucide-refresh-cw"
-        label="ลองโหลดใหม่"
+        :label="$t('documents.reload')"
         :loading="templatesPending"
         @click="refreshTemplates()"
       />
@@ -3278,14 +3966,16 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         class="flex-1"
         color="warning"
         icon="i-lucide-circle-alert"
-        title="โหลดข้อมูลอ้างอิงไม่ครบ"
-        description="รายชื่อนักศึกษา สำนักวิชา หลักสูตร ข้อมูล Placement หรือสถานประกอบการอาจไม่ครบ ระบบจะไม่แทนข้อมูลจริงด้วยข้อมูลตัวอย่าง"
+        :title="$t('documents.someReferenceDataDidNotLoad')"
+        :description="
+          $t('documents.studentsSchoolsProgramsPlacementsOrOrganizations')
+        "
         variant="soft"
       />
       <UButton
         color="neutral"
         icon="i-lucide-refresh-cw"
-        label="ลองโหลดข้อมูลอ้างอิงใหม่"
+        :label="$t('documents.reloadReferenceData')"
         :loading="referenceDataPending"
         :disabled="referenceDataPending"
         @click="retryReferenceData"
@@ -3298,10 +3988,10 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
     >
       <div>
         <h1 class="text-2xl font-bold tracking-tight text-highlighted">
-          รายการเอกสารและระบบออกแบบแม่แบบ
+          {{ $t('documents.documentsAndTemplateDesigner') }}
         </h1>
         <p class="mt-1 text-sm text-muted">
-          จัดวางคอมโพเนนต์ รูปทรง ตาราง ข้อความ และตัวแปรไดนามิกสไตล์ Canva
+          {{ $t('documents.arrangeComponentsShapesTablesTextAnd') }}
         </p>
       </div>
 
@@ -3309,7 +3999,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         v-if="canManageDocumentTemplates"
         color="primary"
         icon="i-lucide-plus"
-        label="สร้างเอกสารใหม่"
+        :label="$t('documents.createDocument')"
         size="lg"
         @click="openCreateChooser"
       />
@@ -3326,7 +4016,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             v-model="searchQuery"
             class="w-full"
             icon="i-lucide-search"
-            placeholder="ค้นหารหัส หรือชื่อเอกสาร (ไทย / English)..."
+            :placeholder="$t('documents.searchDocumentNameThaiEnglish')"
             size="md"
           >
             <template #trailing>
@@ -3334,7 +4024,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 v-if="searchQuery"
                 type="button"
                 class="text-muted hover:text-highlighted cursor-pointer p-0.5"
-                title="ล้างคำค้นหา"
+                :title="$t('documents.clearSearch')"
                 @click="searchQuery = ''"
               >
                 <UIcon name="i-lucide-x" class="size-4" />
@@ -3348,25 +4038,25 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             <label
               for="doc-type-filter"
               class="text-xs font-semibold text-muted whitespace-nowrap"
-              >รูปแบบ:</label
+              >{{ $t('documents.type') }}</label
             >
             <SearchableSelect
               v-model="typeFilter"
               :options="docTypeOptions"
-              search-placeholder="ค้นหารูปแบบ…"
-              aria-label="รูปแบบเอกสาร"
+              :search-placeholder="$t('documents.searchTypes')"
+              :aria-label="$t('documents.documentType')"
             />
           </div>
 
           <div class="flex items-center gap-1.5">
-            <label class="text-xs font-semibold text-muted whitespace-nowrap"
-              >สถานะ:</label
-            >
+            <label class="text-xs font-semibold text-muted whitespace-nowrap">{{
+              $t('documents.status')
+            }}</label>
             <SearchableSelect
               v-model="statusFilter"
               :options="docStatusOptions"
-              search-placeholder="ค้นหาสถานะ…"
-              aria-label="สถานะเอกสาร"
+              :search-placeholder="$t('documents.searchStatuses')"
+              :aria-label="$t('documents.documentStatus')"
             />
           </div>
         </div>
@@ -3381,17 +4071,18 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             class="inline-flex items-center gap-1.5 font-medium text-highlighted"
           >
             <UIcon name="i-lucide-filter" class="size-3.5 text-primary" />
-            <span>ผลการกรอง:</span>
+            <span>{{ $t('documents.results') }}</span>
             <span class="font-bold text-primary">{{
               filteredDocuments.length
             }}</span>
-            รายการ
+            {{ $t('documents.items') }}
           </span>
           <span
             v-if="documents.length > filteredDocuments.length"
             class="text-muted"
           >
-            (จากทั้งหมด {{ documents.length }} รายการ)
+            {{ $t('documents.of') }} {{ documents.length }}
+            {{ $t('documents.items2') }}
           </span>
         </div>
 
@@ -3402,7 +4093,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
           @click="resetFilters"
         >
           <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
-          <span>ล้างตัวกรองทั้งหมด</span>
+          <span>{{ $t('documents.clearAllFilters') }}</span>
         </button>
       </div>
 
@@ -3412,8 +4103,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         <div class="flex items-center gap-1.5">
           <UIcon name="i-lucide-info" class="size-4 text-primary shrink-0" />
           <span>
-            รายการนี้ใช้สถานะจาก template version จริง; การแก้ไขสร้าง Draft ใหม่
-            และยังไม่ถือว่าเอกสารถูกเผยแพร่หรือออกให้นักศึกษา
+            {{ $t('documents.thisListShowsTheRealTemplate') }}
           </span>
         </div>
         <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono">
@@ -3421,7 +4111,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             class="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-2 py-0.5 text-rose-700 ring-1 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-400"
           >
             <span class="size-1.5 rounded-full bg-rose-500"></span>
-            PDF ที่เปิดใช้งาน:
+            {{ $t('documents.activePdf') }}
             <strong
               >{{
                 documents.filter(
@@ -3434,7 +4124,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             class="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-0.5 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-400"
           >
             <span class="size-1.5 rounded-full bg-amber-500"></span>
-            Certificate ที่เปิดใช้งาน:
+            {{ $t('documents.activeCertificate') }}
             <strong
               >{{
                 documents.filter(
@@ -3453,39 +4143,41 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         <table class="data-table">
           <thead>
             <tr>
-              <th class="w-36">รูปแบบเอกสาร</th>
-              <th class="w-32">รหัสเอกสาร</th>
-              <th>ชื่อเอกสาร</th>
-              <th class="w-40">พื้นหลังแม่แบบ</th>
-              <th class="w-36">วันที่สร้าง</th>
-              <th class="w-28 text-center">สถานะ</th>
+              <th class="w-36">{{ $t('documents.documentType') }}</th>
+              <th>{{ $t('documents.documentName') }}</th>
+              <th class="w-40">{{ $t('documents.background') }}</th>
+              <th class="w-36">{{ $t('documents.created') }}</th>
+              <th class="w-28 text-center">{{ $t('documents.status2') }}</th>
               <th
                 class="w-24 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
               >
-                การจัดการ
+                {{ $t('documents.actions') }}
               </th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="templatesPending">
-              <td colspan="7" class="py-12 text-center text-muted">
+              <td colspan="6" class="py-12 text-center text-muted">
                 <UIcon
                   name="i-lucide-loader-circle"
                   class="mx-auto mb-2 size-8 animate-spin text-primary"
                 />
-                <p class="font-medium">กำลังโหลดแม่แบบจากระบบ...</p>
+                <p class="font-medium">
+                  {{ $t('documents.loadingTemplates') }}
+                </p>
               </td>
             </tr>
             <tr v-else-if="filteredDocuments.length === 0">
-              <td colspan="7" class="py-12 text-center text-muted">
+              <td colspan="6" class="py-12 text-center text-muted">
                 <UIcon
                   name="i-lucide-file-x"
                   class="mx-auto mb-2 size-8 text-muted"
                 />
-                <p class="font-medium">ไม่พบเอกสารตามเงื่อนไขที่ค้นหา</p>
+                <p class="font-medium">
+                  {{ $t('documents.noDocumentsMatch') }}
+                </p>
                 <p class="text-xs">
-                  คลิกปุ่ม &quot;สร้างเอกสารใหม่&quot; ด้านบนเพื่อเปิด Canva
-                  Studio
+                  {{ $t('documents.clickCreateDocumentAboveToOpen') }}
                 </p>
               </td>
             </tr>
@@ -3517,16 +4209,13 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     </span>
                     <span class="block text-[11px] text-muted">
                       {{
-                        doc.docType === 'pdf' ? 'ใบบันทึกผล' : 'ใบประกาศนียบัตร'
+                        doc.docType === 'pdf'
+                          ? $t('documents.transcript')
+                          : $t('documents.certificate')
                       }}
                     </span>
                   </div>
                 </div>
-              </td>
-
-              <!-- Column 2: รหัสเอกสาร -->
-              <td class="font-mono text-xs font-bold text-highlighted">
-                {{ doc.code }}
               </td>
 
               <!-- Column 3: ชื่อเอกสาร -->
@@ -3556,7 +4245,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     v-if="doc.isLegacy"
                     class="mt-1"
                     color="warning"
-                    label="Legacy — อ่านอย่างเดียว"
+                    :label="$t('documents.legacyReadOnly')"
                     size="xs"
                     variant="subtle"
                   />
@@ -3581,14 +4270,14 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                   <span class="font-medium text-highlighted">
                     {{
                       doc.backgroundType === 'watermark'
-                        ? 'ตราลายน้ำ มฟล.'
+                        ? $t('documents.mfuWatermark')
                         : doc.backgroundType === 'certificate_pattern'
-                          ? 'ลายเกียรติบัตร'
+                          ? $t('documents.certificatePattern')
                           : doc.backgroundType === 'geometric'
-                            ? 'ลายเรขาคณิต'
+                            ? $t('documents.geometricPattern')
                             : doc.backgroundType === 'custom'
-                              ? 'รูปภาพกำหนดเอง'
-                              : 'ไม่มีพื้นหลัง'
+                              ? $t('documents.customImage')
+                              : $t('documents.noBackground')
                     }}
                   </span>
                   <span
@@ -3603,7 +4292,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
               <!-- Column 5: วันที่สร้าง -->
               <td class="text-xs text-muted">
                 {{
-                  new Date(doc.createdAt).toLocaleDateString('th-TH', {
+                  new Date(doc.createdAt).toLocaleDateString(dateLocale, {
                     year: 'numeric',
                     month: 'short',
                     day: 'numeric'
@@ -3626,10 +4315,10 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 >
                   {{
                     isTemplateLive(doc)
-                      ? 'เปิดใช้งานอยู่'
+                      ? $t('documents.active')
                       : doc.versionStatus === 'draft'
-                        ? 'ฉบับร่าง'
-                        : 'ปิดใช้งาน'
+                        ? $t('documents.draft')
+                        : $t('documents.inactive')
                   }}
                 </UBadge>
               </td>
@@ -3646,7 +4335,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     color="neutral"
                     icon="i-lucide-layout-template"
                     size="xs"
-                    title="เปิดใน Designer"
+                    :title="$t('documents.openInDesigner')"
                     variant="ghost"
                     class="hidden sm:inline-flex cursor-pointer"
                     @click="openCanvaStudio(doc)"
@@ -3655,7 +4344,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     color="error"
                     icon="i-lucide-trash-2"
                     size="xs"
-                    title="ลบ / เก็บถาวรเทมเพลต"
+                    :title="$t('documents.removeArchiveTemplate2')"
                     variant="ghost"
                     :disabled="isTemplateLive(doc)"
                     class="hidden sm:inline-flex cursor-pointer hover:bg-red-500/10 text-red-600 dark:text-red-400 disabled:opacity-30 disabled:pointer-events-none"
@@ -3666,7 +4355,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     :content="{ align: 'end' }"
                   >
                     <UButton
-                      aria-label="การจัดการเอกสาร"
+                      :aria-label="$t('documents.documentActions')"
                       color="neutral"
                       icon="i-lucide-ellipsis-vertical"
                       size="sm"
@@ -3676,7 +4365,9 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     />
                   </UDropdownMenu>
                 </div>
-                <span v-else class="text-xs text-muted">เผยแพร่แล้ว</span>
+                <span v-else class="text-xs text-muted">{{
+                  $t('documents.published')
+                }}</span>
               </td>
             </tr>
           </tbody>
@@ -3687,7 +4378,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         v-model:page="page"
         v-model:page-size="pageSize"
         :total="filteredDocuments.length"
-        items-name="เอกสาร"
+        :items-name="$t('documents.documents')"
       />
     </UCard>
 
@@ -3697,7 +4388,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
     <AppModal
       v-if="isFormatSelectModalOpen"
       :open="true"
-      title="เลือกประเภทเอกสารที่ต้องการสร้าง"
+      :title="$t('documents.chooseADocumentType')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -3719,14 +4410,14 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         >
           <div>
             <h2 class="text-xl font-bold text-highlighted">
-              เลือกประเภทเอกสารที่ต้องการสร้าง
+              {{ $t('documents.chooseADocumentType') }}
             </h2>
             <p class="text-xs text-muted mt-1">
-              เลือกรูปแบบเอกสารเริ่มต้นเพื่อเปิดสตูดิโอออกแบบสไตล์ Canva
+              {{ $t('documents.chooseAStartingLayoutToOpen') }}
             </p>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('documents.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -3751,7 +4442,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 </span>
                 <UBadge
                   color="primary"
-                  label="A4 แนวตั้ง (Portrait)"
+                  :label="$t('documents.a4Portrait')"
                   size="xs"
                   variant="subtle"
                 />
@@ -3759,10 +4450,10 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
               <h3
                 class="text-base font-bold text-highlighted group-hover:text-primary transition-colors"
               >
-                สร้างเอกสาร PDF
+                {{ $t('documents.createAPdf') }}
               </h3>
               <p class="text-xs font-medium text-muted mt-0.5">
-                ใบบันทึกผลการฝึกงาน (Transcript & Report)
+                {{ $t('documents.internshipTranscript2') }}
               </p>
               <ul class="mt-4 space-y-2 text-xs text-muted">
                 <li class="flex items-center gap-2">
@@ -3770,28 +4461,32 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     name="i-lucide-check"
                     class="size-4 text-emerald-500 shrink-0"
                   />
-                  <span>หัวกระดาษทางการ มหาวิทยาลัยแม่ฟ้าหลวง</span>
+                  <span>{{ $t('documents.officialMfuLetterhead') }}</span>
                 </li>
                 <li class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-check"
                     class="size-4 text-emerald-500 shrink-0"
                   />
-                  <span>ข้อมูลนักศึกษา & สถานประกอบการ</span>
+                  <span>{{
+                    $t('documents.studentAndOrganizationDetails')
+                  }}</span>
                 </li>
                 <li class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-check"
                     class="size-4 text-emerald-500 shrink-0"
                   />
-                  <span>ตารางสรุปผลคะแนนสมรรถนะประเมิน</span>
+                  <span>{{ $t('documents.competencyScoreTable') }}</span>
                 </li>
                 <li class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-check"
                     class="size-4 text-emerald-500 shrink-0"
                   />
-                  <span>กล่องลงนามคู่ และลายน้ำ มฟล.</span>
+                  <span>{{
+                    $t('documents.twoSignatureBoxesAndMfuWatermark')
+                  }}</span>
                 </li>
               </ul>
             </div>
@@ -3801,7 +4496,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 block
                 color="primary"
                 icon="i-lucide-layout-template"
-                label="เลือกและเริ่มออกแบบ PDF"
+                :label="$t('documents.designAPdf')"
                 @click.stop="selectFormatAndOpenStudio('pdf')"
               />
             </div>
@@ -3821,7 +4516,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 </span>
                 <UBadge
                   color="warning"
-                  label="A4 แนวนอน (Landscape)"
+                  :label="$t('documents.a4Landscape')"
                   size="xs"
                   variant="subtle"
                 />
@@ -3829,7 +4524,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
               <h3
                 class="text-base font-bold text-highlighted group-hover:text-amber-600 transition-colors"
               >
-                สร้างใบ Certificate
+                {{ $t('documents.createACertificate') }}
               </h3>
               <p class="text-xs font-medium text-muted mt-0.5">
                 ใบประกาศนียบัตรรับรองการฝึกงาน
@@ -3840,28 +4535,28 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     name="i-lucide-check"
                     class="size-4 text-amber-500 shrink-0"
                   />
-                  <span>กรอบคู่ลวดลายทองหรูหรา (Ornate Gold Border)</span>
+                  <span>{{ $t('documents.ornateGoldDoubleBorder') }}</span>
                 </li>
                 <li class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-check"
                     class="size-4 text-amber-500 shrink-0"
                   />
-                  <span>ตราสัญลักษณ์มหาวิทยาลัยสีทอง</span>
+                  <span>{{ $t('documents.goldUniversityEmblem') }}</span>
                 </li>
                 <li class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-check"
                     class="size-4 text-amber-500 shrink-0"
                   />
-                  <span>ข้อความรับรองเกียรติบัตรการฝึกงาน</span>
+                  <span>{{ $t('documents.internshipCertificationText') }}</span>
                 </li>
                 <li class="flex items-center gap-2">
                   <UIcon
                     name="i-lucide-check"
                     class="size-4 text-amber-500 shrink-0"
                   />
-                  <span>ช่องลงนามคณบดีและผู้แทนสถานประกอบการ</span>
+                  <span>{{ $t('documents.signatureLinesForTheDeanAnd') }}</span>
                 </li>
               </ul>
             </div>
@@ -3871,7 +4566,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 block
                 color="warning"
                 icon="i-lucide-award"
-                label="เลือกและเริ่มออกแบบ Certificate"
+                :label="$t('documents.designACertificate')"
                 @click.stop="selectFormatAndOpenStudio('certificate')"
               />
             </div>
@@ -3886,11 +4581,11 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
     <AppModal
       v-if="isCanvaStudioOpen && activeEditingDoc && canManageDocumentTemplates"
       :open="true"
-      title="ออกแบบแม่แบบเอกสาร"
+      :title="$t('documents.documentTemplateDesigner')"
       fullscreen
       :ui="{
         content:
-          'flex flex-col w-screen max-w-none min-w-0 h-dvh rounded-none overflow-hidden bg-slate-950 text-slate-100'
+          'flex flex-col w-screen max-w-none min-w-0 h-dvh rounded-none overflow-hidden bg-default text-default'
       }"
       @update:open="
         ($event) => {
@@ -3900,77 +4595,133 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
     >
       <div
         v-if="isSavingTemplate || isPublishingTemplate"
-        class="absolute inset-0 z-[100] flex items-center justify-center bg-slate-950/75"
+        class="absolute inset-0 z-[100] flex items-center justify-center bg-default/75"
         role="status"
         aria-live="polite"
       >
         <div
-          class="flex items-center gap-3 rounded-xl bg-slate-900 px-5 py-4 text-sm text-white shadow-xl"
+          class="flex items-center gap-3 rounded-xl bg-default px-5 py-4 text-sm text-highlighted shadow-xl"
         >
           <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin" />
           {{
-            isPublishingTemplate ? 'กำลังตรวจและเผยแพร่…' : 'กำลังบันทึก Draft…'
+            isPublishingTemplate
+              ? $t('documents.checkingAndPublishing')
+              : $t('documents.savingDraft')
           }}
         </div>
       </div>
-      <!-- Studio Header -->
+      <!-- Studio top bar: file, history, zoom, preview, save -->
       <div
-        class="no-print flex min-h-16 shrink-0 flex-wrap gap-3 py-3 items-center justify-between border-b border-slate-800 bg-slate-900/95 px-5 backdrop-blur-md"
+        class="no-print relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-default bg-default px-3 py-2"
       >
-        <!-- Document Meta Info -->
-        <div class="flex w-full xl:w-auto items-center gap-3 min-w-0 max-w-2xl">
-          <span
-            class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-inverted"
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          <UButton
+            color="neutral"
+            icon="i-lucide-chevron-left"
+            variant="ghost"
+            size="sm"
+            :disabled="
+              isLoadingFontAssets ||
+              isUploadingFontAsset ||
+              isSavingTemplate ||
+              isPublishingTemplate
+            "
+            :aria-label="$t('documents.closeTheDesignerAndGoBack')"
+            @click="requestCloseStudio"
           >
-            <UIcon name="i-lucide-layout-template" class="size-5" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <input
-                v-model="activeEditingDoc.nameTh"
-                :disabled="!!activeEditingDoc.templateId"
-                class="bg-transparent text-base font-bold text-white border-b border-transparent hover:border-slate-700 focus:border-primary focus:outline-none transition-all"
-                :style="{
-                  width: `${Math.max(26, (activeEditingDoc.nameTh?.length || 10) + 3)}ch`,
-                  minWidth: '0',
-                  maxWidth: '100%',
-                  fieldSizing: 'content'
-                }"
-                placeholder="ชื่อเทมเพลตเอกสาร..."
-                :title="
-                  activeEditingDoc.templateId
-                    ? 'ชื่อเทมเพลตคงที่หลังสร้าง'
-                    : 'คลิกเพื่อแก้ไขชื่อเอกสาร'
-                "
-              />
-              <UBadge
-                :color="
-                  activeEditingDoc.docType === 'pdf' ? 'primary' : 'warning'
-                "
-                :label="
-                  activeEditingDoc.docType === 'pdf'
-                    ? 'A4 แนวตั้ง'
-                    : 'A4 แนวนอน'
-                "
-                size="xs"
-                class="shrink-0"
-              />
-            </div>
-            <p class="text-[11px] text-slate-400 truncate">
-              รหัส: {{ activeEditingDoc.code }} • คลิกเพื่อลากจัดวางตำแหน่งอิสระ
-            </p>
-          </div>
+            <span class="hidden xl:inline">{{
+              $t('documents.backToDocuments')
+            }}</span>
+          </UButton>
+          <input
+            v-model="activeEditingDoc.nameTh"
+            :disabled="!!activeEditingDoc.templateId"
+            class="min-w-0 max-w-72 flex-1 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-highlighted hover:border-accented focus:border-primary focus:outline-none"
+            :placeholder="$t('documents.templateName')"
+            :aria-label="$t('documents.templateName')"
+            :title="
+              activeEditingDoc.templateId
+                ? $t('documents.theTemplateNameIsFixedAfter')
+                : $t('documents.clickToEditTheName')
+            "
+          />
+          <UBadge
+            :color="activeEditingDoc.docType === 'pdf' ? 'primary' : 'warning'"
+            :label="
+              activeEditingDoc.docType === 'pdf'
+                ? $t('documents.a4Portrait')
+                : $t('documents.a4Landscape')
+            "
+            size="sm"
+            variant="soft"
+            class="hidden shrink-0 sm:inline-flex"
+          />
         </div>
 
-        <!-- Student Dynamic Preview Switcher & Mode Toggle -->
-        <div class="flex min-w-0 flex-wrap items-center gap-3">
-          <div
-            class="flex w-full sm:w-auto min-w-0 max-w-full items-center gap-1.5 rounded-lg bg-slate-800 p-1 text-xs"
+        <div class="flex items-center gap-1">
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-undo-2"
+            :disabled="historyPast.length === 0"
+            :aria-label="$t('documents.undo')"
+            :title="$t('documents.undo')"
+            @click="undoStudio"
+          />
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-redo-2"
+            :disabled="historyFuture.length === 0"
+            :aria-label="$t('documents.redo')"
+            :title="$t('documents.redo')"
+            @click="redoStudio"
+          />
+          <span class="mx-1 h-5 w-px bg-accented" aria-hidden="true"></span>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-zoom-out"
+            :disabled="canvasScale <= MIN_ZOOM"
+            :aria-label="$t('documents.zoomOut')"
+            :title="$t('documents.zoomOut')"
+            @click="zoomOut"
+          />
+          <button
+            type="button"
+            class="min-w-14 rounded-md px-1.5 py-1 text-center font-mono text-xs font-semibold text-highlighted hover:bg-elevated"
+            :aria-label="$t('documents.zoomFit')"
+            :title="$t('documents.zoomFit')"
+            @click="zoomToFit"
           >
-            <span class="pl-2 text-slate-400">จำลองนักศึกษา:</span>
+            {{ Math.round(canvasScale * 100) }}%
+          </button>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-zoom-in"
+            :disabled="canvasScale >= MAX_ZOOM"
+            :aria-label="$t('documents.zoomIn')"
+            :title="$t('documents.zoomIn')"
+            @click="zoomIn"
+          />
+        </div>
+
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <div
+            class="flex min-w-0 max-w-full items-center gap-1 rounded-lg bg-elevated p-1 text-xs"
+          >
+            <span class="hidden pl-1.5 text-muted 2xl:inline">{{
+              $t('documents.previewStudent')
+            }}</span>
             <select
               v-model="activeStudentId"
-              class="h-7 flex-1 min-w-0 max-w-full rounded border-none bg-slate-900 px-2 text-xs font-semibold text-white focus:outline-none"
+              :aria-label="$t('documents.previewStudent')"
+              class="h-7 min-w-0 max-w-44 rounded border-none bg-default px-2 text-xs font-semibold text-highlighted focus:outline-none"
             >
               <option
                 v-for="std in studentsData?.items"
@@ -3980,61 +4731,61 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 {{ std.studentId }} - {{ std.name.th }}
               </option>
             </select>
-          </div>
-
-          <!-- Mode Toggle: Variables vs Real Data -->
-          <div
-            class="flex items-center rounded-lg bg-slate-800 p-1 text-xs font-semibold"
-          >
             <button
               type="button"
-              class="rounded px-2.5 py-1 transition-all"
+              class="rounded px-2 py-1 font-semibold transition-colors"
               :class="
                 livePreviewMode === 'real_data'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-success text-inverted shadow-sm'
+                  : 'text-muted hover:text-highlighted'
               "
               @click="livePreviewMode = 'real_data'"
             >
-              👁️ ข้อมูลจริง
+              {{ $t('documents.realData') }}
             </button>
             <button
               type="button"
-              class="rounded px-2.5 py-1 transition-all"
+              class="rounded px-2 py-1 font-semibold transition-colors"
               :class="
                 livePreviewMode === 'variables'
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-primary text-inverted shadow-sm'
+                  : 'text-muted hover:text-highlighted'
               "
               @click="livePreviewMode = 'variables'"
             >
-              { } ตัวแปร
+              {{ $t('documents.variables') }}
             </button>
           </div>
 
-          <!-- Zoom Slider -->
-          <div class="flex items-center gap-1.5 text-xs text-slate-400">
-            <span>ซูม:</span>
-            <input
-              v-model.number="canvasScale"
-              type="range"
-              min="0.5"
-              max="1.3"
-              step="0.05"
-              class="w-20 accent-primary cursor-pointer"
-            />
-            <span class="font-mono text-white"
-              >{{ Math.round(canvasScale * 100) }}%</span
-            >
-          </div>
-
-          <!-- Action Buttons -->
+          <UButton
+            v-if="canManageDocumentTemplates"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            icon="i-lucide-settings-2"
+            :aria-expanded="showDocSettings"
+            @click="showDocSettings = !showDocSettings"
+          >
+            <span class="hidden md:inline">{{
+              $t('documents.pdfFontSettings')
+            }}</span>
+            <span class="sr-only md:hidden">{{
+              $t('documents.pdfFontSettings')
+            }}</span>
+            <span
+              v-if="!selectedDocumentFontKey"
+              class="size-2 rounded-full bg-warning"
+              :title="$t('documents.fontMissing')"
+            ></span>
+          </UButton>
           <UButton
             color="neutral"
-            icon="i-lucide-printer"
-            label="PDF ยังไม่พร้อมออก"
-            variant="outline"
-            disabled
+            variant="ghost"
+            size="sm"
+            icon="i-lucide-keyboard"
+            :aria-label="$t('documents.keyboardShortcuts')"
+            :title="$t('documents.keyboardShortcuts')"
+            @click="showShortcutHelp = true"
           />
 
           <UButton
@@ -4046,8 +4797,13 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
               activeEditingDoc.templateStatus !== 'archived'
             "
             color="success"
+            size="sm"
             icon="i-lucide-shield-check"
-            :label="isPublishingTemplate ? 'กำลังเผยแพร่...' : 'เผยแพร่แม่แบบ'"
+            :label="
+              isPublishingTemplate
+                ? $t('documents.publishing')
+                : $t('documents.publishTemplate')
+            "
             :loading="isPublishingTemplate"
             :disabled="
               isUploadingFontAsset ||
@@ -4057,17 +4813,21 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             "
             :title="
               hasUnsavedChanges
-                ? 'บันทึก Draft ก่อนเผยแพร่'
-                : 'ตรวจสอบและเผยแพร่ Draft ที่บันทึกแล้ว'
+                ? $t('documents.saveTheDraftBeforePublishing')
+                : $t('documents.checkAndPublishTheSavedDraft')
             "
             @click="publishStudioDraft"
           />
-
           <UButton
             v-if="canManageDocumentTemplates"
             color="primary"
+            size="sm"
             icon="i-lucide-save"
-            :label="isSavingTemplate ? 'กำลังบันทึก...' : 'บันทึก Draft'"
+            :label="
+              isSavingTemplate
+                ? $t('documents.saving')
+                : $t('documents.saveDraft')
+            "
             :loading="isSavingTemplate"
             :disabled="
               isLoadingFontAssets ||
@@ -4075,404 +4835,441 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
               isSavingTemplate ||
               isPublishingTemplate
             "
+            :title="$t('documents.saveShortcut')"
             @click="saveStudioChanges"
           />
-
-          <UButton
-            color="neutral"
-            icon="i-lucide-x"
-            size="sm"
-            variant="ghost"
-            :disabled="
-              isLoadingFontAssets ||
-              isUploadingFontAsset ||
-              isSavingTemplate ||
-              isPublishingTemplate
-            "
-            label="กลับหน้าเอกสาร"
-            aria-label="ปิด Designer และกลับหน้าเอกสาร"
-            @click="requestCloseStudio"
-          />
         </div>
+
+        <!-- Font & PDF settings dropdown -->
+        <template v-if="showDocSettings && canManageDocumentTemplates">
+          <div
+            class="fixed inset-0 z-40"
+            aria-hidden="true"
+            @click="showDocSettings = false"
+          ></div>
+          <div
+            class="absolute right-3 top-full z-50 mt-1 w-[min(26rem,calc(100vw-1.5rem))] space-y-3 rounded-xl border border-default bg-default p-4 text-xs text-toned shadow-xl"
+            role="dialog"
+            :aria-label="$t('documents.pdfFontSettings')"
+          >
+            <div>
+              <p class="text-sm font-semibold text-highlighted">
+                {{ $t('documents.mainPdfFont') }}
+              </p>
+              <p class="text-muted">
+                {{ $t('documents.chooseOneFileToRenderThe') }}
+              </p>
+            </div>
+            <select
+              v-model="selectedDocumentFontKey"
+              :aria-label="$t('documents.chooseTheMainPdfFont')"
+              class="h-9 w-full rounded-md border border-accented bg-elevated px-2 text-xs text-highlighted"
+              :disabled="isLoadingFontAssets"
+            >
+              <option value="">{{ $t('documents.noUploadedFont') }}</option>
+              <option
+                v-if="selectedFontAssetUnavailable"
+                :value="selectedDocumentFontKey"
+              >
+                {{ $t('documents.thePreviouslySelectedFileWasNot') }}
+              </option>
+              <option
+                v-for="asset in availableFontAssets"
+                :key="asset.key"
+                :value="asset.key"
+              >
+                {{ asset.originalName }} ·
+                {{ asset.fontFamily ?? $t('documents.familyNotConfirmed') }}
+                ({{ Math.ceil(asset.size / 1024) }} KB)
+              </option>
+            </select>
+            <div class="flex flex-wrap gap-2">
+              <UButton
+                size="xs"
+                :loading="isUploadingFontAsset"
+                :disabled="
+                  isLoadingFontAssets ||
+                  isUploadingFontAsset ||
+                  isSavingTemplate ||
+                  isPublishingTemplate
+                "
+                @click="useStandardDocumentFont"
+                >{{ $t('documents.useTheStandardSarabunFont') }}</UButton
+              >
+              <UButton
+                size="xs"
+                variant="outline"
+                :disabled="
+                  isLoadingFontAssets ||
+                  isUploadingFontAsset ||
+                  isSavingTemplate ||
+                  isPublishingTemplate
+                "
+                @click="
+                  () => {
+                    showDocSettings = false
+                    prepareSupportedDocumentCopy()
+                  }
+                "
+                >{{ $t('documents.prepareCopyForPdf') }}</UButton
+              >
+            </div>
+            <p class="text-muted">
+              {{ $t('documents.theChosenFontAppliesToAll') }}
+            </p>
+            <div class="space-y-2 border-t border-default pt-3">
+              <label class="flex items-center gap-2">
+                <span class="shrink-0">{{ $t('documents.ttfOtfFile') }}</span>
+                <input
+                  ref="selectedFontFileInput"
+                  type="file"
+                  accept=".ttf,.otf,font/ttf,font/otf"
+                  class="min-w-0 flex-1 text-xs"
+                  :disabled="isUploadingFontAsset"
+                  @change="handleSelectedFontFileChange"
+                />
+              </label>
+              <input
+                v-model="fontRightsBasis"
+                type="text"
+                maxlength="1000"
+                :aria-label="$t('documents.fontLicenceSource')"
+                :placeholder="$t('documents.fontLicenceSourceEGThe')"
+                class="h-8 w-full rounded-md border border-accented bg-elevated px-2 text-xs text-highlighted placeholder:text-dimmed"
+                :disabled="isUploadingFontAsset"
+              />
+              <label class="flex items-center gap-1.5 text-warning">
+                <input
+                  v-model="fontRightsConfirmed"
+                  type="checkbox"
+                  class="accent-amber-500"
+                  :disabled="isUploadingFontAsset"
+                />
+                {{ $t('documents.iMayUseThisFile') }}
+              </label>
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-upload"
+                :label="
+                  isUploadingFontAsset
+                    ? $t('documents.uploading')
+                    : $t('documents.uploadFont')
+                "
+                :loading="isUploadingFontAsset"
+                :disabled="isUploadingFontAsset"
+                @click="uploadSelectedFont"
+              />
+            </div>
+          </div>
+        </template>
       </div>
 
+      <!-- Contextual toolbar: changes with the selection, as in Canva -->
       <div
-        v-if="canManageDocumentTemplates"
-        class="no-print max-h-[24dvh] overflow-y-auto shrink-0 flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-900 px-5 py-2 text-xs text-slate-300"
-        :class="studioPanel === 'tools' ? 'flex' : 'hidden lg:flex'"
-      >
-        <div class="min-w-52">
-          <p class="font-semibold text-white">ฟอนต์หลักสำหรับ PDF</p>
-          <p class="text-[10px] text-slate-400">
-            เลือกได้หนึ่งไฟล์; PDF ยังปิดจน renderer ผ่านการตรวจรับ
-          </p>
-        </div>
-        <select
-          v-model="selectedDocumentFontKey"
-          aria-label="เลือกฟอนต์หลักสำหรับ PDF"
-          class="h-8 min-w-48 rounded border border-slate-700 bg-slate-800 px-2 text-xs text-white"
-          :disabled="isLoadingFontAssets"
-        >
-          <option value="">ไม่ระบุฟอนต์ที่อัปโหลด</option>
-          <option
-            v-if="selectedFontAssetUnavailable"
-            :value="selectedDocumentFontKey"
-          >
-            ไม่พบ asset ที่เลือกไว้เดิม
-          </option>
-          <option
-            v-for="asset in availableFontAssets"
-            :key="asset.key"
-            :value="asset.key"
-          >
-            {{ asset.originalName }} ·
-            {{ asset.fontFamily ?? 'family ยังไม่ยืนยัน' }} ({{
-              Math.ceil(asset.size / 1024)
-            }}
-            KB)
-          </option>
-        </select>
-        <label
-          class="flex items-center gap-2 rounded border border-slate-700 px-2 py-1.5"
-        >
-          <span>ไฟล์ TTF/OTF</span>
-          <input
-            ref="selectedFontFileInput"
-            type="file"
-            accept=".ttf,.otf,font/ttf,font/otf"
-            class="max-w-48 text-[10px]"
-            :disabled="isUploadingFontAsset"
-            @change="handleSelectedFontFileChange"
-          />
-        </label>
-        <input
-          v-model="fontRightsBasis"
-          type="text"
-          maxlength="1000"
-          aria-label="ที่มาของสิทธิ์ใช้ฟอนต์"
-          placeholder="ที่มาสิทธิ์ใช้ฟอนต์ เช่น ใบอนุญาต"
-          class="h-8 min-w-56 flex-1 rounded border border-slate-700 bg-slate-800 px-2 text-xs text-white placeholder:text-slate-500"
-          :disabled="isUploadingFontAsset"
-        />
-        <label
-          class="flex max-w-60 items-center gap-1.5 text-[10px] text-amber-200"
-        >
-          <input
-            v-model="fontRightsConfirmed"
-            type="checkbox"
-            class="accent-amber-500"
-            :disabled="isUploadingFontAsset"
-          />
-          ยืนยันว่ามีสิทธิ์ใช้ไฟล์นี้
-        </label>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="outline"
-          icon="i-lucide-upload"
-          :label="
-            isUploadingFontAsset ? 'กำลังอัปโหลด...' : 'อัปโหลดฟอนต์ส่วนตัว'
-          "
-          :loading="isUploadingFontAsset"
-          :disabled="isUploadingFontAsset"
-          @click="uploadSelectedFont"
-        />
-      </div>
-
-      <div
-        class="no-print shrink-0 flex-wrap gap-2 border-b border-slate-800 p-2 text-xs"
-        :class="studioPanel === 'tools' ? 'flex' : 'hidden lg:flex'"
-      >
-        <UButton
-          size="xs"
-          :loading="isUploadingFontAsset"
-          :disabled="
-            isLoadingFontAssets ||
-            isUploadingFontAsset ||
-            isSavingTemplate ||
-            isPublishingTemplate
-          "
-          @click="useStandardDocumentFont"
-          >ใช้ฟอนต์มาตรฐาน Sarabun</UButton
-        >
-        <UButton
-          size="xs"
-          variant="outline"
-          :disabled="
-            isLoadingFontAssets ||
-            isUploadingFontAsset ||
-            isSavingTemplate ||
-            isPublishingTemplate
-          "
-          @click="prepareSupportedDocumentCopy"
-          >ปรับสำเนาสำหรับ PDF</UButton
-        >
-        <span
-          >ฟอนต์ที่เลือกจะใช้กับข้อความทั้งหมด • ฟอนต์มาตรฐานใช้ SIL OFL
-          1.1</span
-        >
-      </div>
-      <!-- Studio Canva Toolbar (Font, Layering, Shapes, Alignment) -->
-      <div
-        class="no-print min-h-14 h-auto py-2 shrink-0 flex-wrap items-center justify-between border-b border-slate-800/80 bg-slate-900/80 px-5 text-xs"
+        class="no-print relative min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-default bg-default px-3 py-1.5 text-xs"
         :class="studioPanel === 'properties' ? 'flex' : 'hidden lg:flex'"
       >
-        <div v-if="selectedElement" class="flex flex-wrap items-center gap-2.5">
-          <!-- Font Family Selector -->
-          <div class="flex items-center gap-1 bg-slate-800 rounded px-2 py-1">
-            <span class="text-slate-400 text-[11px]">ฟอนต์:</span>
+        <template v-if="selectedElement">
+          <span
+            class="flex max-w-40 items-center gap-1.5 truncate rounded-md bg-elevated px-2 py-1.5 font-semibold text-highlighted"
+          >
+            <UIcon
+              :name="layerIcon(selectedElement)"
+              class="size-3.5 shrink-0"
+            />
+            <span class="truncate">{{
+              selectedElementIds.length > 1
+                ? $t('documents.multiSelected', {
+                    n: selectedElementIds.length
+                  })
+                : elementLabel(selectedElement)
+            }}</span>
+          </span>
+
+          <template v-if="TEXT_STYLED_TYPES.has(selectedElement.type)">
             <select
               v-model="selectedElement.fontFamily"
-              class="bg-transparent text-white font-medium text-xs focus:outline-none cursor-pointer"
+              :aria-label="$t('documents.font')"
+              class="h-8 max-w-36 rounded-md border border-default bg-default px-2 text-xs font-medium text-highlighted focus:outline-none"
             >
               <option
                 v-for="font in fontFamilies"
                 :key="font.value"
                 :value="font.value"
-                class="bg-slate-900 text-white"
               >
                 {{ font.label }}
               </option>
             </select>
-          </div>
-
-          <!-- Font Size Adjuster -->
-          <div class="flex items-center gap-1 bg-slate-800 rounded px-2 py-1">
-            <span class="text-slate-400">ขนาด:</span>
-            <input
-              v-model.number="selectedElement.fontSize"
-              type="number"
-              min="8"
-              max="72"
-              class="w-10 bg-transparent text-center font-bold text-white focus:outline-none"
-            />
-            <span class="text-[10px] text-slate-400">px</span>
-          </div>
-
-          <!-- Bold, Italic, Underline Toggles -->
-          <div class="flex items-center bg-slate-800 rounded p-0.5">
-            <button
-              type="button"
-              class="size-6 rounded font-bold transition-all text-xs"
-              :class="
-                selectedElement.fontWeight === 'bold'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-300 hover:text-white'
-              "
-              @click="
-                selectedElement.fontWeight =
-                  selectedElement.fontWeight === 'bold' ? 'normal' : 'bold'
-              "
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                class="grid size-8 place-items-center rounded-md border border-default text-toned hover:bg-elevated"
+                :aria-label="
+                  $t('documents.stepperDecrease', { p0: $t('documents.size') })
+                "
+                @click="stepFontSize(-1)"
+              >
+                <UIcon name="i-lucide-minus" class="size-3.5" />
+              </button>
+              <label class="sr-only" for="studio-font-size">{{
+                $t('documents.size')
+              }}</label>
+              <input
+                id="studio-font-size"
+                v-model.number="selectedElement.fontSize"
+                type="number"
+                min="8"
+                max="72"
+                class="h-8 w-12 rounded-md border border-default bg-default text-center font-bold text-highlighted [appearance:textfield] focus:border-primary focus:outline-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <button
+                type="button"
+                class="grid size-8 place-items-center rounded-md border border-default text-toned hover:bg-elevated"
+                :aria-label="
+                  $t('documents.stepperIncrease', { p0: $t('documents.size') })
+                "
+                @click="stepFontSize(1)"
+              >
+                <UIcon name="i-lucide-plus" class="size-3.5" />
+              </button>
+            </div>
+            <div
+              class="flex items-center rounded-md border border-default p-0.5"
             >
-              B
-            </button>
-            <button
-              type="button"
-              class="size-6 rounded italic transition-all text-xs"
-              :class="
-                selectedElement.fontStyle === 'italic'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-300 hover:text-white'
-              "
-              @click="
-                selectedElement.fontStyle =
-                  selectedElement.fontStyle === 'italic' ? 'normal' : 'italic'
-              "
-            >
-              I
-            </button>
-            <button
-              type="button"
-              class="size-6 rounded underline transition-all text-xs"
-              :class="
-                selectedElement.textDecoration === 'underline'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-300 hover:text-white'
-              "
-              @click="
-                selectedElement.textDecoration =
+              <button
+                type="button"
+                class="size-7 rounded font-bold"
+                :class="
+                  selectedElement.fontWeight === 'bold'
+                    ? 'bg-primary/15 text-primary'
+                    : 'text-toned hover:bg-elevated'
+                "
+                :aria-pressed="selectedElement.fontWeight === 'bold'"
+                :title="$t('documents.scBold') + ' (Ctrl+B)'"
+                @click="toggleTextStyle('bold')"
+              >
+                B
+              </button>
+              <button
+                type="button"
+                class="size-7 rounded italic"
+                :class="
+                  selectedElement.fontStyle === 'italic'
+                    ? 'bg-primary/15 text-primary'
+                    : 'text-toned hover:bg-elevated'
+                "
+                :aria-pressed="selectedElement.fontStyle === 'italic'"
+                :title="$t('documents.scItalic') + ' (Ctrl+I)'"
+                @click="toggleTextStyle('italic')"
+              >
+                I
+              </button>
+              <button
+                type="button"
+                class="size-7 rounded underline"
+                :class="
                   selectedElement.textDecoration === 'underline'
-                    ? 'none'
-                    : 'underline'
-              "
+                    ? 'bg-primary/15 text-primary'
+                    : 'text-toned hover:bg-elevated'
+                "
+                :aria-pressed="selectedElement.textDecoration === 'underline'"
+                :title="$t('documents.scUnderline') + ' (Ctrl+U)'"
+                @click="toggleTextStyle('underline')"
+              >
+                U
+              </button>
+            </div>
+            <label
+              class="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-default px-2"
+              :title="$t('documents.textColor')"
             >
-              U
-            </button>
-          </div>
-
-          <!-- Color Pickers: Text & Fill -->
-          <div class="flex items-center gap-1.5 bg-slate-800 rounded px-2 py-1">
-            <span class="text-slate-400">สีตัวอักษร:</span>
-            <input
-              v-model="selectedElement.color"
-              type="color"
-              class="size-5 bg-transparent border-none cursor-pointer rounded"
-            />
-          </div>
-
-          <!-- Fill color if shape or badge -->
-          <div
+              <span class="font-bold text-highlighted">A</span>
+              <input
+                v-model="selectedElement.color"
+                type="color"
+                class="size-5 cursor-pointer rounded border-none bg-transparent"
+                :aria-label="$t('documents.textColor')"
+              />
+            </label>
+            <div
+              class="flex items-center rounded-md border border-default p-0.5"
+            >
+              <button
+                v-for="align in ['left', 'center', 'right'] as const"
+                :key="align"
+                type="button"
+                class="grid size-7 place-items-center rounded"
+                :class="
+                  selectedElement.textAlign === align
+                    ? 'bg-primary/15 text-primary'
+                    : 'text-toned hover:bg-elevated'
+                "
+                :aria-pressed="selectedElement.textAlign === align"
+                :aria-label="align"
+                @click="selectedElement.textAlign = align"
+              >
+                <UIcon :name="`i-lucide-align-${align}`" class="size-3.5" />
+              </button>
+            </div>
+          </template>
+          <label
             v-if="
               selectedElement.type === 'shape' ||
               selectedElement.type === 'badge'
             "
-            class="flex items-center gap-1.5 bg-slate-800 rounded px-2 py-1"
+            class="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-default px-2"
           >
-            <span class="text-slate-400">สีพื้นหลัง:</span>
+            <span class="text-muted">{{ $t('documents.background2') }}</span>
             <input
               v-model="selectedElement.bgColor"
               type="color"
-              class="size-5 bg-transparent border-none cursor-pointer rounded"
+              class="size-5 cursor-pointer rounded border-none bg-transparent"
+            />
+          </label>
+
+          <div class="ml-auto flex items-center gap-1">
+            <div class="relative">
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                icon="i-lucide-layers-2"
+                :label="$t('documents.arrange')"
+                :aria-expanded="showArrangeMenu"
+                @click="showArrangeMenu = !showArrangeMenu"
+              />
+              <template v-if="showArrangeMenu">
+                <div
+                  class="fixed inset-0 z-40"
+                  aria-hidden="true"
+                  @click="showArrangeMenu = false"
+                ></div>
+                <div
+                  class="absolute right-0 top-full z-50 mt-1 w-64 space-y-3 rounded-xl border border-default bg-default p-3 shadow-xl"
+                >
+                  <p class="font-semibold text-highlighted">
+                    {{ $t('documents.layer') }}
+                  </p>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="soft"
+                      icon="i-lucide-arrow-up"
+                      :label="$t('documents.bringForward')"
+                      @click="bringForward"
+                    />
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="soft"
+                      icon="i-lucide-arrow-down"
+                      :label="$t('documents.sendBackward')"
+                      @click="sendBackward"
+                    />
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="soft"
+                      icon="i-lucide-arrow-up-to-line"
+                      :label="$t('documents.bringToFront')"
+                      @click="bringToFront"
+                    />
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="soft"
+                      icon="i-lucide-arrow-down-to-line"
+                      :label="$t('documents.sendToBack')"
+                      @click="sendToBack"
+                    />
+                  </div>
+                  <p class="font-semibold text-highlighted">
+                    {{ $t('documents.alignOnPage') }}
+                  </p>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="soft"
+                      icon="i-lucide-align-center-horizontal"
+                      :label="$t('documents.centerHorizontally')"
+                      @click="centerHorizontally"
+                    />
+                    <UButton
+                      size="xs"
+                      color="neutral"
+                      variant="soft"
+                      icon="i-lucide-align-center-vertical"
+                      :label="$t('documents.centerVertically')"
+                      @click="centerVertically"
+                    />
+                  </div>
+                  <p class="font-semibold text-highlighted">
+                    {{ $t('documents.positionAndSize') }}
+                  </p>
+                  <div class="grid grid-cols-2 gap-2">
+                    <StudioNumberStepper
+                      v-model="selectedElement.x"
+                      :label="$t('documents.xPx')"
+                      :min="0"
+                    />
+                    <StudioNumberStepper
+                      v-model="selectedElement.y"
+                      :label="$t('documents.yPx')"
+                      :min="0"
+                    />
+                  </div>
+                </div>
+              </template>
+            </div>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-copy-plus"
+              :aria-label="$t('documents.duplicate')"
+              :title="$t('documents.duplicate') + ' (Ctrl+D)'"
+              @click="duplicateSelectedElement"
+            />
+            <UButton
+              color="error"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-trash-2"
+              :aria-label="$t('documents.delete')"
+              :title="$t('documents.delete') + ' (Delete)'"
+              @click="deleteSelectedElement"
             />
           </div>
-
-          <!-- Alignment -->
-          <div class="flex items-center bg-slate-800 rounded p-0.5">
-            <button
-              type="button"
-              class="p-1 rounded"
-              :class="
-                selectedElement.textAlign === 'left'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-400 hover:text-white'
-              "
-              @click="selectedElement.textAlign = 'left'"
-            >
-              <UIcon name="i-lucide-align-left" class="size-3.5" />
-            </button>
-            <button
-              type="button"
-              class="p-1 rounded"
-              :class="
-                selectedElement.textAlign === 'center'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-400 hover:text-white'
-              "
-              @click="selectedElement.textAlign = 'center'"
-            >
-              <UIcon name="i-lucide-align-center" class="size-3.5" />
-            </button>
-            <button
-              type="button"
-              class="p-1 rounded"
-              :class="
-                selectedElement.textAlign === 'right'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-400 hover:text-white'
-              "
-              @click="selectedElement.textAlign = 'right'"
-            >
-              <UIcon name="i-lucide-align-right" class="size-3.5" />
-            </button>
-          </div>
-
-          <!-- Layering (Z-Index / Reordering) -->
-          <div class="flex items-center gap-1 bg-slate-800 rounded p-1">
-            <span class="text-[10px] text-slate-400 px-1">ลำดับชั้น:</span>
-            <button
-              type="button"
-              title="นำมาไว้ข้างหน้าสุด (Bring to Front)"
-              class="rounded p-1 hover:bg-slate-700 text-slate-300 hover:text-white"
-              @click="bringToFront"
-            >
-              <UIcon name="i-lucide-arrow-up-to-line" class="size-3.5" />
-            </button>
-            <button
-              type="button"
-              title="เลื่อนขึ้นข้างหน้า 1 ชั้น (Bring Forward)"
-              class="rounded p-1 hover:bg-slate-700 text-slate-300 hover:text-white"
-              @click="bringForward"
-            >
-              <UIcon name="i-lucide-arrow-up" class="size-3.5" />
-            </button>
-            <button
-              type="button"
-              title="เลื่อนลงข้างหลัง 1 ชั้น (Send Backward)"
-              class="rounded p-1 hover:bg-slate-700 text-slate-300 hover:text-white"
-              @click="sendBackward"
-            >
-              <UIcon name="i-lucide-arrow-down" class="size-3.5" />
-            </button>
-            <button
-              type="button"
-              title="นำไปไว้ข้างหลังสุด (Send to Back)"
-              class="rounded p-1 hover:bg-slate-700 text-slate-300 hover:text-white"
-              @click="sendToBack"
-            >
-              <UIcon name="i-lucide-arrow-down-to-line" class="size-3.5" />
-            </button>
-          </div>
-
-          <!-- Quick Auto Align to Center -->
-          <div class="flex items-center gap-1 bg-slate-800 rounded p-1">
-            <button
-              type="button"
-              title="จัดกึ่งกลางแนวนอน"
-              class="rounded px-2 py-0.5 text-[10px] font-semibold hover:bg-slate-700 text-slate-300 hover:text-white"
-              @click="centerHorizontally"
-            >
-              กึ่งกลาง ↔
-            </button>
-            <button
-              type="button"
-              title="จัดกึ่งกลางแนวตั้ง"
-              class="rounded px-2 py-0.5 text-[10px] font-semibold hover:bg-slate-700 text-slate-300 hover:text-white"
-              @click="centerVertically"
-            >
-              กึ่งกลาง ↕
-            </button>
-          </div>
-        </div>
-
-        <div v-else class="text-slate-500 italic text-xs">
-          💡 คลิกเลือกกล่องข้อความ รูปทรง หรือตารางบนกระดาษเพื่อปรับแต่ง
-          หรือลากย้ายตำแหน่งได้อย่างอิสระ
-        </div>
-
-        <!-- Element Actions -->
-        <div class="flex items-center gap-2">
+        </template>
+        <template v-else>
+          <span class="text-muted">{{ $t('documents.pageEmptyHint') }}</span>
           <UButton
+            class="ml-auto"
             color="neutral"
             icon="i-lucide-crosshair"
-            label="เส้นกึ่งกลาง"
+            :label="$t('documents.centerGuides')"
             size="xs"
             :aria-pressed="showCenterGuides"
             :variant="showCenterGuides ? 'soft' : 'outline'"
             @click="showCenterGuides = !showCenterGuides"
           />
-          <span
-            v-if="selectedElementIds.length > 1"
-            class="text-xs text-slate-300"
-            >เลือก {{ selectedElementIds.length }} รายการ</span
-          >
-        </div>
-        <div v-if="selectedElement" class="flex items-center gap-2">
-          <UButton
-            color="neutral"
-            icon="i-lucide-copy"
-            label="ทำซ้ำ"
-            size="xs"
-            variant="outline"
-            @click="duplicateSelectedElement"
-          />
-          <UButton
-            color="error"
-            icon="i-lucide-trash-2"
-            label="ลบออก"
-            size="xs"
-            variant="soft"
-            @click="deleteSelectedElement"
-          />
-        </div>
+        </template>
       </div>
 
       <div
         v-if="overlappingPairs.length > 0"
-        class="no-print flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-700/50 bg-amber-950/60 px-4 py-1.5 text-xs text-amber-100"
+        class="no-print flex shrink-0 flex-wrap items-center gap-2 border-b border-default bg-warning/10 px-4 py-1.5 text-xs text-warning"
         role="status"
       >
         <UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0" />
-        <span>องค์ประกอบทับกัน {{ overlappingPairs.length }} จุด:</span>
+        <span
+          >{{ $t('documents.overlappingElements') }}
+          {{ overlappingPairs.length }} {{ $t('documents.places') }}</span
+        >
         <button
           v-for="pair in overlappingPairs.slice(0, 3)"
           :key="pair.join('|')"
@@ -4483,532 +5280,728 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
           {{ overlapLabel(pair) }}
         </button>
         <span v-if="overlappingPairs.length > 3"
-          >และอีก {{ overlappingPairs.length - 3 }} จุด</span
+          >{{ $t('documents.and') }} {{ overlappingPairs.length - 3 }}
+          {{ $t('documents.more') }}</span
         >
       </div>
 
-      <!-- Studio Workspace Main Area -->
+      <!-- Phone view switcher -->
       <div
         class="no-print flex shrink-0 gap-2 p-2 lg:hidden"
-        aria-label="แผงเครื่องมือเอกสาร"
+        :aria-label="$t('documents.documentTools')"
       >
         <UButton
           size="sm"
           :variant="studioPanel === 'canvas' ? 'solid' : 'outline'"
           @click="studioPanel = 'canvas'"
-          >เอกสาร</UButton
+          >{{ $t('documents.documents') }}</UButton
         >
         <UButton
           size="sm"
           :variant="studioPanel === 'tools' ? 'solid' : 'outline'"
           @click="studioPanel = 'tools'"
-          >เครื่องมือ</UButton
+          >{{ $t('documents.tools') }}</UButton
         >
         <UButton
           size="sm"
           :variant="studioPanel === 'properties' ? 'solid' : 'outline'"
           :disabled="!selectedElement"
           @click="studioPanel = 'properties'"
-          >คุณสมบัติ</UButton
+          >{{ $t('documents.properties') }}</UButton
         >
       </div>
-      <div class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
-        <!-- Left Sidebar (Canva Tool Palette) -->
+      <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <!-- Left icon rail + side panel -->
         <div
-          class="no-print w-full lg:w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900"
+          class="no-print min-h-0 w-full min-w-0 shrink-0 flex-col border-r border-default bg-default lg:w-auto lg:flex-row"
           :class="studioPanel === 'tools' ? 'flex' : 'hidden lg:flex'"
         >
-          <!-- Sidebar Tabs -->
-          <div
-            class="grid grid-cols-6 border-b border-slate-800 text-[10px] font-semibold text-slate-400"
+          <nav
+            class="flex shrink-0 gap-1 overflow-x-auto border-b border-default p-1.5 lg:w-[76px] lg:flex-col lg:overflow-x-visible lg:border-r lg:border-b-0"
+            :aria-label="$t('documents.documentTools')"
           >
             <button
+              v-for="item in STUDIO_RAIL"
+              :key="item.id"
               type="button"
-              class="py-2.5 transition-all text-center"
+              class="flex min-w-16 shrink-0 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[11px] font-medium transition-colors"
               :class="
-                canvaSidebarTab === 'variables'
-                  ? 'border-b-2 border-primary bg-slate-800 text-white'
-                  : 'hover:bg-slate-800/50 hover:text-white'
+                canvaSidebarTab === item.id
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-toned hover:bg-elevated hover:text-highlighted'
               "
-              @click="canvaSidebarTab = 'variables'"
+              :aria-pressed="canvaSidebarTab === item.id"
+              @click="toggleSidebarTab(item.id)"
             >
-              ตัวแปร
+              <UIcon :name="item.icon" class="size-5" aria-hidden="true" />
+              <span>{{ $t(item.labelKey) }}</span>
             </button>
-            <button
-              type="button"
-              class="py-2.5 transition-all text-center"
-              :class="
-                canvaSidebarTab === 'text'
-                  ? 'border-b-2 border-primary bg-slate-800 text-white'
-                  : 'hover:bg-slate-800/50 hover:text-white'
-              "
-              @click="canvaSidebarTab = 'text'"
-            >
-              ข้อความ
-            </button>
-            <button
-              type="button"
-              class="py-2.5 transition-all text-center"
-              :class="
-                canvaSidebarTab === 'shapes'
-                  ? 'border-b-2 border-primary bg-slate-800 text-white'
-                  : 'hover:bg-slate-800/50 hover:text-white'
-              "
-              @click="canvaSidebarTab = 'shapes'"
-            >
-              รูปทรง
-            </button>
-            <button
-              type="button"
-              class="py-2.5 transition-all text-center"
-              :class="
-                canvaSidebarTab === 'tables'
-                  ? 'border-b-2 border-primary bg-slate-800 text-white'
-                  : 'hover:bg-slate-800/50 hover:text-white'
-              "
-              @click="canvaSidebarTab = 'tables'"
-            >
-              ตาราง
-            </button>
-            <button
-              type="button"
-              class="py-2.5 transition-all text-center"
-              :class="
-                canvaSidebarTab === 'elements'
-                  ? 'border-b-2 border-primary bg-slate-800 text-white'
-                  : 'hover:bg-slate-800/50 hover:text-white'
-              "
-              @click="canvaSidebarTab = 'elements'"
-            >
-              ตรา/เซ็น
-            </button>
-            <button
-              type="button"
-              class="py-2.5 transition-all text-center"
-              :class="
-                canvaSidebarTab === 'background'
-                  ? 'border-b-2 border-primary bg-slate-800 text-white'
-                  : 'hover:bg-slate-800/50 hover:text-white'
-              "
-              @click="canvaSidebarTab = 'background'"
-            >
-              พื้นหลัง
-            </button>
-          </div>
+          </nav>
 
-          <!-- Sidebar Content Panels -->
-          <div class="flex-1 overflow-y-auto p-4 space-y-3">
-            <!-- TAB 1: DYNAMIC STUDENT VARIABLES -->
-            <div v-if="canvaSidebarTab === 'variables'" class="space-y-3">
-              <p class="text-xs text-slate-400">
-                คลิกตัวแปรเพื่อแทรกลงในเอกสาร
-                ข้อมูลจะเปลี่ยนตามนักศึกษาอัตโนมัติ:
-              </p>
-              <div class="space-y-1.5">
-                <button
-                  v-for="v in availableVariables"
-                  :key="v.key"
-                  type="button"
-                  class="flex w-full items-center justify-between rounded-lg border border-slate-800 bg-slate-800/60 px-3 py-2 text-left text-xs transition-all hover:border-primary hover:bg-slate-800 hover:text-white"
-                  @click="addVariableElement(v.key, v.tag)"
-                >
-                  <span class="font-medium text-slate-200">{{ v.label }}</span>
-                  <span class="font-mono text-[10px] text-amber-400">{{
-                    v.tag
-                  }}</span>
-                </button>
-              </div>
+          <div
+            v-if="canvaSidebarTab"
+            class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 lg:w-80 lg:flex-none"
+          >
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-highlighted">
+                {{
+                  $t(
+                    STUDIO_RAIL.find((item) => item.id === canvaSidebarTab)
+                      ?.labelKey ?? ''
+                  )
+                }}
+              </h3>
+              <UButton
+                class="hidden lg:inline-flex"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                icon="i-lucide-chevrons-left"
+                :aria-label="$t('documents.collapsePanel')"
+                @click="canvaSidebarTab = null"
+              />
             </div>
+            <p
+              v-if="
+                canvaSidebarTab !== 'layers' && canvaSidebarTab !== 'uploads'
+              "
+              class="text-xs text-muted"
+            >
+              {{ $t('documents.dragOrClickHint') }}
+            </p>
 
-            <!-- TAB 2: TEXT ELEMENTS -->
+            <!-- TEXT -->
             <div v-if="canvaSidebarTab === 'text'" class="space-y-2">
-              <p class="text-xs text-slate-400">คลิกเพื่อเพิ่มข้อความทั่วไป:</p>
+              <UButton
+                block
+                icon="i-lucide-type"
+                :label="$t('documents.addTextBox')"
+                draggable="true"
+                @dragstart="
+                  startPaletteDrag($event, { kind: 'text', variant: 'body' })
+                "
+                @click="insertPaletteItem({ kind: 'text', variant: 'body' })"
+              />
               <button
+                v-for="variant in ['heading', 'subheading', 'body'] as const"
+                :key="variant"
                 type="button"
-                class="w-full rounded-lg border border-slate-800 bg-slate-800/70 p-3 text-left transition-all hover:border-primary hover:text-white"
-                @click="addTextElement('heading')"
+                draggable="true"
+                class="w-full cursor-grab rounded-lg border border-default bg-elevated/60 p-3 text-left transition-colors hover:border-primary active:cursor-grabbing"
+                @dragstart="startPaletteDrag($event, { kind: 'text', variant })"
+                @click="insertPaletteItem({ kind: 'text', variant })"
               >
-                <p class="text-lg font-bold text-white font-prompt">
-                  เพิ่มหัวข้อใหญ่ (Heading 1)
+                <p
+                  class="text-highlighted"
+                  :class="
+                    variant === 'heading'
+                      ? 'font-prompt text-xl font-bold'
+                      : variant === 'subheading'
+                        ? 'font-prompt text-base font-semibold'
+                        : 'font-sarabun text-sm'
+                  "
+                >
+                  {{
+                    variant === 'heading'
+                      ? $t('documents.addHeading')
+                      : variant === 'subheading'
+                        ? $t('documents.addSubheading')
+                        : $t('documents.addBodyText')
+                  }}
                 </p>
-                <p class="text-[11px] text-slate-400">
-                  สำหรับชื่อเอกสาร หรือหัวเรื่องหลัก
-                </p>
-              </button>
-
-              <button
-                type="button"
-                class="w-full rounded-lg border border-slate-800 bg-slate-800/70 p-3 text-left transition-all hover:border-primary hover:text-white"
-                @click="addTextElement('subheading')"
-              >
-                <p class="text-sm font-semibold text-slate-200 font-prompt">
-                  เพิ่มหัวข้อย่อย (Subheading)
-                </p>
-                <p class="text-[11px] text-slate-400">
-                  สำหรับชื่อหมวด หรือหัวข้อส่วนย่อย
-                </p>
-              </button>
-
-              <button
-                type="button"
-                class="w-full rounded-lg border border-slate-800 bg-slate-800/70 p-3 text-left transition-all hover:border-primary hover:text-white"
-                @click="addTextElement('body')"
-              >
-                <p class="text-xs text-slate-300 font-sarabun">
-                  เพิ่มข้อความเนื้อหาทั่วไป (Body Text)
-                </p>
-                <p class="text-[11px] text-slate-400">
-                  สำหรับรายละเอียด คำอธิบาย หรือข้อความทางการ
+                <p class="text-xs text-muted">
+                  {{
+                    variant === 'heading'
+                      ? $t('documents.forTheDocumentTitleOrMain')
+                      : variant === 'subheading'
+                        ? $t('documents.forSectionTitles')
+                        : $t('documents.forDetailsDescriptionsOrFormalText')
+                  }}
                 </p>
               </button>
             </div>
 
-            <!-- TAB 3: SHAPES (รูปทรงต่างๆ) -->
-            <div v-if="canvaSidebarTab === 'shapes'" class="space-y-3">
-              <p class="text-xs text-slate-400">
-                เลือกรูปทรงเพื่อเพิ่มลงบนกระดาษ:
+            <!-- VARIABLES -->
+            <div v-if="canvaSidebarTab === 'variables'" class="space-y-1.5">
+              <p class="text-xs text-muted">
+                {{ $t('documents.clickAVariableToInsertIt') }}
               </p>
-              <div class="grid grid-cols-2 gap-2">
-                <!-- Rectangle -->
+              <button
+                v-for="v in availableVariables"
+                :key="v.key"
+                type="button"
+                draggable="true"
+                class="flex w-full cursor-grab items-center justify-between gap-2 rounded-lg border border-default bg-elevated/60 px-3 py-2 text-left text-xs transition-colors hover:border-primary active:cursor-grabbing"
+                @dragstart="
+                  startPaletteDrag($event, {
+                    kind: 'variable',
+                    key: v.key,
+                    tag: v.tag
+                  })
+                "
+                @click="
+                  insertPaletteItem({
+                    kind: 'variable',
+                    key: v.key,
+                    tag: v.tag
+                  })
+                "
+              >
+                <span class="font-medium text-highlighted">{{ v.label }}</span>
+                <span class="truncate font-mono text-[11px] text-warning">{{
+                  v.tag
+                }}</span>
+              </button>
+            </div>
+
+            <!-- ELEMENTS: shapes, image frame, signatures -->
+            <div v-if="canvaSidebarTab === 'shapes'" class="space-y-4">
+              <div class="grid grid-cols-3 gap-2">
                 <button
+                  v-for="shape in [
+                    { id: 'rectangle', labelKey: 'documents.rectangle' },
+                    { id: 'rounded', labelKey: 'documents.roundedBox' },
+                    { id: 'circle', labelKey: 'documents.circle' },
+                    { id: 'line', labelKey: 'documents.divider' },
+                    { id: 'banner', labelKey: 'documents.accentBanner' },
+                    { id: 'star', labelKey: 'documents.star' }
+                  ] as const"
+                  :key="shape.id"
                   type="button"
-                  class="flex flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-800/60 p-3 transition-all hover:border-primary hover:bg-slate-800"
-                  @click="addShape('rectangle')"
+                  draggable="true"
+                  class="flex aspect-square cursor-grab flex-col items-center justify-center gap-1.5 rounded-lg border border-default bg-elevated/60 p-2 transition-colors hover:border-primary active:cursor-grabbing"
+                  @dragstart="
+                    startPaletteDrag($event, { kind: 'shape', shape: shape.id })
+                  "
+                  @click="insertPaletteItem({ kind: 'shape', shape: shape.id })"
                 >
-                  <div
-                    class="size-8 rounded-none border border-slate-300 bg-slate-700/50 mb-1.5"
-                  ></div>
-                  <span class="text-xs font-semibold text-slate-200"
-                    >สี่เหลี่ยมผืนผ้า</span
+                  <span
+                    v-if="shape.id === 'rectangle'"
+                    class="size-8 border border-accented bg-accented/60"
+                  ></span>
+                  <span
+                    v-else-if="shape.id === 'rounded'"
+                    class="size-8 rounded-lg border border-accented bg-accented/60"
+                  ></span>
+                  <span
+                    v-else-if="shape.id === 'circle'"
+                    class="size-8 rounded-full border border-warning bg-warning/20"
+                  ></span>
+                  <span
+                    v-else-if="shape.id === 'line'"
+                    class="my-4 h-0.5 w-10 bg-accented"
+                  ></span>
+                  <span
+                    v-else-if="shape.id === 'banner'"
+                    class="my-2 h-4 w-10 rounded bg-primary/80"
+                  ></span>
+                  <span v-else class="text-2xl leading-8 text-warning">★</span>
+                  <span
+                    class="text-center text-[11px] leading-tight font-medium text-highlighted"
+                    >{{ $t(shape.labelKey) }}</span
                   >
                 </button>
-
-                <!-- Rounded Box -->
+              </div>
+              <div class="space-y-2">
+                <p class="text-xs font-semibold text-highlighted">
+                  {{ $t('documents.imagesAndSignatures') }}
+                </p>
                 <button
                   type="button"
-                  class="flex flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-800/60 p-3 transition-all hover:border-primary hover:bg-slate-800"
-                  @click="addShape('rounded')"
+                  draggable="true"
+                  class="flex w-full cursor-grab items-center gap-3 rounded-lg border border-default bg-elevated/60 p-2.5 text-left transition-colors hover:border-primary active:cursor-grabbing"
+                  @dragstart="startPaletteDrag($event, { kind: 'emblem' })"
+                  @click="insertPaletteItem({ kind: 'emblem' })"
                 >
-                  <div
-                    class="size-8 rounded-lg border border-slate-300 bg-slate-700/50 mb-1.5"
-                  ></div>
-                  <span class="text-xs font-semibold text-slate-200"
-                    >กล่องขอบมน</span
+                  <span
+                    class="grid size-10 shrink-0 place-items-center rounded bg-warning/15 text-warning"
                   >
+                    <UIcon name="i-lucide-image" class="size-6" />
+                  </span>
+                  <span>
+                    <span class="block text-xs font-bold text-highlighted">{{
+                      $t('documents.imageElement')
+                    }}</span>
+                    <span class="block text-[11px] text-muted">{{
+                      $t('documents.imageElementHint')
+                    }}</span>
+                  </span>
                 </button>
-
-                <!-- Circle -->
                 <button
                   type="button"
-                  class="flex flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-800/60 p-3 transition-all hover:border-primary hover:bg-slate-800"
-                  @click="addShape('circle')"
+                  draggable="true"
+                  class="flex w-full cursor-grab items-center gap-3 rounded-lg border border-default bg-elevated/60 p-2.5 text-left transition-colors hover:border-primary active:cursor-grabbing"
+                  @dragstart="startPaletteDrag($event, { kind: 'signature' })"
+                  @click="insertPaletteItem({ kind: 'signature' })"
                 >
-                  <div
-                    class="size-8 rounded-full border border-amber-400 bg-amber-500/20 mb-1.5"
-                  ></div>
-                  <span class="text-xs font-semibold text-slate-200"
-                    >วงกลม</span
+                  <span
+                    class="grid size-10 shrink-0 place-items-center rounded bg-info/15 text-info"
                   >
-                </button>
-
-                <!-- Line -->
-                <button
-                  type="button"
-                  class="flex flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-800/60 p-3 transition-all hover:border-primary hover:bg-slate-800"
-                  @click="addShape('line')"
-                >
-                  <div class="w-10 h-0.5 bg-slate-300 my-4 mb-3"></div>
-                  <span class="text-xs font-semibold text-slate-200"
-                    >เส้นคั่นแบ่งส่วน</span
-                  >
-                </button>
-
-                <!-- Banner -->
-                <button
-                  type="button"
-                  class="flex flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-800/60 p-3 transition-all hover:border-primary hover:bg-slate-800"
-                  @click="addShape('banner')"
-                >
-                  <div class="w-10 h-4 rounded bg-primary/80 mb-2"></div>
-                  <span class="text-xs font-semibold text-slate-200"
-                    >ป้ายเน้นข้อความ</span
-                  >
-                </button>
-
-                <!-- Star Badge -->
-                <button
-                  type="button"
-                  class="flex flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-800/60 p-3 transition-all hover:border-primary hover:bg-slate-800"
-                  @click="addShape('star')"
-                >
-                  <span class="text-xl text-amber-400 mb-1">★</span>
-                  <span class="text-xs font-semibold text-slate-200"
-                    >ดาวเกียรติยศ</span
-                  >
+                    <UIcon name="i-lucide-pen-line" class="size-6" />
+                  </span>
+                  <span>
+                    <span class="block text-xs font-bold text-highlighted">{{
+                      $t('documents.twoSignatureBoxes')
+                    }}</span>
+                    <span class="block text-[11px] text-muted">{{
+                      $t('documents.supervisingAdvisorMentor')
+                    }}</span>
+                  </span>
                 </button>
               </div>
             </div>
 
-            <!-- TAB 4: TABLES (ตารางข้อมูล) -->
-            <div v-if="canvaSidebarTab === 'tables'" class="space-y-3">
-              <p class="text-xs text-slate-400">
-                เลือกรูปแบบตารางที่ต้องการแทรก:
-              </p>
-
+            <!-- TABLES -->
+            <div v-if="canvaSidebarTab === 'tables'" class="space-y-2">
               <button
+                v-for="preset in [
+                  {
+                    id: 'competency',
+                    titleKey: 'documents.competencyScoreTable2',
+                    hintKey: 'documents.n3ColumnsCompetencyCriteriaResult',
+                    cols: 3
+                  },
+                  {
+                    id: 'hours_log',
+                    titleKey: 'documents.internshipTimesheet',
+                    hintKey: 'documents.n5ColumnsNoDateActivityHours',
+                    cols: 5
+                  },
+                  {
+                    id: 'blank_3x3',
+                    titleKey: 'documents.customTable3Columns',
+                    hintKey: 'documents.addOrRemoveRowsAndEdit',
+                    cols: 3
+                  }
+                ] as const"
+                :key="preset.id"
                 type="button"
-                class="w-full rounded-lg border border-slate-800 bg-slate-800/70 p-3 text-left transition-all hover:border-primary hover:text-white"
-                @click="addCustomTable('competency')"
+                draggable="true"
+                class="w-full cursor-grab rounded-lg border border-default bg-elevated/60 p-3 text-left transition-colors hover:border-primary active:cursor-grabbing"
+                @dragstart="
+                  startPaletteDrag($event, { kind: 'table', preset: preset.id })
+                "
+                @click="insertPaletteItem({ kind: 'table', preset: preset.id })"
               >
-                <div class="flex items-center gap-2">
+                <span
+                  class="mb-2 grid gap-px overflow-hidden rounded border border-accented bg-accented"
+                  :style="{
+                    gridTemplateColumns: `repeat(${preset.cols}, minmax(0, 1fr))`
+                  }"
+                  aria-hidden="true"
+                >
+                  <span
+                    v-for="cell in preset.cols * 3"
+                    :key="cell"
+                    class="h-3"
+                    :class="
+                      cell <= preset.cols ? 'bg-primary/25' : 'bg-default'
+                    "
+                  ></span>
+                </span>
+                <span class="block text-xs font-bold text-highlighted">{{
+                  $t(preset.titleKey)
+                }}</span>
+                <span class="block text-[11px] text-muted">{{
+                  $t(preset.hintKey)
+                }}</span>
+              </button>
+            </div>
+
+            <!-- UPLOADS -->
+            <div v-if="canvaSidebarTab === 'uploads'" class="space-y-3">
+              <template v-if="canManageDocumentTemplates">
+                <label
+                  v-if="!pendingUploadFile"
+                  class="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed p-5 text-center transition-colors"
+                  :class="
+                    isUploadDropActive
+                      ? 'border-primary bg-primary/10'
+                      : 'border-accented hover:border-primary hover:bg-elevated/60'
+                  "
+                  @dragover.prevent="isUploadDropActive = true"
+                  @dragleave="isUploadDropActive = false"
+                  @drop.prevent="handleUploadDrop"
+                >
                   <UIcon
-                    name="i-lucide-table"
-                    class="size-5 text-emerald-400"
+                    name="i-lucide-cloud-upload"
+                    class="size-8 text-primary"
                   />
-                  <p class="text-xs font-bold text-white">
-                    ตารางคะแนนประเมินสมรรถนะ
-                  </p>
-                </div>
-                <p class="mt-1 text-[11px] text-slate-400">
-                  มี 4 คอลัมน์: หมวดสมรรถนะ, เกณฑ์, คะแนน, ผลการประเมิน
-                </p>
-              </button>
-
-              <button
-                type="button"
-                class="w-full rounded-lg border border-slate-800 bg-slate-800/70 p-3 text-left transition-all hover:border-primary hover:text-white"
-                @click="addCustomTable('hours_log')"
-              >
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-table" class="size-5 text-sky-400" />
-                  <p class="text-xs font-bold text-white">
-                    ตารางบันทึกเวลาฝึกงาน
-                  </p>
-                </div>
-                <p class="mt-1 text-[11px] text-slate-400">
-                  มี 5 คอลัมน์: ลำดับ, วันที่, กิจกรรม, จำนวน ชม., ลายเซ็น
-                </p>
-              </button>
-
-              <button
-                type="button"
-                class="w-full rounded-lg border border-slate-800 bg-slate-800/70 p-3 text-left transition-all hover:border-primary hover:text-white"
-                @click="addCustomTable('blank_3x3')"
-              >
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-table" class="size-5 text-amber-400" />
-                  <p class="text-xs font-bold text-white">
-                    ตารางกำหนดเอง (3 คอลัมน์)
-                  </p>
-                </div>
-                <p class="mt-1 text-[11px] text-slate-400">
-                  สามารถเพิ่ม/ลดแถว และแก้ไขเนื้อหาในแต่ละช่องได้อย่างอิสระ
-                </p>
-              </button>
-            </div>
-
-            <!-- TAB 5: COMPONENTS (ตราสัญลักษณ์ & กล่องลายเซ็น) -->
-            <div v-if="canvaSidebarTab === 'elements'" class="space-y-3">
-              <p class="text-xs text-slate-400">
-                คอมโพเนนต์ทางการของมหาวิทยาลัย:
-              </p>
-
-              <div
-                class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-800 bg-slate-800/60 p-2.5 transition-all hover:border-primary hover:text-white"
-                @click="
-                  activeEditingDoc.elements.push({
-                    id: `el-emblem-${Date.now()}`,
-                    type: 'emblem',
-                    content: 'MFU-CREST',
-                    x: 360,
-                    y: 50,
-                    width: 74,
-                    height: 74,
-                    fontSize: 14,
-                    fontWeight: 'normal',
-                    color: '#b45309',
-                    textAlign: 'center'
-                  })
-                "
-              >
-                <div
-                  class="grid size-10 place-items-center rounded bg-amber-500/20 text-amber-500"
-                >
-                  <UIcon name="i-lucide-graduation-cap" class="size-6" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-white">ตราสัญลักษณ์ มฟล.</p>
-                  <p class="text-[10px] text-slate-400">
-                    Mae Fah Luang Crest Logo
-                  </p>
-                </div>
-              </div>
-
-              <div
-                class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-800 bg-slate-800/60 p-2.5 transition-all hover:border-primary hover:text-white"
-                @click="
-                  activeEditingDoc.elements.push({
-                    id: `el-sig-${Date.now()}`,
-                    type: 'signature',
-                    content: 'DUAL_SIGNATURES',
-                    x: 60,
-                    y: 780,
-                    width: 674,
-                    height: 90,
-                    fontSize: 11,
-                    fontFamily: 'Sarabun, sans-serif',
-                    fontWeight: 'normal',
-                    color: '#0f172a',
-                    textAlign: 'center'
-                  })
-                "
-              >
-                <div
-                  class="grid size-10 place-items-center rounded bg-sky-500/20 text-sky-500"
-                >
-                  <UIcon name="i-lucide-pencil" class="size-6" />
-                </div>
-                <div>
-                  <p class="text-xs font-bold text-white">กล่องลงนามคู่</p>
-                  <p class="text-[10px] text-slate-400">
-                    อาจารย์นิเทศก์ & ผู้ควบคุมการฝึกงาน
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <!-- TAB 6: BACKGROUND SETTINGS -->
-            <div v-if="canvaSidebarTab === 'background'" class="space-y-3">
-              <p class="text-xs text-slate-400">เลือกพื้นหลังของเอกสาร:</p>
-              <div class="space-y-2 text-xs">
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 rounded-lg border p-2.5 transition-all"
-                  :class="
-                    activeEditingDoc.backgroundType === 'watermark'
-                      ? 'border-primary bg-primary/20 text-white font-bold'
-                      : 'border-slate-800 bg-slate-800/50 text-slate-300'
-                  "
-                  @click="activeEditingDoc.backgroundType = 'watermark'"
-                >
-                  <span>🏛️ ตราสัญลักษณ์ลายน้ำ มฟล.</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 rounded-lg border p-2.5 transition-all"
-                  :class="
-                    activeEditingDoc.backgroundType === 'certificate_pattern'
-                      ? 'border-primary bg-primary/20 text-white font-bold'
-                      : 'border-slate-800 bg-slate-800/50 text-slate-300'
-                  "
-                  @click="
-                    activeEditingDoc.backgroundType = 'certificate_pattern'
-                  "
-                >
-                  <span>📜 ลายเกียรติบัตรกิโยเช่</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 rounded-lg border p-2.5 transition-all"
-                  :class="
-                    activeEditingDoc.backgroundType === 'geometric'
-                      ? 'border-primary bg-primary/20 text-white font-bold'
-                      : 'border-slate-800 bg-slate-800/50 text-slate-300'
-                  "
-                  @click="activeEditingDoc.backgroundType = 'geometric'"
-                >
-                  <span>🔷 ลายเรขาคณิตหรูหรา</span>
-                </button>
-
-                <div class="space-y-1.5 rounded-lg border border-slate-800 p-2">
+                  <span class="text-sm font-semibold text-highlighted">{{
+                    $t('documents.uploadDropTitle')
+                  }}</span>
+                  <span class="text-[11px] text-muted">{{
+                    $t('documents.uploadDropHint')
+                  }}</span>
                   <input
-                    v-model="bgRightsBasis"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml"
+                    class="sr-only"
+                    @change="handleUploadInput"
+                  />
+                </label>
+                <div
+                  v-else
+                  class="space-y-3 rounded-xl border border-default bg-elevated/40 p-3"
+                >
+                  <div class="flex items-center gap-3">
+                    <img
+                      v-if="pendingUploadPreview"
+                      :src="pendingUploadPreview"
+                      alt=""
+                      class="size-16 shrink-0 rounded border border-default bg-white object-contain"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <p
+                        class="truncate text-xs font-semibold text-highlighted"
+                      >
+                        {{ pendingUploadFile.name }}
+                      </p>
+                      <p class="text-[11px] text-muted">
+                        {{ Math.ceil(pendingUploadFile.size / 1024) }} KB
+                      </p>
+                    </div>
+                    <UButton
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      icon="i-lucide-x"
+                      :aria-label="$t('documents.clearUpload')"
+                      :disabled="isUploadingImageAsset"
+                      @click="clearPendingUpload"
+                    />
+                  </div>
+                  <fieldset class="space-y-1.5">
+                    <legend class="mb-1 text-xs font-semibold text-highlighted">
+                      {{ $t('documents.uploadAs') }}
+                    </legend>
+                    <div class="grid grid-cols-3 gap-1.5">
+                      <button
+                        v-for="kind in [
+                          {
+                            id: 'emblem',
+                            icon: 'i-lucide-image',
+                            labelKey: 'documents.uploadKindEmblem'
+                          },
+                          {
+                            id: 'signature',
+                            icon: 'i-lucide-pen-line',
+                            labelKey: 'documents.uploadKindSignature'
+                          },
+                          {
+                            id: 'background',
+                            icon: 'i-lucide-wallpaper',
+                            labelKey: 'documents.uploadKindBackground'
+                          }
+                        ] as const"
+                        :key="kind.id"
+                        type="button"
+                        class="flex flex-col items-center gap-1 rounded-lg border p-2 text-[11px] font-medium"
+                        :class="
+                          uploadKind === kind.id
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-default text-toned hover:border-accented'
+                        "
+                        :aria-pressed="uploadKind === kind.id"
+                        @click="uploadKind = kind.id"
+                      >
+                        <UIcon :name="kind.icon" class="size-4" />
+                        {{ $t(kind.labelKey) }}
+                      </button>
+                    </div>
+                  </fieldset>
+                  <input
+                    v-model="imageRightsBasis"
                     type="text"
                     maxlength="1000"
-                    aria-label="ที่มาของสิทธิ์ใช้ภาพพื้นหลัง"
-                    placeholder="ที่มาสิทธิ์ของภาพ เช่น เลขที่หนังสืออนุมัติ"
-                    class="w-full rounded border border-slate-700 bg-slate-800 px-2 py-1.5 text-[10px] text-white"
-                    :disabled="isUploadingBackground"
+                    :aria-label="$t('documents.imageLicenceSource')"
+                    :placeholder="
+                      $t('documents.approvalLetterNumberOrLicenceSource')
+                    "
+                    class="h-8 w-full rounded-md border border-accented bg-default px-2 text-xs text-highlighted"
+                    :disabled="isUploadingImageAsset"
                   />
-                  <label
-                    class="flex items-start gap-1.5 text-[10px] text-slate-300"
-                  >
+                  <label class="flex items-start gap-1.5 text-xs text-warning">
                     <input
-                      v-model="bgRightsConfirmed"
+                      v-model="imageRightsConfirmed"
                       type="checkbox"
                       class="mt-0.5 accent-amber-500"
-                      :disabled="isUploadingBackground"
+                      :disabled="isUploadingImageAsset"
                     />
-                    ยืนยันว่ามีสิทธิ์ใช้ภาพนี้ในเอกสารทางการ
+                    {{ $t('documents.iMayUseThisFileIn') }}
                   </label>
-                  <label
-                    class="flex w-full items-center gap-2 rounded-lg border p-2.5 cursor-pointer transition-all"
-                    :class="
-                      activeEditingDoc.backgroundType === 'custom'
-                        ? 'border-primary bg-primary/20 text-white font-bold'
-                        : 'border-slate-800 bg-slate-800/50 text-slate-300'
+                  <UButton
+                    block
+                    icon="i-lucide-upload"
+                    :label="
+                      isUploadingImageAsset
+                        ? $t('documents.uploading')
+                        : $t('documents.uploadAndUse')
                     "
-                  >
-                    <span>{{
-                      isUploadingBackground
-                        ? 'กำลังอัปโหลด...'
-                        : '🖼️ อัปโหลดภาพพื้นหลังเอง'
-                    }}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      class="hidden"
-                      :disabled="isUploadingBackground"
-                      @change="handleStudioBgUpload"
-                    />
-                  </label>
+                    :loading="isUploadingImageAsset"
+                    :disabled="isUploadingImageAsset || !imageRightsConfirmed"
+                    @click="uploadStudioImage"
+                  />
                 </div>
+              </template>
 
-                <button
-                  type="button"
-                  class="flex w-full items-center gap-2 rounded-lg border p-2.5 transition-all"
-                  :class="
-                    activeEditingDoc.backgroundType === 'none'
-                      ? 'border-primary bg-primary/20 text-white font-bold'
-                      : 'border-slate-800 bg-slate-800/50 text-slate-300'
-                  "
-                  @click="activeEditingDoc.backgroundType = 'none'"
+              <div class="space-y-2 border-t border-default pt-3">
+                <p class="text-xs font-semibold text-highlighted">
+                  {{ $t('documents.yourUploads') }}
+                </p>
+                <div class="grid grid-cols-2 gap-1 rounded-lg bg-elevated p-1">
+                  <button
+                    v-for="filter in ['emblem', 'signature'] as const"
+                    :key="filter"
+                    type="button"
+                    class="rounded-md py-1 text-xs font-medium"
+                    :class="
+                      uploadLibraryFilter === filter
+                        ? 'bg-default text-highlighted shadow-sm'
+                        : 'text-muted'
+                    "
+                    :aria-pressed="uploadLibraryFilter === filter"
+                    @click="uploadLibraryFilter = filter"
+                  >
+                    {{
+                      filter === 'emblem'
+                        ? $t('documents.uploadKindEmblem')
+                        : $t('documents.uploadKindSignature')
+                    }}
+                  </button>
+                </div>
+                <p
+                  v-if="libraryAssets.length === 0"
+                  class="py-4 text-center text-xs text-muted"
                 >
-                  <span>⚪ ไม่มีพื้นหลัง (ขาวล้วน)</span>
+                  {{ $t('documents.noUploadsYet') }}
+                </p>
+                <div v-else class="grid grid-cols-2 gap-2">
+                  <button
+                    v-for="asset in libraryAssets"
+                    :key="asset.key"
+                    type="button"
+                    draggable="true"
+                    class="group flex cursor-grab flex-col overflow-hidden rounded-lg border border-default text-left transition-colors hover:border-primary active:cursor-grabbing"
+                    :title="asset.originalName"
+                    @dragstart="
+                      startPaletteDrag(
+                        $event,
+                        asset.assetType === 'signature'
+                          ? { kind: 'signature', assetKey: asset.key }
+                          : { kind: 'emblem', assetKey: asset.key }
+                      )
+                    "
+                    @click="useLibraryAsset(asset)"
+                  >
+                    <span
+                      class="grid aspect-[4/3] place-items-center bg-white p-1.5"
+                    >
+                      <img
+                        v-if="assetPreviews[asset.key]"
+                        :src="assetPreviews[asset.key]"
+                        :alt="asset.originalName"
+                        class="max-h-full max-w-full object-contain"
+                      />
+                      <UIcon
+                        v-else
+                        name="i-lucide-image"
+                        class="size-6 text-dimmed"
+                      />
+                    </span>
+                    <span
+                      class="truncate border-t border-default px-1.5 py-1 text-[10px] text-toned"
+                      >{{ asset.originalName }}</span
+                    >
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- BACKGROUND -->
+            <div v-if="canvaSidebarTab === 'background'" class="space-y-3">
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  v-for="bg in [
+                    { id: 'none', labelKey: 'documents.noBackgroundWhite' },
+                    { id: 'watermark', labelKey: 'documents.mfuWatermark2' },
+                    {
+                      id: 'certificate_pattern',
+                      labelKey: 'documents.guillochPattern'
+                    },
+                    { id: 'geometric', labelKey: 'documents.geometricPattern2' }
+                  ] as const"
+                  :key="bg.id"
+                  type="button"
+                  class="flex flex-col overflow-hidden rounded-lg border-2 text-left transition-colors"
+                  :class="
+                    activeEditingDoc.backgroundType === bg.id
+                      ? 'border-primary'
+                      : 'border-default hover:border-accented'
+                  "
+                  :aria-pressed="activeEditingDoc.backgroundType === bg.id"
+                  @click="activeEditingDoc.backgroundType = bg.id"
+                >
+                  <span
+                    class="relative block aspect-[4/3] overflow-hidden bg-white"
+                    aria-hidden="true"
+                  >
+                    <span
+                      v-if="bg.id === 'watermark'"
+                      class="absolute inset-0 m-auto size-10 rounded-full border-2 border-dashed border-amber-600/60"
+                    ></span>
+                    <span
+                      v-else-if="bg.id === 'certificate_pattern'"
+                      class="absolute inset-0 bg-[radial-gradient(#b45309_1px,transparent_1px)] [background-size:8px_8px] opacity-40"
+                    ></span>
+                    <template v-else-if="bg.id === 'geometric'">
+                      <span
+                        class="absolute -right-4 -top-4 size-14 rounded-full bg-amber-500/50 blur-md"
+                      ></span>
+                      <span
+                        class="absolute -bottom-4 -left-4 size-14 rounded-full bg-sky-600/50 blur-md"
+                      ></span>
+                    </template>
+                  </span>
+                  <span
+                    class="px-2 py-1.5 text-[11px] font-medium text-highlighted"
+                    >{{ $t(bg.labelKey) }}</span
+                  >
+                </button>
+                <button
+                  v-if="activeEditingDoc.backgroundAssetKey"
+                  type="button"
+                  class="flex flex-col overflow-hidden rounded-lg border-2 text-left transition-colors"
+                  :class="
+                    activeEditingDoc.backgroundType === 'custom'
+                      ? 'border-primary'
+                      : 'border-default hover:border-accented'
+                  "
+                  :aria-pressed="activeEditingDoc.backgroundType === 'custom'"
+                  @click="activeEditingDoc.backgroundType = 'custom'"
+                >
+                  <span
+                    class="block aspect-[4/3] overflow-hidden bg-white"
+                    aria-hidden="true"
+                  >
+                    <img
+                      v-if="activeEditingDoc.customBgUrl"
+                      :src="activeEditingDoc.customBgUrl"
+                      alt=""
+                      class="size-full object-cover"
+                    />
+                  </span>
+                  <span
+                    class="px-2 py-1.5 text-[11px] font-medium text-highlighted"
+                    >{{ $t('documents.currentCustomBackground') }}</span
+                  >
                 </button>
               </div>
-
-              <!-- Opacity slider -->
-              <div class="pt-3 border-t border-slate-800">
-                <div
-                  class="flex items-center justify-between text-xs text-slate-400 mb-1"
-                >
-                  <span>ความเข้มพื้นหลัง:</span>
-                  <span class="font-bold text-white"
-                    >{{ activeEditingDoc.bgOpacity }}%</span
-                  >
+              <UButton
+                v-if="canManageDocumentTemplates"
+                block
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-cloud-upload"
+                :label="$t('documents.uploadBackgroundImage')"
+                @click="
+                  () => {
+                    uploadKind = 'background'
+                    canvaSidebarTab = 'uploads'
+                  }
+                "
+              />
+              <div class="space-y-2 border-t border-default pt-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs text-muted">{{
+                    $t('documents.backgroundOpacity')
+                  }}</span>
+                  <StudioNumberStepper
+                    v-model="activeEditingDoc.bgOpacity"
+                    :label="$t('documents.backgroundOpacity')"
+                    :min="5"
+                    :max="100"
+                    :step="5"
+                    suffix="%"
+                  />
                 </div>
                 <input
                   v-model.number="activeEditingDoc.bgOpacity"
                   type="range"
                   min="5"
-                  max="40"
+                  max="100"
                   step="1"
-                  class="w-full accent-primary cursor-pointer"
+                  class="w-full cursor-pointer accent-primary"
+                  :aria-label="$t('documents.backgroundOpacity')"
                 />
               </div>
+            </div>
+
+            <!-- LAYERS -->
+            <div v-if="canvaSidebarTab === 'layers'" class="space-y-2">
+              <p class="text-xs text-muted">{{ $t('documents.layersHint') }}</p>
+              <p
+                v-if="layerList.length === 0"
+                class="py-4 text-center text-xs text-muted"
+              >
+                {{ $t('documents.noLayers') }}
+              </p>
+              <ul v-else class="space-y-1">
+                <li
+                  v-for="(layer, index) in layerList"
+                  :key="layer.id"
+                  class="group flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs"
+                  :class="
+                    selectedElementIds.includes(layer.id)
+                      ? 'border-primary bg-primary/10'
+                      : 'border-default hover:bg-elevated/60'
+                  "
+                >
+                  <button
+                    type="button"
+                    class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    @click="selectLayer($event, layer.id)"
+                  >
+                    <UIcon
+                      :name="layerIcon(layer)"
+                      class="size-4 shrink-0 text-muted"
+                    />
+                    <span class="truncate text-highlighted">{{
+                      elementLabel(layer)
+                    }}</span>
+                  </button>
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    icon="i-lucide-chevron-up"
+                    :disabled="index === 0"
+                    :aria-label="$t('documents.bringForward')"
+                    @click="moveLayer(layer.id, 'forward')"
+                  />
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    icon="i-lucide-chevron-down"
+                    :disabled="index === layerList.length - 1"
+                    :aria-label="$t('documents.sendBackward')"
+                    @click="moveLayer(layer.id, 'backward')"
+                  />
+                </li>
+              </ul>
             </div>
           </div>
         </div>
 
         <!-- Center Canvas Workspace Area -->
         <div
+          ref="canvasScrollEl"
           data-testid="studio-canvas-scroll"
-          class="flex-1 min-w-0 overflow-auto bg-slate-950 p-4 lg:px-8 lg:py-10 relative select-none scroll-smooth"
+          class="relative min-w-0 flex-1 overflow-auto bg-elevated/60 p-4 select-none lg:px-8"
           :class="studioPanel === 'canvas' ? 'block' : 'hidden lg:block'"
           @click="selectedElementId = null"
+          @wheel="handleCanvasWheel"
         >
           <!-- Scaled Canvas Outer Box for Accurate Scroll Bounds -->
           <div
@@ -5016,20 +6009,29 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             :style="{
               width: `${studioCanvasWidth * canvasScale}px`,
               height: `${studioCanvasHeight * canvasScale}px`,
-              margin: '3rem auto'
+              margin: '2rem auto'
             }"
             @click.stop
           >
             <!-- Authentic A4 Paper Canvas Container -->
             <div
               id="printable-document"
-              class="absolute left-0 top-0 origin-top-left border border-slate-300 bg-white text-slate-900 shadow-2xl transition-transform duration-150"
+              class="absolute left-0 top-0 origin-top-left border bg-white text-slate-900 shadow-2xl transition-transform duration-150"
+              :class="
+                isPaperDropTarget
+                  ? 'border-primary ring-4 ring-primary/30'
+                  : 'border-slate-300'
+              "
               :style="{
                 width: `${studioCanvasWidth}px`,
                 height: `${studioCanvasHeight}px`,
                 transform: `scale(${canvasScale})`
               }"
               @mousedown="handleCanvasMouseDown"
+              @contextmenu="openContextMenu($event)"
+              @dragover="handlePaperDragOver"
+              @dragleave="isPaperDropTarget = false"
+              @drop="handlePaperDrop"
             >
               <!-- DYNAMIC BACKGROUND UNDERNEATH ALL ELEMENTS -->
               <div
@@ -5125,7 +6127,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     activeEditingDoc.customBgUrl
                   "
                   :src="activeEditingDoc.customBgUrl"
-                  alt="Custom Background"
+                  :alt="$t('documents.customBackground')"
                   class="size-full object-cover select-none"
                 />
               </div>
@@ -5191,6 +6193,8 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                   padding: el.padding ? `${el.padding}px` : '0px'
                 }"
                 @mousedown="handleElementMouseDown($event, el)"
+                @contextmenu="openContextMenu($event, el)"
+                @dblclick.stop="editSelectedContent"
               >
                 <!-- Shape Component -->
                 <div
@@ -5214,6 +6218,17 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 </div>
 
                 <!-- Emblem Component -->
+                <img
+                  v-else-if="
+                    el.type === 'emblem' &&
+                    el.assetKey &&
+                    assetPreviews[el.assetKey]
+                  "
+                  :src="assetPreviews[el.assetKey]"
+                  :alt="imageAssetLabel(el.assetKey)"
+                  class="pointer-events-none size-full object-contain"
+                  draggable="false"
+                />
                 <div
                   v-else-if="el.type === 'emblem'"
                   class="flex size-full flex-col items-center justify-center gap-1 overflow-hidden rounded border border-dashed border-amber-600 bg-amber-50 p-2 text-amber-800"
@@ -5257,41 +6272,82 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                   </tbody>
                 </table>
 
-                <!-- Category score table: never infer an overall grade. -->
+                <!-- Category score table: sub-items, total and mean per category; never an overall grade.
+                     The PDF prints one row per rated question; the designer has no question data, so it shows a placeholder row. -->
                 <table
                   v-else-if="el.type === 'table'"
-                  class="size-full table-fixed border-collapse text-center"
-                  :style="{ height: `${tableRowHeight(el, 3) * 3}px` }"
+                  class="w-full table-fixed border-collapse text-center"
                 >
+                  <colgroup>
+                    <col class="w-3/5" />
+                    <col class="w-1/5" />
+                    <col class="w-1/5" />
+                  </colgroup>
                   <thead>
                     <tr class="bg-slate-100 font-bold">
-                      <th class="border border-slate-300 px-[3px] align-middle">
-                        หมวดทักษะ
+                      <th class="border border-slate-300 p-1 align-middle">
+                        รายการประเมิน (Competency)
                       </th>
-                      <th class="border border-slate-300 px-[3px] align-middle">
-                        คะแนนที่ได้ (Earned Score)
+                      <th class="border border-slate-300 p-1 align-middle">
+                        คะแนนที่ได้ (Score)
                       </th>
-                      <th class="border border-slate-300 px-[3px] align-middle">
-                        คะแนนเต็ม
+                      <th class="border border-slate-300 p-1 align-middle">
+                        คะแนนเต็ม (Max)
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
-                    <tr
-                      v-for="row in [
-                        ['Hard Skill', 'hard_skill'],
-                        ['Soft Skill', 'soft_skill']
-                      ]"
-                      :key="row[0]"
-                    >
-                      <td class="border border-slate-300 px-[3px] align-middle">
+                  <tbody
+                    v-for="row in [
+                      ['Hard Skill — ทักษะวิชาชีพเฉพาะด้าน', 'hard_skill'],
+                      ['Soft Skill — ทักษะทั่วไปและความประพฤติ', 'soft_skill']
+                    ]"
+                    :key="row[0]"
+                  >
+                    <tr class="bg-amber-50 font-bold">
+                      <td
+                        class="border border-slate-300 p-1 text-left align-middle"
+                        colspan="3"
+                      >
                         {{ row[0] }}
                       </td>
-                      <td class="border border-slate-300 px-[3px] align-middle">
+                    </tr>
+                    <tr class="italic text-slate-500">
+                      <td
+                        class="border border-slate-300 p-1 text-left align-middle"
+                      >
+                        1. [ข้อย่อยตามแบบประเมินของนักศึกษา]
+                      </td>
+                      <td class="border border-slate-300 p-1 align-middle">
+                        —
+                      </td>
+                      <td class="border border-slate-300 p-1 align-middle">
+                        —
+                      </td>
+                    </tr>
+                    <tr class="font-bold">
+                      <td
+                        class="border border-slate-300 p-1 text-left align-middle"
+                      >
+                        คะแนนรวม (Total)
+                      </td>
+                      <td class="border border-slate-300 p-1 align-middle">
                         {{ scorePreviewCell(`${row[1]}_score`) }}
                       </td>
-                      <td class="border border-slate-300 px-[3px] align-middle">
+                      <td class="border border-slate-300 p-1 align-middle">
                         {{ scorePreviewCell(`${row[1]}_max_score`) }}
+                      </td>
+                    </tr>
+                    <tr class="font-bold">
+                      <td
+                        class="border border-slate-300 p-1 text-left align-middle"
+                      >
+                        ค่าเฉลี่ย (Mean)
+                      </td>
+                      <td class="border border-slate-300 p-1 align-middle">
+                        {{ scorePreviewCell(`${row[1]}_mean`) }}
+                      </td>
+                      <td class="border border-slate-300 p-1 align-middle">
+                        {{ scorePreviewCell(`${row[1]}_mean_max`) }}
                       </td>
                     </tr>
                   </tbody>
@@ -5303,12 +6359,23 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                   class="grid grid-cols-2 gap-8 text-center text-xs w-full"
                 >
                   <div>
-                    <p class="mb-1 text-[9px] text-amber-700">
+                    <p
+                      v-if="!assetPreviews[el.assetKeys?.[0] ?? '']"
+                      class="mb-1 text-[9px] text-amber-700"
+                    >
                       {{ imageAssetLabel(el.assetKeys?.[0]) }}
                     </p>
                     <div
-                      class="mx-auto h-10 w-44 border-b border-dashed border-slate-400"
-                    ></div>
+                      class="mx-auto flex h-10 w-44 items-end justify-center border-b border-dashed border-slate-400"
+                    >
+                      <img
+                        v-if="assetPreviews[el.assetKeys?.[0] ?? '']"
+                        :src="assetPreviews[el.assetKeys?.[0] ?? '']"
+                        alt=""
+                        class="pointer-events-none max-h-full max-w-full object-contain"
+                        draggable="false"
+                      />
+                    </div>
                     <p class="mt-2 font-bold text-slate-900">
                       (
                       ................................................................
@@ -5322,12 +6389,23 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                     </p>
                   </div>
                   <div>
-                    <p class="mb-1 text-[9px] text-amber-700">
+                    <p
+                      v-if="!assetPreviews[el.assetKeys?.[1] ?? '']"
+                      class="mb-1 text-[9px] text-amber-700"
+                    >
                       {{ imageAssetLabel(el.assetKeys?.[1]) }}
                     </p>
                     <div
-                      class="mx-auto h-10 w-44 border-b border-dashed border-slate-400"
-                    ></div>
+                      class="mx-auto flex h-10 w-44 items-end justify-center border-b border-dashed border-slate-400"
+                    >
+                      <img
+                        v-if="assetPreviews[el.assetKeys?.[1] ?? '']"
+                        :src="assetPreviews[el.assetKeys?.[1] ?? '']"
+                        alt=""
+                        class="pointer-events-none max-h-full max-w-full object-contain"
+                        draggable="false"
+                      />
+                    </div>
                     <p class="mt-2 font-bold text-slate-900">
                       (
                       ................................................................
@@ -5448,28 +6526,29 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
           </div>
         </div>
 
-        <!-- Right Sidebar (Properties Inspector & Table Editor) -->
+        <!-- Right properties panel -->
         <div
           v-if="selectedElement"
-          class="no-print w-full lg:w-80 shrink-0 border-l border-slate-800 bg-slate-900 p-4 space-y-4 overflow-y-auto"
+          class="no-print w-full shrink-0 space-y-4 overflow-y-auto border-l border-default bg-default p-4 lg:w-80"
           :class="studioPanel === 'properties' ? 'block' : 'hidden lg:block'"
         >
           <div
-            class="flex items-center justify-between border-b border-slate-800 pb-2"
+            class="flex items-center justify-between border-b border-default pb-2"
           >
-            <span class="text-xs font-bold uppercase text-white"
-              >คุณสมบัติองค์ประกอบ</span
-            >
+            <span class="text-sm font-bold text-highlighted">{{
+              $t('documents.elementProperties')
+            }}</span>
             <UButton
               color="neutral"
               icon="i-lucide-x"
               size="xs"
               variant="ghost"
+              :aria-label="$t('documents.scDeselect')"
               @click="selectedElementId = null"
             />
           </div>
 
-          <!-- TABLE CELL EDITOR (If custom table is selected) -->
+          <!-- Table editor -->
           <div
             v-if="
               selectedElement.type === 'custom_table' &&
@@ -5477,98 +6556,94 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             "
             class="space-y-3"
           >
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-amber-400">จัดการตาราง</span>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-highlighted">{{
+                $t('documents.table2')
+              }}</span>
               <div class="flex items-center gap-1">
                 <UButton
                   color="neutral"
-                  label="+ แถว"
+                  icon="i-lucide-plus"
+                  :label="$t('documents.row')"
                   size="xs"
                   variant="outline"
                   @click="addTableRow"
                 />
                 <UButton
                   color="neutral"
-                  label="+ คอลัมน์"
+                  icon="i-lucide-plus"
+                  :label="$t('documents.column')"
                   size="xs"
                   variant="outline"
                   @click="addTableColumn"
                 />
               </div>
             </div>
-
-            <!-- Table Headers edit -->
             <div class="space-y-1 text-xs">
-              <label class="text-[11px] text-slate-400 font-semibold"
-                >หัวข้อคอลัมน์ (Headers):</label
-              >
-              <div
-                v-for="(header, hIdx) in selectedElement.tableData.headers"
+              <p class="font-semibold text-muted">
+                {{ $t('documents.columnHeaders') }}
+              </p>
+              <input
+                v-for="(_, hIdx) in selectedElement.tableData.headers"
                 :key="hIdx"
-                class="flex items-center gap-1.5"
-              >
-                <input
-                  v-model="selectedElement.tableData.headers[hIdx]"
-                  class="flex-1 rounded bg-slate-800 p-1.5 text-xs text-white focus:outline-none"
-                />
-              </div>
+                v-model="selectedElement.tableData.headers[hIdx]"
+                :aria-label="`${$t('documents.columnHeaders')} ${hIdx + 1}`"
+                class="w-full rounded-md border border-default bg-elevated p-1.5 text-xs text-highlighted focus:border-primary focus:outline-none"
+              />
             </div>
-
-            <!-- Table Rows edit -->
-            <div class="space-y-2 text-xs pt-2 border-t border-slate-800">
-              <label class="text-[11px] text-slate-400 font-semibold"
-                >ข้อมูลแถว (Rows):</label
-              >
+            <div class="space-y-2 border-t border-default pt-2 text-xs">
+              <p class="font-semibold text-muted">{{ $t('documents.rows') }}</p>
               <div
                 v-for="(row, rIdx) in selectedElement.tableData.rows"
                 :key="rIdx"
-                class="space-y-1 rounded bg-slate-800/60 p-2"
+                class="space-y-1 rounded-lg bg-elevated/60 p-2"
               >
-                <div
-                  class="flex items-center justify-between text-[10px] text-slate-400"
-                >
-                  <span>แถวที่ {{ rIdx + 1 }}</span>
+                <div class="flex items-center justify-between text-muted">
+                  <span>{{ $t('documents.row2') }} {{ rIdx + 1 }}</span>
                   <button
                     type="button"
-                    class="text-rose-400 hover:text-rose-300"
+                    class="text-error hover:underline"
                     @click="removeTableRow(rIdx)"
                   >
-                    ลบแถว
+                    {{ $t('documents.deleteRow') }}
                   </button>
                 </div>
-                <div
+                <input
                   v-for="(_, cIdx) in row"
                   :key="cIdx"
-                  class="flex items-center gap-1"
-                >
-                  <input
-                    v-model="selectedElement.tableData.rows[rIdx]![cIdx]"
-                    class="w-full rounded bg-slate-800 p-1 text-[11px] text-white focus:outline-none"
-                  />
-                </div>
+                  v-model="selectedElement.tableData.rows[rIdx]![cIdx]"
+                  :aria-label="`${$t('documents.row2')} ${rIdx + 1} · ${cIdx + 1}`"
+                  class="w-full rounded-md border border-default bg-default p-1 text-xs text-highlighted focus:border-primary focus:outline-none"
+                />
               </div>
             </div>
           </div>
 
-          <!-- Content text editor (For non-table elements) -->
-          <div v-else class="space-y-1">
-            <label class="block text-[11px] font-semibold text-slate-400">
-              ข้อความ (รองรับแทรกตัวแปร {{}}):
+          <!-- Text content -->
+          <div
+            v-else-if="
+              selectedElement.type !== 'emblem' &&
+              selectedElement.type !== 'signature'
+            "
+            class="space-y-1"
+          >
+            <label
+              class="block text-xs font-semibold text-muted"
+              for="studio-element-content"
+            >
+              {{ $t('documents.editContent') }}
             </label>
             <textarea
+              id="studio-element-content"
+              ref="contentTextareaEl"
               v-model="selectedElement.content"
               rows="3"
-              class="w-full rounded-lg border border-slate-800 bg-slate-800/80 p-2 text-xs text-white focus:border-primary focus:outline-none"
+              class="w-full rounded-lg border border-default bg-elevated/80 p-2 text-xs text-highlighted focus:border-primary focus:outline-none"
             ></textarea>
-          </div>
-
-          <!-- Quick Variable Insertion into selected text -->
-          <div v-if="selectedElement.type !== 'shape'" class="space-y-1">
-            <label class="block text-[11px] font-semibold text-slate-400">
-              แทรกตัวแปรลงในข้อความนี้:
-            </label>
             <select
-              class="w-full rounded-lg border border-slate-800 bg-slate-800/80 p-2 text-xs text-amber-400 focus:border-primary focus:outline-none"
+              v-if="selectedElement.type !== 'shape'"
+              :aria-label="$t('documents.insertAVariable')"
+              class="w-full rounded-lg border border-default bg-elevated/80 p-2 text-xs text-warning focus:border-primary focus:outline-none"
               @change="
                 (e) => {
                   const tag = (e.target as HTMLSelectElement).value
@@ -5579,7 +6654,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
                 }
               "
             >
-              <option value="">-- เลือกตัวแปรที่ต้องการแทรก --</option>
+              <option value="">{{ $t('documents.insertAVariable') }}</option>
               <option
                 v-for="v in availableVariables"
                 :key="v.key"
@@ -5590,15 +6665,28 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             </select>
           </div>
 
+          <!-- Image / emblem -->
           <div v-if="selectedElement.type === 'emblem'" class="space-y-2">
-            <label class="block text-[11px] font-semibold text-slate-400">
-              ตราสัญลักษณ์ที่ลงทะเบียนและยืนยันสิทธิ์แล้ว
-            </label>
+            <div
+              class="grid aspect-[4/3] place-items-center rounded-lg border border-default bg-white p-2"
+            >
+              <img
+                v-if="
+                  selectedElement.assetKey &&
+                  assetPreviews[selectedElement.assetKey]
+                "
+                :src="assetPreviews[selectedElement.assetKey]"
+                alt=""
+                class="max-h-full max-w-full object-contain"
+              />
+              <UIcon v-else name="i-lucide-image" class="size-8 text-dimmed" />
+            </div>
             <select
               v-model="selectedElement.assetKey"
-              class="w-full rounded-lg border border-slate-800 bg-slate-800/80 p-2 text-xs text-white"
+              :aria-label="$t('documents.registeredEmblemsWithConfirmedRights')"
+              class="w-full rounded-lg border border-default bg-elevated/80 p-2 text-xs text-highlighted"
             >
-              <option value="">เลือก asset ตราสัญลักษณ์</option>
+              <option value="">{{ $t('documents.chooseAnEmblem') }}</option>
               <option
                 v-for="asset in selectableImageAssets"
                 :key="asset.key"
@@ -5609,187 +6697,328 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
             </select>
           </div>
 
+          <!-- Signatures -->
           <div v-if="selectedElement.type === 'signature'" class="space-y-2">
-            <label class="block text-[11px] font-semibold text-slate-400">
-              ลายเซ็นที่ลงทะเบียนและยืนยันสิทธิ์แล้ว (ต้องครบ 2 รายการ)
-            </label>
-            <select
-              :value="selectedSignatureAssetKey(0)"
-              class="w-full rounded-lg border border-slate-800 bg-slate-800/80 p-2 text-xs text-white"
-              @change="
-                setSignatureAssetKey(
-                  0,
-                  ($event.target as HTMLSelectElement).value
-                )
-              "
-            >
-              <option value="">เลือกลายเซ็นผู้ควบคุมการฝึกงาน</option>
-              <option
-                v-for="asset in selectableImageAssets"
-                :key="asset.key"
-                :value="asset.key"
-              >
-                {{ asset.originalName }}
-              </option>
-            </select>
-            <select
-              :value="selectedSignatureAssetKey(1)"
-              class="w-full rounded-lg border border-slate-800 bg-slate-800/80 p-2 text-xs text-white"
-              @change="
-                setSignatureAssetKey(
-                  1,
-                  ($event.target as HTMLSelectElement).value
-                )
-              "
-            >
-              <option value="">เลือกอาจารย์ผู้ประสานงาน</option>
-              <option
-                v-for="asset in selectableImageAssets"
-                :key="asset.key"
-                :value="asset.key"
-              >
-                {{ asset.originalName }}
-              </option>
-            </select>
-          </div>
-
-          <div
-            v-if="canManageDocumentTemplates && selectedImageAssetType"
-            class="space-y-2 rounded-lg border border-slate-700 p-2.5"
-          >
-            <p class="text-[11px] font-semibold text-amber-200">
-              ลงทะเบียน PNG พร้อมหลักฐานสิทธิ์ใช้
+            <p class="text-xs font-semibold text-muted">
+              {{ $t('documents.registeredSignaturesWithConfirmedRights2') }}
             </p>
-            <input
-              ref="selectedImageFileInput"
-              type="file"
-              accept=".png,image/png"
-              class="w-full text-[10px] text-slate-300"
-              :disabled="isUploadingImageAsset"
-              @change="handleSelectedImageFileChange"
-            />
-            <input
-              v-model="imageRightsBasis"
-              type="text"
-              maxlength="1000"
-              aria-label="ที่มาของสิทธิ์ใช้รูปภาพ"
-              placeholder="เลขที่หนังสืออนุมัติหรือที่มาสิทธิ์"
-              class="w-full rounded border border-slate-700 bg-slate-800 px-2 py-1.5 text-[10px] text-white"
-              :disabled="isUploadingImageAsset"
-            />
-            <label class="flex items-start gap-1.5 text-[10px] text-amber-100">
-              <input
-                v-model="imageRightsConfirmed"
-                type="checkbox"
-                class="mt-0.5 accent-amber-500"
-                :disabled="isUploadingImageAsset"
-              />
-              ยืนยันว่ามีสิทธิ์ใช้ไฟล์นี้ในเอกสารทางการ
-            </label>
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-upload"
-              :label="
-                isUploadingImageAsset
-                  ? 'กำลังอัปโหลด...'
-                  : 'อัปโหลดและแนบ asset'
+            <select
+              v-for="slot in [0, 1] as const"
+              :key="slot"
+              :value="selectedSignatureAssetKey(slot)"
+              :aria-label="
+                slot === 0
+                  ? $t('documents.chooseTheMentorSSignature')
+                  : $t('documents.chooseTheCoordinatingAdvisor')
               "
-              :loading="isUploadingImageAsset"
-              :disabled="isUploadingImageAsset"
-              @click="uploadSelectedImageAsset"
-            />
-          </div>
-
-          <!-- Coordinates X, Y -->
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div>
-              <label class="text-[11px] text-slate-400">พิกัด X (px):</label>
-              <input
-                v-model.number="selectedElement.x"
-                type="number"
-                class="w-full rounded bg-slate-800 p-1.5 text-white focus:outline-none"
-              />
-            </div>
-            <div>
-              <label class="text-[11px] text-slate-400">พิกัด Y (px):</label>
-              <input
-                v-model.number="selectedElement.y"
-                type="number"
-                class="w-full rounded bg-slate-800 p-1.5 text-white focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <!-- Width & Height -->
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div>
-              <label class="text-[11px] text-slate-400"
-                >กว้าง (Width px):</label
+              class="w-full rounded-lg border border-default bg-elevated/80 p-2 text-xs text-highlighted"
+              @change="
+                setSignatureAssetKey(
+                  slot,
+                  ($event.target as HTMLSelectElement).value
+                )
+              "
+            >
+              <option value="">
+                {{
+                  slot === 0
+                    ? $t('documents.chooseTheMentorSSignature')
+                    : $t('documents.chooseTheCoordinatingAdvisor')
+                }}
+              </option>
+              <option
+                v-for="asset in selectableImageAssets"
+                :key="asset.key"
+                :value="asset.key"
               >
-              <input
-                v-model.number="selectedElement.width"
-                type="number"
-                class="w-full rounded bg-slate-800 p-1.5 text-white focus:outline-none"
-              />
-            </div>
-            <div>
-              <label class="text-[11px] text-slate-400">สูง (Height px):</label>
-              <input
-                v-model.number="selectedElement.height"
-                type="number"
-                class="w-full rounded bg-slate-800 p-1.5 text-white focus:outline-none"
-              />
+                {{ asset.originalName }}
+              </option>
+            </select>
+          </div>
+
+          <UButton
+            v-if="canManageDocumentTemplates && selectedImageAssetType"
+            block
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-cloud-upload"
+            :label="$t('documents.uploadNewImage')"
+            @click="
+              () => {
+                uploadKind = selectedImageAssetType ?? 'emblem'
+                uploadLibraryFilter = selectedImageAssetType ?? 'emblem'
+                canvaSidebarTab = 'uploads'
+                studioPanel = 'tools'
+              }
+            "
+          />
+
+          <!-- Position & size -->
+          <div class="space-y-2 border-t border-default pt-3 text-xs">
+            <p class="font-semibold text-highlighted">
+              {{ $t('documents.positionAndSize') }}
+            </p>
+            <div class="grid grid-cols-2 gap-x-2 gap-y-2">
+              <div class="space-y-1">
+                <span class="text-muted">{{ $t('documents.xPx') }}</span>
+                <StudioNumberStepper
+                  v-model="selectedElement.x"
+                  :label="$t('documents.xPx')"
+                  :min="0"
+                  :max="studioCanvasWidth"
+                />
+              </div>
+              <div class="space-y-1">
+                <span class="text-muted">{{ $t('documents.yPx') }}</span>
+                <StudioNumberStepper
+                  v-model="selectedElement.y"
+                  :label="$t('documents.yPx')"
+                  :min="0"
+                  :max="studioCanvasHeight"
+                />
+              </div>
+              <div class="space-y-1">
+                <span class="text-muted">{{ $t('documents.widthPx') }}</span>
+                <StudioNumberStepper
+                  v-model="selectedElement.width"
+                  :label="$t('documents.widthPx')"
+                  :min="1"
+                  :max="studioCanvasWidth"
+                  :fallback="Math.round(elementRect(selectedElement).width)"
+                />
+              </div>
+              <div class="space-y-1">
+                <span class="text-muted">{{ $t('documents.heightPx') }}</span>
+                <StudioNumberStepper
+                  v-model="selectedElement.height"
+                  :label="$t('documents.heightPx')"
+                  :min="1"
+                  :max="studioCanvasHeight"
+                  :fallback="Math.round(elementRect(selectedElement).height)"
+                />
+              </div>
             </div>
           </div>
 
-          <!-- Shape Border and Radius settings -->
+          <!-- Shape style -->
           <div
             v-if="
               selectedElement.type === 'shape' ||
               selectedElement.type === 'badge'
             "
-            class="space-y-2 pt-2 border-t border-slate-800 text-xs"
+            class="space-y-2 border-t border-default pt-3 text-xs"
           >
-            <div class="flex items-center justify-between">
-              <span class="text-slate-400">ความโค้งมน (Radius):</span>
-              <input
-                v-model.number="selectedElement.borderRadius"
-                type="number"
-                min="0"
-                max="100"
-                class="w-14 rounded bg-slate-800 p-1 text-center text-white"
+            <p class="font-semibold text-highlighted">
+              {{ $t('documents.appearance') }}
+            </p>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-muted">{{ $t('documents.radius') }}</span>
+              <StudioNumberStepper
+                v-model="selectedElement.borderRadius"
+                :label="$t('documents.radius')"
+                :min="0"
+                :max="100"
               />
             </div>
-
-            <div class="flex items-center justify-between">
-              <span class="text-slate-400">ความหนาเส้นขอบ (Border):</span>
-              <input
-                v-model.number="selectedElement.borderWidth"
-                type="number"
-                min="0"
-                max="10"
-                class="w-14 rounded bg-slate-800 p-1 text-center text-white"
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-muted">{{ $t('documents.borderWidth') }}</span>
+              <StudioNumberStepper
+                v-model="selectedElement.borderWidth"
+                :label="$t('documents.borderWidth')"
+                :min="0"
+                :max="10"
               />
             </div>
-
-            <div class="flex items-center justify-between">
-              <span class="text-slate-400">สีเส้นขอบ:</span>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-muted">{{ $t('documents.borderColor') }}</span>
               <input
                 v-model="selectedElement.borderColor"
                 type="color"
-                class="size-6 rounded border-none bg-transparent cursor-pointer"
+                :aria-label="$t('documents.borderColor')"
+                class="size-7 cursor-pointer rounded border-none bg-transparent"
               />
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Right-click menu -->
+      <template v-if="contextMenu">
+        <div
+          class="no-print fixed inset-0 z-[105]"
+          aria-hidden="true"
+          @click="contextMenu = null"
+          @contextmenu.prevent="contextMenu = null"
+        ></div>
+        <div
+          class="no-print fixed z-[106] w-56 rounded-xl border border-default bg-default p-1 text-xs shadow-xl"
+          role="menu"
+          :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }"
+        >
+          <template
+            v-for="item in [
+              {
+                key: 'copy',
+                icon: 'i-lucide-copy',
+                label: $t('documents.copy'),
+                hint: 'Ctrl+C',
+                run: copySelection,
+                needsSelection: true
+              },
+              {
+                key: 'cut',
+                icon: 'i-lucide-scissors',
+                label: $t('documents.cut'),
+                hint: 'Ctrl+X',
+                run: cutSelection,
+                needsSelection: true
+              },
+              {
+                key: 'paste',
+                icon: 'i-lucide-clipboard-paste',
+                label: $t('documents.paste'),
+                hint: 'Ctrl+V',
+                run: pasteClipboard,
+                needsSelection: false
+              },
+              {
+                key: 'duplicate',
+                icon: 'i-lucide-copy-plus',
+                label: $t('documents.duplicate'),
+                hint: 'Ctrl+D',
+                run: duplicateSelectedElement,
+                needsSelection: true
+              },
+              {
+                key: 'forward',
+                icon: 'i-lucide-arrow-up',
+                label: $t('documents.bringForward'),
+                hint: 'Ctrl+]',
+                run: bringForward,
+                needsSelection: true
+              },
+              {
+                key: 'front',
+                icon: 'i-lucide-arrow-up-to-line',
+                label: $t('documents.bringToFront'),
+                hint: 'Ctrl+Alt+]',
+                run: bringToFront,
+                needsSelection: true
+              },
+              {
+                key: 'backward',
+                icon: 'i-lucide-arrow-down',
+                label: $t('documents.sendBackward'),
+                hint: 'Ctrl+[',
+                run: sendBackward,
+                needsSelection: true
+              },
+              {
+                key: 'back',
+                icon: 'i-lucide-arrow-down-to-line',
+                label: $t('documents.sendToBack'),
+                hint: 'Ctrl+Alt+[',
+                run: sendToBack,
+                needsSelection: true
+              },
+              {
+                key: 'edit',
+                icon: 'i-lucide-pencil',
+                label: $t('documents.editContent'),
+                hint: 'Enter',
+                run: editSelectedContent,
+                needsSelection: true
+              },
+              {
+                key: 'delete',
+                icon: 'i-lucide-trash-2',
+                label: $t('documents.delete'),
+                hint: 'Del',
+                run: deleteSelectedElement,
+                needsSelection: true
+              }
+            ]"
+            :key="item.key"
+          >
+            <button
+              v-if="
+                item.needsSelection
+                  ? selectedElementIds.length > 0
+                  : studioClipboard.length > 0
+              "
+              type="button"
+              role="menuitem"
+              class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-elevated"
+              :class="item.key === 'delete' ? 'text-error' : 'text-highlighted'"
+              @click="runContextAction(item.run)"
+            >
+              <UIcon :name="item.icon" class="size-4 shrink-0" />
+              <span class="flex-1">{{ item.label }}</span>
+              <kbd class="font-mono text-[10px] text-muted">{{
+                item.hint
+              }}</kbd>
+            </button>
+          </template>
+          <p
+            v-if="
+              selectedElementIds.length === 0 && studioClipboard.length === 0
+            "
+            class="px-2.5 py-1.5 text-muted"
+          >
+            {{ $t('documents.pageEmptyHint') }}
+          </p>
+        </div>
+      </template>
+    </AppModal>
+    <AppModal
+      v-if="showShortcutHelp"
+      :open="showShortcutHelp"
+      :title="$t('documents.keyboardShortcuts')"
+      :ui="{ overlay: 'z-[110]', content: 'z-[111] sm:max-w-2xl' }"
+      @update:open="(open) => (showShortcutHelp = open)"
+    >
+      <div class="max-h-[80dvh] space-y-4 overflow-y-auto p-6">
+        <h2 class="text-lg font-semibold text-highlighted">
+          {{ $t('documents.keyboardShortcuts') }}
+        </h2>
+        <div class="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          <section
+            v-for="group in SHORTCUT_GROUPS"
+            :key="group.titleKey"
+            class="space-y-1.5"
+          >
+            <h3 class="text-xs font-bold tracking-wide text-muted uppercase">
+              {{ $t(group.titleKey) }}
+            </h3>
+            <div
+              v-for="row in group.items"
+              :key="row.labelKey"
+              class="flex items-center justify-between gap-3 text-sm"
+            >
+              <span class="text-toned">{{ $t(row.labelKey) }}</span>
+              <span class="flex shrink-0 gap-1">
+                <kbd
+                  v-for="k in row.keys"
+                  :key="k"
+                  class="rounded border border-default bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-highlighted"
+                  >{{ k }}</kbd
+                >
+              </span>
+            </div>
+          </section>
+        </div>
+        <div class="flex justify-end">
+          <UButton
+            :label="$t('documents.gotIt')"
+            @click="showShortcutHelp = false"
+          />
         </div>
       </div>
     </AppModal>
     <AppModal
       v-if="studioConfirmation"
       :open="Boolean(studioConfirmation)"
-      :title="studioConfirmation?.title ?? 'ยืนยันการดำเนินการ'"
+      :title="studioConfirmation?.title ?? $t('documents.confirm')"
       :ui="{ overlay: 'z-[110]', content: 'z-[111]' }"
       @update:open="
         (open) => {
@@ -5802,17 +7031,20 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
         <p>{{ studioConfirmation?.description }}</p>
         <div class="flex justify-end gap-3">
           <UButton
-            label="ยกเลิก"
+            :label="$t('documents.cancel')"
             variant="ghost"
             @click="finishStudioConfirmation(false)"
           />
-          <UButton label="ยืนยัน" @click="finishStudioConfirmation(true)" />
+          <UButton
+            :label="$t('documents.confirm2')"
+            @click="finishStudioConfirmation(true)"
+          />
         </div>
       </div>
     </AppModal>
     <AppModal
       :open="Boolean(activationTarget)"
-      title="ยืนยันแม่แบบหลัก"
+      :title="$t('documents.setAsMainTemplate')"
       :dismissible="!isActivatingTemplate"
       @update:open="
         (value) => {
@@ -5821,20 +7053,22 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
       "
     >
       <div class="p-6 space-y-4">
-        <h2 class="text-lg font-semibold">ยืนยันแม่แบบหลัก</h2>
+        <h2 class="text-lg font-semibold">
+          {{ $t('documents.setAsMainTemplate') }}
+        </h2>
         <p>
-          เปิดใช้งาน {{ activationTarget?.nameTh }} เป็นแม่แบบหลัก
-          แม่แบบเดิมในประเภทเดียวกันจะถูกปิดใช้งาน
+          {{ $t('documents.activate2') }} {{ activationTarget?.nameTh }}
+          {{ $t('documents.asTheMainTemplateTheCurrent') }}
         </p>
         <div class="flex justify-end gap-3">
           <UButton
-            label="ยกเลิก"
+            :label="$t('documents.cancel')"
             variant="ghost"
             :disabled="Boolean(isActivatingTemplate)"
             @click="activationTarget = null"
           />
           <UButton
-            label="ยืนยันเปิดใช้งาน"
+            :label="$t('documents.activate')"
             :loading="Boolean(isActivatingTemplate)"
             @click="confirmTemplateActivation"
           />
@@ -5845,7 +7079,7 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
     <AppModal
       v-if="templateToDeactivate"
       :open="true"
-      title="ยืนยันการลบ / เก็บถาวรเทมเพลต"
+      :title="$t('documents.removeArchiveTemplate3')"
       @update:open="
         (open) => {
           if (!open) templateToDeactivate = null
@@ -5864,30 +7098,30 @@ async function handleStudioBgUpload(event: Event): Promise<void> {
           </div>
           <div>
             <h2 class="text-lg font-semibold text-foreground">
-              ยืนยันการเก็บถาวรเทมเพลต
+              {{ $t('documents.archiveTheTemplate') }}
             </h2>
             <p class="text-xs text-muted">
-              เทมเพลตจะถูกเปลี่ยนสถานะเป็นปิดใช้งาน (Archived)
+              {{ $t('documents.theTemplateWillBeArchived') }}
             </p>
           </div>
         </div>
         <p class="text-sm text-foreground">
-          คุณต้องการยกเลิกการใช้งานและเก็บถาวรแม่แบบเอกสาร
+          {{ $t('documents.deactivateAndArchiveTheTemplate') }}
           <strong class="font-medium text-red-600 dark:text-red-400">{{
             templateToDeactivate.nameTh || templateToDeactivate.nameEn
           }}</strong>
-          ใช่หรือไม่?
+          {{ $t('documents.text2') }}
         </p>
         <div class="flex justify-end gap-2 pt-2 border-t border-default">
           <UButton
-            label="ยกเลิก"
+            :label="$t('documents.cancel')"
             color="neutral"
             variant="outline"
             :disabled="isDeactivatingTemplate"
             @click="templateToDeactivate = null"
           />
           <UButton
-            label="ยืนยันเก็บถาวร"
+            :label="$t('documents.archive')"
             color="error"
             icon="i-lucide-trash-2"
             :loading="isDeactivatingTemplate"

@@ -24,4 +24,16 @@ describe('invitation action failure feedback', () => {
       'อีเมลผิดพลาด'
     )
   })
+
+  it('describes the failure in English when the UI language is English', () => {
+    expect(
+      describeInvitationActionFailure(
+        { data: { error: { code: 'CYCLE_CLOSED' } } },
+        'en'
+      ).title
+    ).toBe('The internship cycle is closed')
+    expect(describeInvitationActionFailure(new Error('x'), 'en').title).toBe(
+      'Could not queue the request'
+    )
+  })
 })

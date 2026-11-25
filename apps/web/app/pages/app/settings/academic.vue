@@ -2,6 +2,9 @@
 import { z } from 'zod'
 import { loadAllPages } from '~/utils/load-all-pages'
 
+const { t } = useI18n()
+const { dateLocale } = useLocalizedText()
+
 definePageMeta({ layout: 'app', middleware: 'auth' })
 
 interface LocalizedName {
@@ -349,12 +352,12 @@ async function confirmDeleteAcademicItem(): Promise<void> {
   isDeletingItem.value = true
   const item = itemToDelete.value
   const typeLabels: Record<string, string> = {
-    school: 'สำนักวิชา',
-    program: 'สาขาวิชา/หลักสูตร',
-    course: 'รายวิชา',
-    term: 'ภาคการศึกษา'
+    school: t('academic.school'),
+    program: t('academic.program'),
+    course: t('academic.course'),
+    term: t('academic.term')
   }
-  const label = typeLabels[item.type] || 'รายการ'
+  const label = typeLabels[item.type] || t('academic.item')
 
   try {
     if (item.type === 'school') {
@@ -375,13 +378,13 @@ async function confirmDeleteAcademicItem(): Promise<void> {
     invalidateReferenceData()
 
     toast.add({
-      title: `ลบ${label}สำเร็จ`,
-      description: `ลบ ${item.name} เรียบร้อยแล้ว`,
+      title: t('academic.p0Deleted', { p0: label }),
+      description: t('academic.deletedP0', { p0: item.name }),
       color: 'success'
     })
     itemToDelete.value = null
   } catch (err: unknown) {
-    let msg = `ไม่สามารถลบ${label}ได้`
+    let msg = t('academic.couldNotDeleteTheP0', { p0: label })
     if (err && typeof err === 'object') {
       const code =
         (
@@ -393,23 +396,19 @@ async function confirmDeleteAcademicItem(): Promise<void> {
         (err as { response?: { _data?: { code?: string } } }).response?._data
           ?.code
       if (code === 'SCHOOL_HAS_ACTIVE_PROGRAMS') {
-        msg =
-          'ไม่สามารถลบสำนักวิชานี้ได้ เนื่องจากยังมีหลักสูตรที่เปิดใช้งานอยู่'
+        msg = t('academic.thisSchoolCannotBeDeletedBecause')
       } else if (code === 'PROGRAM_HAS_OPEN_WORK') {
-        msg =
-          'ไม่สามารถลบหลักสูตรนี้ได้ เนื่องจากมีรอบการประเมินหรือการฝึกงานที่กำลังดำเนินการ'
+        msg = t('academic.thisProgramCannotBeDeletedBecause')
       } else if (code === 'COURSE_ARCHIVE_REQUIRES_MIGRATION') {
-        msg =
-          'ไม่สามารถลบรายวิชานี้ได้ เนื่องจากรายวิชานี้ผูกกับข้อมูลในระบบที่ต้องผ่านการย้ายข้อมูลก่อน'
+        msg = t('academic.thisCourseCannotBeDeletedBecause')
       } else if (code === 'ACADEMIC_TERM_ARCHIVE_GUARD_UNAVAILABLE') {
-        msg =
-          'ไม่สามารถลบภาคการศึกษานี้ได้ เนื่องจากมีรอบการประเมินหรือการฝึกงานที่เปิดอยู่'
+        msg = t('academic.thisTermCannotBeDeletedBecause')
       } else if (err instanceof Error) {
         msg = err.message
       }
     }
     toast.add({
-      title: `ไม่สามารถลบ${label}ได้`,
+      title: t('academic.couldNotDeleteTheP0', { p0: label }),
       description: msg,
       color: 'error'
     })
@@ -423,22 +422,28 @@ const schoolFormSchema = z.object({
   schoolCode: z
     .string()
     .trim()
-    .min(1, 'กรุณาระบุรหัสสำนักวิชา')
-    .max(20, 'รหัสต้องไม่เกิน 20 ตัวอักษร'),
-  nameTh: z.string().trim().min(1, 'กรุณาระบุชื่อสำนักวิชา (ภาษาไทย)'),
-  nameEn: z.string().trim().min(1, 'กรุณาระบุชื่อสำนักวิชา (ภาษาอังกฤษ)'),
+    .min(1, t('academic.pleaseEnterTheSchoolCode'))
+    .max(20, t('academic.theCodeMustBe20Characters')),
+  nameTh: z.string().trim().min(1, t('academic.pleaseEnterTheThaiSchoolName')),
+  nameEn: z
+    .string()
+    .trim()
+    .min(1, t('academic.pleaseEnterTheEnglishSchoolName')),
   status: z.enum(['active'])
 })
 
 const programFormSchema = z.object({
-  schoolId: z.string().min(1, 'กรุณาเลือกสำนักวิชาสังกัด'),
+  schoolId: z.string().min(1, t('academic.pleaseChooseTheSchool')),
   programCode: z
     .string()
     .trim()
-    .min(1, 'กรุณาระบุรหัสหลักสูตร')
-    .max(20, 'รหัสต้องไม่เกิน 20 ตัวอักษร'),
-  nameTh: z.string().trim().min(1, 'กรุณาระบุชื่อหลักสูตร (ภาษาไทย)'),
-  nameEn: z.string().trim().min(1, 'กรุณาระบุชื่อหลักสูตร (ภาษาอังกฤษ)'),
+    .min(1, t('academic.pleaseEnterTheProgramCode'))
+    .max(20, t('academic.theCodeMustBe20Characters')),
+  nameTh: z.string().trim().min(1, t('academic.pleaseEnterTheThaiProgramName')),
+  nameEn: z
+    .string()
+    .trim()
+    .min(1, t('academic.pleaseEnterTheEnglishProgramName')),
   status: z.enum(['active'])
 })
 
@@ -474,12 +479,13 @@ function academicSaveError(error: unknown): string {
     data?: { code?: string; error?: { code?: string } }
   } | null
   const code = failure?.data?.error?.code ?? failure?.data?.code
-  if (code === 'DUPLICATE_RESOURCE') return 'รหัสนี้มีอยู่แล้ว กรุณาใช้รหัสอื่น'
+  if (code === 'DUPLICATE_RESOURCE')
+    return t('academic.thisCodeAlreadyExistsPleaseUse')
   if (code?.endsWith('_CHANGED'))
-    return 'ข้อมูลถูกเปลี่ยนแล้ว กรุณาโหลดใหม่ก่อนบันทึก'
+    return t('academic.theDataWasChangedPleaseReload')
   if (failure?.statusCode === 403 || failure?.status === 403)
-    return 'คุณไม่มีสิทธิ์บันทึกข้อมูลนี้'
-  return 'บันทึกไม่สำเร็จ กรุณาตรวจสอบข้อมูลและการเชื่อมต่อ แล้วลองใหม่'
+    return t('academic.youCannotSaveThisData')
+  return t('academic.couldNotSaveCheckTheData')
 }
 
 // Open School Modal
@@ -563,8 +569,8 @@ async function handleSaveSchool() {
         body: payload
       })
       toast.add({
-        title: 'แก้ไขสำนักวิชาสำเร็จ',
-        description: `อัปเดตข้อมูล ${payload.name.th} เรียบร้อยแล้ว`,
+        title: t('academic.schoolUpdated'),
+        description: t('academic.updatedP0', { p0: payload.name.th }),
         color: 'success'
       })
     } else {
@@ -573,8 +579,8 @@ async function handleSaveSchool() {
         body: payload
       })
       toast.add({
-        title: 'เพิ่มสำนักวิชาสำเร็จ',
-        description: `เพิ่มสำนักวิชา ${payload.name.th} เรียบร้อยแล้ว`,
+        title: t('academic.schoolAdded'),
+        description: t('academic.addedTheSchoolP0', { p0: payload.name.th }),
         color: 'success'
       })
     }
@@ -619,8 +625,8 @@ async function handleSaveProgram() {
         body: payload
       })
       toast.add({
-        title: 'แก้ไขหลักสูตรสำเร็จ',
-        description: `อัปเดตข้อมูล ${payload.name.th} เรียบร้อยแล้ว`,
+        title: t('academic.programUpdated'),
+        description: t('academic.updatedP0', { p0: payload.name.th }),
         color: 'success'
       })
     } else {
@@ -629,8 +635,8 @@ async function handleSaveProgram() {
         body: payload
       })
       toast.add({
-        title: 'เพิ่มหลักสูตรสำเร็จ',
-        description: `เพิ่มหลักสูตร ${payload.name.th} เรียบร้อยแล้ว`,
+        title: t('academic.programAdded'),
+        description: t('academic.addedTheProgramP0', { p0: payload.name.th }),
         color: 'success'
       })
     }
@@ -651,8 +657,11 @@ const isCourseModalOpen = ref(false)
 const editingCourseId = ref<string | null>(null)
 
 const courseFormSchema = z.object({
-  nameTh: z.string().trim().min(1, 'กรุณาระบุชื่อวิชา (ภาษาไทย)'),
-  nameEn: z.string().trim().min(1, 'กรุณาระบุชื่อวิชา (ภาษาอังกฤษ)'),
+  nameTh: z.string().trim().min(1, t('academic.pleaseEnterTheThaiCourseName')),
+  nameEn: z
+    .string()
+    .trim()
+    .min(1, t('academic.pleaseEnterTheEnglishCourseName')),
   status: z.enum(['active'])
 })
 
@@ -716,8 +725,8 @@ async function handleSaveCourse() {
         body: payload
       })
       toast.add({
-        title: 'แก้ไขรายวิชาสำเร็จ',
-        description: `อัปเดตข้อมูล ${payload.name.th} เรียบร้อยแล้ว`,
+        title: t('academic.courseUpdated'),
+        description: t('academic.updatedP0', { p0: payload.name.th }),
         color: 'success'
       })
     } else {
@@ -727,8 +736,8 @@ async function handleSaveCourse() {
         body: payload
       })
       toast.add({
-        title: 'เพิ่มรายวิชาสำเร็จ',
-        description: `เพิ่มรายวิชา ${payload.name.th} เรียบร้อยแล้ว`,
+        title: t('academic.courseAdded'),
+        description: t('academic.addedTheCourseP0', { p0: payload.name.th }),
         color: 'success'
       })
     }
@@ -882,7 +891,7 @@ function openEditSlotModal(slot: MasterTermSlot) {
 
 function handleSaveSlot() {
   if (!slotForm.nameTh.trim()) {
-    toast.add({ title: 'กรุณาระบุชื่อภาคการศึกษา', color: 'error' })
+    toast.add({ title: t('academic.pleaseEnterTheTermName'), color: 'error' })
     return
   }
   if (editingSlotId.value) {
@@ -920,12 +929,15 @@ function handleSaveSlot() {
   }
   saveMasterTermStructure()
   isSlotModalOpen.value = false
-  toast.add({ title: 'บันทึกโครงสร้างภาคการศึกษาสำเร็จ', color: 'success' })
+  toast.add({ title: t('academic.termStructureSaved'), color: 'success' })
 }
 
 function handleDeleteSlot(slotId: string) {
   if (masterTermStructure.value.length <= 1) {
-    toast.add({ title: 'ต้องมีอย่างน้อย 1 ภาคการศึกษา', color: 'warning' })
+    toast.add({
+      title: t('academic.atLeastOneTermIsRequired'),
+      color: 'warning'
+    })
     return
   }
   masterTermStructure.value = masterTermStructure.value.filter(
@@ -935,14 +947,17 @@ function handleDeleteSlot(slotId: string) {
     s.termNumber = idx + 1
   })
   saveMasterTermStructure()
-  toast.add({ title: 'ลบภาคการศึกษาออกจากโครงสร้างสำเร็จ', color: 'success' })
+  toast.add({
+    title: t('academic.termRemovedFromTheStructure'),
+    color: 'success'
+  })
 }
 
 function handleResetSlotsToDefault() {
   masterTermStructure.value = JSON.parse(JSON.stringify(DEFAULT_MASTER_TERMS))
   saveMasterTermStructure()
   toast.add({
-    title: 'รีเซ็ตเป็นมาตรฐาน 3 ภาคการศึกษาเรียบร้อย',
+    title: t('academic.resetToTheStandard3Terms'),
     color: 'success'
   })
 }
@@ -1008,15 +1023,15 @@ async function handleSaveTerm() {
   academicSaveErrors.term = ''
   termFormErrors.value = {}
   if (!termForm.code.trim()) {
-    termFormErrors.value.code = 'กรุณาระบุรหัสภาคการศึกษา'
+    termFormErrors.value.code = t('academic.pleaseEnterTheTermCode')
     return
   }
   if (!termForm.startsAt || !termForm.endsAt) {
-    termFormErrors.value.dates = 'กรุณาระบุช่วงวันที่เริ่มต้นและสิ้นสุด'
+    termFormErrors.value.dates = t('academic.pleaseEnterTheStartAndEnd')
     return
   }
   if (new Date(termForm.endsAt) <= new Date(termForm.startsAt)) {
-    termFormErrors.value.dates = 'วันสิ้นสุดต้องอยู่หลังจากวันเริ่มต้น'
+    termFormErrors.value.dates = t('academic.theEndDateMustBeAfter')
     return
   }
 
@@ -1037,8 +1052,8 @@ async function handleSaveTerm() {
         body: payload
       })
       toast.add({
-        title: 'แก้ไขภาคการศึกษาสำเร็จ',
-        description: `อัปเดตข้อมูลภาคการศึกษา ${payload.code} เรียบร้อยแล้ว`,
+        title: t('academic.termUpdated'),
+        description: t('academic.updatedTheTermP0', { p0: payload.code }),
         color: 'success'
       })
     } else {
@@ -1047,8 +1062,8 @@ async function handleSaveTerm() {
         body: payload
       })
       toast.add({
-        title: 'เพิ่มภาคการศึกษาสำเร็จ',
-        description: `เพิ่มภาคการศึกษา ${payload.code} เรียบร้อยแล้ว`,
+        title: t('academic.termAdded'),
+        description: t('academic.addedTheTermP0', { p0: payload.code }),
         color: 'success'
       })
     }
@@ -1065,23 +1080,25 @@ async function handleSaveTerm() {
 
 async function handleToggleTermStatus(term: AcademicTerm) {
   const nextStatus = term.status === 'open' ? 'closed' : 'open'
-  const actionText = nextStatus === 'open' ? 'เปิดรับลงทะเบียน' : 'ปิดรับ'
+  const opening = nextStatus === 'open'
   try {
     await api(`/academic/terms/${term.id}`, {
       method: 'PATCH',
       body: { status: nextStatus }
     })
     toast.add({
-      title: `${actionText}ภาคการศึกษาสำเร็จ`,
-      description: `${term.code} เปลี่ยนสถานะเป็น ${actionText} แล้ว`,
+      title: opening ? t('academic.termOpened') : t('academic.termClosed'),
+      description: opening
+        ? t('academic.p0IsNowOpen', { p0: term.code })
+        : t('academic.p0IsNowClosed', { p0: term.code }),
       color: 'success'
     })
     invalidateReferenceData('terms')
     await refreshTerms()
   } catch {
     toast.add({
-      title: 'ดำเนินการไม่สำเร็จ',
-      description: 'ไม่สามารถเปลี่ยนสถานะภาคการศึกษาได้',
+      title: t('academic.actionFailed'),
+      description: t('academic.couldNotChangeTheTermStatus'),
       color: 'error'
     })
   }
@@ -1093,13 +1110,14 @@ async function handleToggleTermStatus(term: AcademicTerm) {
     <!-- Page Header -->
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p class="mfu-eyebrow">โครงสร้างองค์กรและการศึกษา</p>
+        <p class="mfu-eyebrow">
+          {{ $t('academic.organizationAndStudyStructure') }}
+        </p>
         <h1 class="mt-2 text-3xl font-bold text-highlighted">
-          สำนักวิชาและหลักสูตร
+          {{ $t('academic.schoolsAndPrograms') }}
         </h1>
         <p class="mt-1 text-sm text-muted">
-          จัดการข้อมูลสำนักวิชา (Schools/Faculties) และสาขาวิชา/หลักสูตร
-          (Programs) สำหรับระบบฝึกงาน
+          {{ $t('academic.manageSchoolsAndProgramsForInternships') }}
         </p>
       </div>
 
@@ -1107,7 +1125,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         <UButton
           color="neutral"
           icon="i-lucide-refresh-cw"
-          label="รีเฟรช"
+          :label="$t('academic.refresh')"
           :loading="
             schoolsPending || programsPending || coursesPending || termsPending
           "
@@ -1125,28 +1143,28 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           v-if="canManage && activeTab === 'schools'"
           color="primary"
           icon="i-lucide-plus"
-          label="เพิ่มสำนักวิชา"
+          :label="$t('academic.addSchool')"
           @click="openCreateSchoolModal"
         />
         <UButton
           v-if="canManage && activeTab === 'programs'"
           color="primary"
           icon="i-lucide-plus"
-          label="เพิ่มหลักสูตร"
+          :label="$t('academic.addProgram')"
           @click="openCreateProgramModal"
         />
         <UButton
           v-if="canManage && activeTab === 'courses'"
           color="primary"
           icon="i-lucide-plus"
-          label="เพิ่มรายวิชา"
+          :label="$t('academic.addCourse')"
           @click="openCreateCourseModal"
         />
         <UButton
           v-if="canManage && activeTab === 'terms'"
           color="primary"
           icon="i-lucide-plus"
-          label="เพิ่มภาคการศึกษา"
+          :label="$t('academic.addTerm')"
           size="md"
           @click="openCreateTermModal()"
         />
@@ -1166,7 +1184,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         @click="activeTab = 'schools'"
       >
         <UIcon name="i-lucide-building-2" class="size-4" />
-        <span>สำนักวิชา (Schools)</span>
+        <span>{{ $t('academic.schools') }}</span>
         <UBadge
           :color="activeTab === 'schools' ? 'primary' : 'neutral'"
           :label="`${schoolsData?.items.length ?? 0}`"
@@ -1186,7 +1204,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         @click="activeTab = 'programs'"
       >
         <UIcon name="i-lucide-school" class="size-4" />
-        <span>สาขาวิชา / หลักสูตร (Programs)</span>
+        <span>{{ $t('academic.programs') }}</span>
         <UBadge
           :color="activeTab === 'programs' ? 'primary' : 'neutral'"
           :label="`${programsData?.items.length ?? 0}`"
@@ -1206,7 +1224,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         @click="activeTab = 'courses'"
       >
         <UIcon name="i-lucide-book-open" class="size-4" />
-        <span>รายวิชา (Courses)</span>
+        <span>{{ $t('academic.courses') }}</span>
         <UBadge
           :color="activeTab === 'courses' ? 'primary' : 'neutral'"
           :label="`${coursesData?.items.length ?? 0}`"
@@ -1226,10 +1244,10 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         @click="activeTab = 'terms'"
       >
         <UIcon name="i-lucide-calendar-range" class="size-4" />
-        <span>โครงสร้างภาคการศึกษา (Academic Terms)</span>
+        <span>{{ $t('academic.academicTerms') }}</span>
         <UBadge
           :color="activeTab === 'terms' ? 'primary' : 'neutral'"
-          :label="`${termsData?.meta.total ?? 0} ภาคการศึกษา`"
+          :label="$t('academic.p0Terms', { p0: termsData?.meta.total ?? 0 })"
           size="sm"
           variant="subtle"
         />
@@ -1248,7 +1266,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               v-model="schoolSearch"
               class="w-full"
               icon="i-lucide-search"
-              placeholder="ค้นหารหัส หรือชื่อสำนักวิชา (ไทย / English)..."
+              :placeholder="$t('academic.searchSchoolCodeOrNameThai')"
               size="md"
             >
               <template #trailing>
@@ -1256,7 +1274,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   v-if="schoolSearch"
                   type="button"
                   class="text-muted hover:text-highlighted cursor-pointer p-0.5"
-                  title="ล้างคำค้นหา"
+                  :title="$t('academic.clearSearch')"
                   @click="schoolSearch = ''"
                 >
                   <UIcon name="i-lucide-x" class="size-4" />
@@ -1274,17 +1292,18 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               class="inline-flex items-center gap-1.5 font-medium text-highlighted"
             >
               <UIcon name="i-lucide-filter" class="size-3.5 text-primary" />
-              <span>ผลการกรอง:</span>
+              <span>{{ $t('academic.results') }}</span>
               <span class="font-bold text-primary">{{
                 filteredSchools.length
               }}</span>
-              สำนักวิชา
+              {{ $t('academic.school') }}
             </span>
             <span
               v-if="(schoolsData?.items.length ?? 0) > filteredSchools.length"
               class="text-muted"
             >
-              (จากทั้งหมด {{ schoolsData?.items.length ?? 0 }} สำนักวิชา)
+              {{ $t('academic.of') }} {{ schoolsData?.items.length ?? 0 }}
+              {{ $t('academic.schools2') }}
             </span>
           </div>
 
@@ -1295,7 +1314,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             @click="resetSchoolFilters"
           >
             <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
-            <span>ล้างตัวกรองทั้งหมด</span>
+            <span>{{ $t('academic.clearAllFilters') }}</span>
           </button>
         </div>
       </div>
@@ -1304,12 +1323,14 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         v-if="schoolsError"
         color="error"
         icon="i-lucide-circle-alert"
-        title="โหลดข้อมูลสำนักวิชาไม่สำเร็จ"
-        description="กรุณาตรวจสอบการเชื่อมต่อ API หรือสิทธิ์การใช้งาน"
+        :title="$t('academic.couldNotLoadSchools')"
+        :description="$t('academic.pleaseCheckTheApiConnectionOr')"
         variant="soft"
       >
         <template #actions
-          ><UButton label="ลองโหลดสำนักวิชาใหม่" @click="refreshSchools()"
+          ><UButton
+            :label="$t('academic.reloadSchools')"
+            @click="refreshSchools()"
         /></template>
       </UAlert>
 
@@ -1319,15 +1340,15 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <table class="data-table">
             <thead>
               <tr>
-                <th class="w-32">รหัสสำนักวิชา</th>
-                <th>ชื่อภาษาไทย</th>
-                <th>ชื่อภาษาอังกฤษ</th>
-                <th class="w-32">หลักสูตรในสังกัด</th>
+                <th class="w-32">{{ $t('academic.schoolCode') }}</th>
+                <th>{{ $t('academic.thaiName') }}</th>
+                <th>{{ $t('academic.englishName') }}</th>
+                <th class="w-32">{{ $t('academic.programs2') }}</th>
                 <th
                   v-if="canManage"
                   class="w-24 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
                 >
-                  การจัดการ
+                  {{ $t('academic.actions') }}
                 </th>
               </tr>
             </thead>
@@ -1347,10 +1368,9 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                     name="i-lucide-building-2"
                     class="mx-auto mb-2 size-8 text-muted"
                   />
-                  <p class="font-medium">ไม่พบข้อมูลสำนักวิชา</p>
+                  <p class="font-medium">{{ $t('academic.noSchoolsFound') }}</p>
                   <p class="text-xs">
-                    คลิกปุ่ม &quot;เพิ่มสำนักวิชา&quot;
-                    ด้านบนเพื่อเริ่มต้นสร้างข้อมูล
+                    {{ $t('academic.clickAddSchoolAboveToStart') }}
                   </p>
                 </td>
               </tr>
@@ -1367,7 +1387,14 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                 <td>
                   <UBadge
                     color="neutral"
-                    :label="`${programsData?.items.filter((p) => p.schoolId === school.id).length ?? 0} หลักสูตร`"
+                    :label="
+                      $t('academic.p0Programs', {
+                        p0:
+                          programsData?.items.filter(
+                            (p) => p.schoolId === school.id
+                          ).length ?? 0
+                      })
+                    "
                     size="sm"
                     variant="subtle"
                   />
@@ -1381,7 +1408,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       color="neutral"
                       icon="i-lucide-pencil"
                       size="xs"
-                      title="แก้ไขสำนักวิชา"
+                      :title="$t('academic.editSchool')"
                       variant="ghost"
                       class="hidden sm:inline-flex cursor-pointer"
                       @click="openEditSchoolModal(school)"
@@ -1390,7 +1417,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       color="error"
                       icon="i-lucide-trash-2"
                       size="xs"
-                      title="ลบสำนักวิชา"
+                      :title="$t('academic.deleteSchool')"
                       variant="ghost"
                       class="hidden sm:inline-flex cursor-pointer hover:bg-red-500/10 text-red-600 dark:text-red-400"
                       @click="openDeleteAcademicModal('school', school)"
@@ -1399,12 +1426,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       :items="[
                         [
                           {
-                            label: 'แก้ไขสำนักวิชา',
+                            label: $t('academic.editSchool'),
                             icon: 'i-lucide-pencil',
                             onSelect: () => openEditSchoolModal(school)
                           },
                           {
-                            label: 'ลบสำนักวิชา...',
+                            label: $t('academic.deleteSchool2'),
                             icon: 'i-lucide-trash-2',
                             color: 'error',
                             onSelect: () =>
@@ -1415,7 +1442,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       :content="{ align: 'end' }"
                     >
                       <UButton
-                        aria-label="การจัดการสำนักวิชา"
+                        :aria-label="$t('academic.schoolActions')"
                         color="neutral"
                         icon="i-lucide-ellipsis-vertical"
                         size="sm"
@@ -1434,7 +1461,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           v-model:page="schoolPage"
           v-model:page-size="schoolPageSize"
           :total="filteredSchools.length"
-          items-name="สำนักวิชา"
+          :items-name="$t('academic.school')"
         />
       </UCard>
     </div>
@@ -1450,14 +1477,14 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             <label
               for="prog-school-filter"
               class="shrink-0 text-xs font-semibold text-muted"
-              >สำนักวิชา:</label
+              >{{ $t('academic.school2') }}</label
             >
             <select
               id="prog-school-filter"
               v-model="programSchoolFilter"
               class="h-9 w-full rounded-lg border border-default bg-default px-3 text-xs text-highlighted focus:outline-none focus:ring-1 focus:ring-primary font-medium"
             >
-              <option value="all">-- สำนักวิชาทั้งหมด --</option>
+              <option value="all">{{ $t('academic.allSchools') }}</option>
               <option
                 v-for="school in schoolsData?.items"
                 :key="school.id"
@@ -1473,7 +1500,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               v-model="programSearch"
               class="w-full"
               icon="i-lucide-search"
-              placeholder="ค้นหารหัส หรือชื่อหลักสูตร (ไทย / English)..."
+              :placeholder="$t('academic.searchProgramCodeOrNameThai')"
               size="md"
             >
               <template #trailing>
@@ -1481,7 +1508,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   v-if="programSearch"
                   type="button"
                   class="text-muted hover:text-highlighted cursor-pointer p-0.5"
-                  title="ล้างคำค้นหา"
+                  :title="$t('academic.clearSearch')"
                   @click="programSearch = ''"
                 >
                   <UIcon name="i-lucide-x" class="size-4" />
@@ -1499,17 +1526,18 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               class="inline-flex items-center gap-1.5 font-medium text-highlighted"
             >
               <UIcon name="i-lucide-filter" class="size-3.5 text-primary" />
-              <span>ผลการกรอง:</span>
+              <span>{{ $t('academic.results') }}</span>
               <span class="font-bold text-primary">{{
                 filteredPrograms.length
               }}</span>
-              หลักสูตร
+              {{ $t('academic.program2') }}
             </span>
             <span
               v-if="(programsData?.items.length ?? 0) > filteredPrograms.length"
               class="text-muted"
             >
-              (จากทั้งหมด {{ programsData?.items.length ?? 0 }} หลักสูตร)
+              {{ $t('academic.of') }} {{ programsData?.items.length ?? 0 }}
+              {{ $t('academic.programs3') }}
             </span>
           </div>
 
@@ -1520,7 +1548,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             @click="resetProgramFilters"
           >
             <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
-            <span>ล้างตัวกรองทั้งหมด</span>
+            <span>{{ $t('academic.clearAllFilters') }}</span>
           </button>
         </div>
       </div>
@@ -1529,12 +1557,14 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         v-if="programsError"
         color="error"
         icon="i-lucide-circle-alert"
-        title="โหลดข้อมูลหลักสูตรไม่สำเร็จ"
-        description="กรุณาตรวจสอบการเชื่อมต่อ API หรือสิทธิ์การใช้งาน"
+        :title="$t('academic.couldNotLoadPrograms')"
+        :description="$t('academic.pleaseCheckTheApiConnectionOr')"
         variant="soft"
       >
         <template #actions
-          ><UButton label="ลองโหลดหลักสูตรใหม่" @click="refreshPrograms()"
+          ><UButton
+            :label="$t('academic.reloadPrograms')"
+            @click="refreshPrograms()"
         /></template>
       </UAlert>
 
@@ -1544,15 +1574,15 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <table class="data-table">
             <thead>
               <tr>
-                <th class="w-28">รหัสหลักสูตร</th>
-                <th>ชื่อหลักสูตร (ภาษาไทย)</th>
-                <th>ชื่อภาษาอังกฤษ</th>
-                <th class="w-48">สำนักวิชาสังกัด</th>
+                <th class="w-28">{{ $t('academic.programCode') }}</th>
+                <th>{{ $t('academic.thaiProgramName') }}</th>
+                <th>{{ $t('academic.englishName') }}</th>
+                <th class="w-48">{{ $t('academic.school3') }}</th>
                 <th
                   v-if="canManage"
                   class="w-24 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
                 >
-                  การจัดการ
+                  {{ $t('academic.actions') }}
                 </th>
               </tr>
             </thead>
@@ -1572,10 +1602,11 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                     name="i-lucide-school"
                     class="mx-auto mb-2 size-8 text-muted"
                   />
-                  <p class="font-medium">ไม่พบข้อมูลหลักสูตร/สาขาวิชา</p>
+                  <p class="font-medium">
+                    {{ $t('academic.noProgramsFound') }}
+                  </p>
                   <p class="text-xs">
-                    คลิกปุ่ม &quot;เพิ่มหลักสูตร&quot;
-                    ด้านบนเพื่อสร้างข้อมูลหลักสูตรใหม่
+                    {{ $t('academic.clickAddProgramAboveToCreate') }}
                   </p>
                 </td>
               </tr>
@@ -1614,7 +1645,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       color="neutral"
                       icon="i-lucide-pencil"
                       size="xs"
-                      title="แก้ไขหลักสูตร"
+                      :title="$t('academic.editProgram')"
                       variant="ghost"
                       class="hidden sm:inline-flex cursor-pointer"
                       @click="openEditProgramModal(prog)"
@@ -1623,7 +1654,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       color="error"
                       icon="i-lucide-trash-2"
                       size="xs"
-                      title="ลบหลักสูตร"
+                      :title="$t('academic.deleteProgram')"
                       variant="ghost"
                       class="hidden sm:inline-flex cursor-pointer hover:bg-red-500/10 text-red-600 dark:text-red-400"
                       @click="openDeleteAcademicModal('program', prog)"
@@ -1632,12 +1663,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       :items="[
                         [
                           {
-                            label: 'แก้ไขหลักสูตร',
+                            label: $t('academic.editProgram'),
                             icon: 'i-lucide-pencil',
                             onSelect: () => openEditProgramModal(prog)
                           },
                           {
-                            label: 'ลบหลักสูตร...',
+                            label: $t('academic.deleteProgram2'),
                             icon: 'i-lucide-trash-2',
                             color: 'error',
                             onSelect: () =>
@@ -1648,7 +1679,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       :content="{ align: 'end' }"
                     >
                       <UButton
-                        aria-label="การจัดการหลักสูตร"
+                        :aria-label="$t('academic.programActions')"
                         color="neutral"
                         icon="i-lucide-ellipsis-vertical"
                         size="sm"
@@ -1667,7 +1698,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           v-model:page="programPage"
           v-model:page-size="programPageSize"
           :total="filteredPrograms.length"
-          items-name="หลักสูตร"
+          :items-name="$t('academic.program2')"
         />
       </UCard>
     </div>
@@ -1686,7 +1717,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               v-model="courseSearch"
               class="w-full"
               icon="i-lucide-search"
-              placeholder="ค้นหารหัส หรือชื่อรายวิชา (ไทย / English)..."
+              :placeholder="$t('academic.searchCourseCodeOrNameThai')"
               size="md"
             >
               <template #trailing>
@@ -1694,7 +1725,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   v-if="courseSearch"
                   type="button"
                   class="text-muted hover:text-highlighted cursor-pointer p-0.5"
-                  title="ล้างคำค้นหา"
+                  :title="$t('academic.clearSearch')"
                   @click="courseSearch = ''"
                 >
                   <UIcon name="i-lucide-x" class="size-4" />
@@ -1712,17 +1743,18 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               class="inline-flex items-center gap-1.5 font-medium text-highlighted"
             >
               <UIcon name="i-lucide-filter" class="size-3.5 text-primary" />
-              <span>ผลการกรอง:</span>
+              <span>{{ $t('academic.results') }}</span>
               <span class="font-bold text-primary">{{
                 filteredCourses.length
               }}</span>
-              รายวิชา
+              {{ $t('academic.course') }}
             </span>
             <span
               v-if="(coursesData?.items.length ?? 0) > filteredCourses.length"
               class="text-muted"
             >
-              (จากทั้งหมด {{ coursesData?.items.length ?? 0 }} รายวิชา)
+              {{ $t('academic.of') }} {{ coursesData?.items.length ?? 0 }}
+              {{ $t('academic.courses2') }}
             </span>
           </div>
 
@@ -1733,7 +1765,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             @click="resetCourseFilters"
           >
             <UIcon name="i-lucide-rotate-ccw" class="size-3.5" />
-            <span>ล้างตัวกรองทั้งหมด</span>
+            <span>{{ $t('academic.clearAllFilters') }}</span>
           </button>
         </div>
       </div>
@@ -1741,11 +1773,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
       <UAlert
         v-if="coursesError"
         color="error"
-        title="โหลดรายวิชาไม่สำเร็จ"
-        description="ลองโหลดข้อมูลใหม่"
+        :title="$t('academic.couldNotLoadCourses')"
+        :description="$t('academic.reload')"
       >
         <template #actions
-          ><UButton label="ลองโหลดรายวิชาใหม่" @click="refreshCourses()"
+          ><UButton
+            :label="$t('academic.reloadCourses')"
+            @click="refreshCourses()"
         /></template>
       </UAlert>
       <!-- Courses Table -->
@@ -1754,15 +1788,15 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <table class="data-table">
             <thead>
               <tr>
-                <th class="w-28">รหัสรายวิชา</th>
-                <th>ชื่อรายวิชา (ภาษาไทย)</th>
-                <th>ชื่อภาษาอังกฤษ</th>
-                <th class="w-48">สาขาวิชาที่เปิดรับ</th>
+                <th class="w-28">{{ $t('academic.courseCode') }}</th>
+                <th>{{ $t('academic.thaiCourseName') }}</th>
+                <th>{{ $t('academic.englishName') }}</th>
+                <th class="w-48">{{ $t('academic.programs4') }}</th>
                 <th
                   v-if="canManage"
                   class="w-24 text-right max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
                 >
-                  การจัดการ
+                  {{ $t('academic.actions') }}
                 </th>
               </tr>
             </thead>
@@ -1782,10 +1816,9 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                     name="i-lucide-book-open"
                     class="mx-auto mb-2 size-8 text-muted"
                   />
-                  <p class="font-medium">ไม่พบข้อมูลรายวิชา</p>
+                  <p class="font-medium">{{ $t('academic.noCoursesFound') }}</p>
                   <p class="text-xs text-muted">
-                    คลิกปุ่ม &quot;เพิ่มรายวิชา&quot;
-                    ด้านบนเพื่อเพิ่มรายวิชาใหม่
+                    {{ $t('academic.clickAddCourseAboveToAdd') }}
                   </p>
                 </td>
               </tr>
@@ -1806,7 +1839,11 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   >
                     <UBadge
                       color="neutral"
-                      :label="`ทุกหลักสูตร (${programsData?.items.length ?? 0} สาขาวิชา)`"
+                      :label="
+                        $t('academic.allProgramsP0', {
+                          p0: programsData?.items.length ?? 0
+                        })
+                      "
                       size="sm"
                       variant="subtle"
                     />
@@ -1827,7 +1864,11 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   <span v-else>
                     <UBadge
                       color="neutral"
-                      :label="`${course.programIds.length} สาขาวิชา`"
+                      :label="
+                        $t('academic.p0Programs2', {
+                          p0: course.programIds.length
+                        })
+                      "
                       size="sm"
                       variant="subtle"
                     />
@@ -1842,7 +1883,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       color="neutral"
                       icon="i-lucide-pencil"
                       size="xs"
-                      title="แก้ไขรายวิชา"
+                      :title="$t('academic.editCourse')"
                       variant="ghost"
                       class="hidden sm:inline-flex cursor-pointer"
                       @click="openEditCourseModal(course)"
@@ -1851,7 +1892,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       color="error"
                       icon="i-lucide-trash-2"
                       size="xs"
-                      title="ลบรายวิชา"
+                      :title="$t('academic.deleteCourse')"
                       variant="ghost"
                       class="hidden sm:inline-flex cursor-pointer hover:bg-red-500/10 text-red-600 dark:text-red-400"
                       @click="openDeleteAcademicModal('course', course)"
@@ -1860,12 +1901,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       :items="[
                         [
                           {
-                            label: 'แก้ไขรายวิชา',
+                            label: $t('academic.editCourse'),
                             icon: 'i-lucide-pencil',
                             onSelect: () => openEditCourseModal(course)
                           },
                           {
-                            label: 'ลบรายวิชา...',
+                            label: $t('academic.deleteCourse2'),
                             icon: 'i-lucide-trash-2',
                             color: 'error',
                             onSelect: () =>
@@ -1876,7 +1917,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       :content="{ align: 'end' }"
                     >
                       <UButton
-                        aria-label="การจัดการรายวิชา"
+                        :aria-label="$t('academic.courseActions')"
                         color="neutral"
                         icon="i-lucide-ellipsis-vertical"
                         size="sm"
@@ -1895,7 +1936,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           v-model:page="coursePage"
           v-model:page-size="coursePageSize"
           :total="filteredCourses.length"
-          items-name="รายวิชา"
+          :items-name="$t('academic.course')"
         />
       </UCard>
     </div>
@@ -1922,28 +1963,26 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               <div>
                 <div class="flex items-center gap-2 flex-wrap">
                   <h2 class="text-xl font-bold text-highlighted tracking-tight">
-                    โครงสร้างรอบภาคการศึกษาประจำปี (Academic Term Structure)
+                    {{ $t('academic.yearlyTermStructure') }}
                   </h2>
                   <UBadge
                     color="primary"
-                    :label="`ตั้งค่าไว้ ${masterTermStructure.length} ภาคการศึกษา`"
+                    :label="
+                      $t('academic.p0TermsSetUp', {
+                        p0: masterTermStructure.length
+                      })
+                    "
                     size="sm"
                     variant="subtle"
                   />
                 </div>
                 <p class="mt-1 text-sm text-muted max-w-3xl leading-relaxed">
-                  กำหนดรอบภาคการศึกษามาตรฐานที่ใช้ในทุกปีการศึกษา (ค่าเริ่มต้น:
-                  เทอม 1, เทอม 2 และเทอม 3 ภาคฤดูร้อน)
-                  โดยไม่ต้องสร้างข้อมูลปีการศึกษาซ้ำซ้อนในแต่ละปี
-                  และสามารถเพิ่มรอบภาคเรียนที่ 4 หรือ 5
-                  ได้ตามเงื่อนไขของหลักสูตร
+                  {{ $t('academic.setTheStandardTermsUsedEvery') }}
                 </p>
                 <p
                   class="mt-2 text-xs font-medium text-warning-700 dark:text-warning-300"
                 >
-                  การ์ดด้านล่างเป็นแม่แบบแสดงผลที่เก็บเฉพาะในเบราว์เซอร์นี้
-                  ไม่ได้สร้างหรือแก้ภาคการศึกษาจริงในระบบ
-                  ให้จัดการข้อมูลที่ใช้กับนักศึกษาในรายการภาคการศึกษาจริงด้านล่าง
+                  {{ $t('academic.theCardsBelowAreADisplay') }}
                 </p>
               </div>
             </div>
@@ -1956,7 +1995,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                 v-if="masterTermStructure.length !== 3"
                 color="neutral"
                 icon="i-lucide-rotate-ccw"
-                label="รีเซ็ตเป็น 3 เทอมมาตรฐาน"
+                :label="$t('academic.resetTo3StandardTerms')"
                 size="sm"
                 variant="outline"
                 @click="handleResetSlotsToDefault"
@@ -1964,7 +2003,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               <UButton
                 color="primary"
                 icon="i-lucide-plus"
-                label="เพิ่มรอบภาคการศึกษา"
+                :label="$t('academic.addTerm2')"
                 size="md"
                 @click="openCreateSlotModal"
               />
@@ -2006,7 +2045,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   ]"
                 >
                   <UIcon name="i-lucide-clock-4" class="size-3.5" />
-                  <span>รอบที่ {{ slot.termNumber }}</span>
+                  <span>{{ $t('academic.term2') }} {{ slot.termNumber }}</span>
                 </span>
 
                 <UBadge
@@ -2019,10 +2058,10 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   "
                   :label="
                     slot.type === 'summer'
-                      ? 'ภาคฤดูร้อน (Summer)'
+                      ? $t('academic.summer')
                       : slot.type === 'special'
-                        ? 'ภาคพิเศษ (Special)'
-                        : 'ภาคปกติ (Regular)'
+                        ? $t('academic.special')
+                        : $t('academic.regular')
                   "
                   size="xs"
                   variant="subtle"
@@ -2049,7 +2088,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       class="size-4 text-primary shrink-0"
                     />
                     <span
-                      >ช่วงเวลามาตรฐาน:
+                      >{{ $t('academic.standardPeriod') }}
                       <strong class="text-highlighted">{{
                         slot.monthsRangeTh
                       }}</strong></span
@@ -2062,12 +2101,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       class="size-4 text-primary shrink-0"
                     />
                     <span
-                      >รหัสต่อท้าย:
+                      >{{ $t('academic.codeSuffix') }}
                       <code
                         class="px-1.5 py-0.5 rounded bg-muted/30 font-mono text-highlighted"
                         >-{{ slot.codeSuffix }}</code
                       >
-                      (เช่น ปี-{{ slot.codeSuffix }})</span
+                      {{ $t('academic.eGYear') }}{{ slot.codeSuffix }})</span
                     >
                   </div>
 
@@ -2101,7 +2140,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   "
                 />
                 {{
-                  slot.isActive ? 'เปิดใช้งานในโครงสร้าง' : 'ปิดใช้งานชั่วคราว'
+                  slot.isActive ? $t('academic.inUse') : $t('academic.paused')
                 }}
               </span>
 
@@ -2111,7 +2150,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   icon="i-lucide-pencil"
                   size="xs"
                   variant="ghost"
-                  title="แก้ไขรายละเอียดรอบภาคการศึกษานี้"
+                  :title="$t('academic.editThisTerm')"
                   @click="openEditSlotModal(slot)"
                 />
                 <UButton
@@ -2120,7 +2159,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   icon="i-lucide-trash-2"
                   size="xs"
                   variant="ghost"
-                  title="ลบรอบภาคการศึกษานี้"
+                  :title="$t('academic.deleteThisTerm')"
                   @click="handleDeleteSlot(slot.id)"
                 />
               </div>
@@ -2134,10 +2173,10 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-lg font-bold text-highlighted">
-                ภาคการศึกษาที่ใช้งานจริง
+                {{ $t('academic.termsInUse') }}
               </h2>
               <p class="mt-1 text-sm text-muted">
-                ข้อมูลจากระบบ ใช้ผูกนักศึกษา รอบฝึกงาน และรายงาน
+                {{ $t('academic.systemDataLinkedToStudentsInternship') }}
               </p>
             </div>
           </div>
@@ -2147,17 +2186,17 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             class="py-8 text-center text-sm text-muted"
             role="status"
           >
-            กำลังโหลดข้อมูลภาคการศึกษา…
+            {{ $t('academic.loadingTerms') }}
           </div>
           <div
             v-else-if="termsError"
             class="mt-4 rounded-xl border border-error/30 bg-error/5 p-4 text-sm text-error"
             role="alert"
           >
-            โหลดข้อมูลภาคการศึกษาไม่สำเร็จ
+            {{ $t('academic.couldNotLoadTerms') }}
             <UButton
               color="error"
-              label="ลองอีกครั้ง"
+              :label="$t('academic.tryAgain')"
               size="xs"
               variant="ghost"
               @click="refreshTerms()"
@@ -2167,14 +2206,22 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             <table class="w-full min-w-[720px] text-left text-sm">
               <thead class="border-b border-default text-xs text-muted">
                 <tr>
-                  <th class="px-3 py-2 font-medium">รหัส / ปีการศึกษา</th>
-                  <th class="px-3 py-2 font-medium">ภาคเรียน</th>
-                  <th class="px-3 py-2 font-medium">ช่วงวันที่</th>
-                  <th class="px-3 py-2 font-medium">สถานะ</th>
+                  <th class="px-3 py-2 font-medium">
+                    {{ $t('academic.codeAcademicYear') }}
+                  </th>
+                  <th class="px-3 py-2 font-medium">
+                    {{ $t('academic.term3') }}
+                  </th>
+                  <th class="px-3 py-2 font-medium">
+                    {{ $t('academic.dates') }}
+                  </th>
+                  <th class="px-3 py-2 font-medium">
+                    {{ $t('academic.status') }}
+                  </th>
                   <th
                     class="px-3 py-2 text-right font-medium max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:bg-muted"
                   >
-                    จัดการ
+                    {{ $t('academic.actions2') }}
                   </th>
                 </tr>
               </thead>
@@ -2189,14 +2236,16 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       {{ term.code }}
                     </div>
                     <div class="text-xs text-muted">
-                      ปี {{ term.academicYear }}
+                      {{ $t('academic.year') }} {{ term.academicYear }}
                     </div>
                   </td>
-                  <td class="px-3 py-3">ภาค {{ term.semester }}</td>
+                  <td class="px-3 py-3">
+                    {{ $t('academic.term4') }} {{ term.semester }}
+                  </td>
                   <td class="px-3 py-3 text-muted">
-                    {{ new Date(term.startsAt).toLocaleDateString('th-TH') }}
+                    {{ new Date(term.startsAt).toLocaleDateString(dateLocale) }}
                     –
-                    {{ new Date(term.endsAt).toLocaleDateString('th-TH') }}
+                    {{ new Date(term.endsAt).toLocaleDateString(dateLocale) }}
                   </td>
                   <td class="px-3 py-3">
                     <UBadge
@@ -2209,10 +2258,10 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                       "
                       :label="
                         term.status === 'open'
-                          ? 'เปิด'
+                          ? $t('academic.open')
                           : term.status === 'planned'
-                            ? 'ตามแผน'
-                            : 'ปิด'
+                            ? $t('academic.planned')
+                            : $t('academic.closed')
                       "
                       variant="subtle"
                     />
@@ -2223,7 +2272,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                         color="neutral"
                         icon="i-lucide-pencil"
                         size="xs"
-                        title="แก้ไขภาคการศึกษา"
+                        :title="$t('academic.editTerm')"
                         variant="ghost"
                         @click="openEditTermModal(term)"
                       />
@@ -2231,7 +2280,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                         color="error"
                         icon="i-lucide-trash-2"
                         size="xs"
-                        title="ลบภาคการศึกษา"
+                        :title="$t('academic.deleteTerm')"
                         variant="ghost"
                         class="hover:bg-red-500/10 text-red-600 dark:text-red-400"
                         @click="
@@ -2249,7 +2298,11 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                             ? 'i-lucide-lock-keyhole'
                             : 'i-lucide-lock-keyhole-open'
                         "
-                        :label="term.status === 'open' ? 'ปิด' : 'เปิด'"
+                        :label="
+                          term.status === 'open'
+                            ? $t('academic.closed')
+                            : $t('academic.open')
+                        "
                         size="xs"
                         variant="ghost"
                         @click="handleToggleTermStatus(term)"
@@ -2262,20 +2315,20 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             <div
               class="mt-3 flex items-center justify-between text-xs text-muted"
             >
-              <span>{{ termsData.meta.total }} ภาคการศึกษา</span>
+              <span>{{ termsData.meta.total }} {{ $t('academic.term') }}</span>
               <div class="flex items-center gap-2">
                 <UButton
                   color="neutral"
-                  label="ก่อนหน้า"
+                  :label="$t('academic.previous')"
                   size="xs"
                   variant="outline"
                   :disabled="termPage <= 1"
                   @click="termPage -= 1"
                 />
-                <span>หน้า {{ termPage }}</span>
+                <span>{{ $t('academic.page') }} {{ termPage }}</span>
                 <UButton
                   color="neutral"
-                  label="ถัดไป"
+                  :label="$t('academic.next')"
                   size="xs"
                   variant="outline"
                   :disabled="termPage * 50 >= termsData.meta.total"
@@ -2285,7 +2338,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             </div>
           </div>
           <p v-else class="py-8 text-center text-sm text-muted">
-            ยังไม่มีภาคการศึกษาที่บันทึกในระบบ
+            {{ $t('academic.noTermsAreSavedYet') }}
           </p>
         </section>
       </div>
@@ -2295,7 +2348,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
     <AppModal
       v-if="isSchoolModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('academic.manageData')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -2316,11 +2369,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         >
           <h2 class="text-lg font-bold text-highlighted">
             {{
-              editingSchoolId ? 'แก้ไขข้อมูลสำนักวิชา' : 'เพิ่มสำนักวิชาใหม่'
+              editingSchoolId
+                ? $t('academic.editSchool2')
+                : $t('academic.addSchool2')
             }}
           </h2>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('academic.close')"
             color="neutral"
             icon="i-lucide-x"
             size="xs"
@@ -2338,12 +2393,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           />
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              รหัสสำนักวิชา (School Code) <span class="text-error">*</span>
+              {{ $t('academic.schoolCode') }} <span class="text-error">*</span>
             </label>
             <input
               v-model="schoolForm.schoolCode"
               type="text"
-              placeholder="เช่น IT, LIB, NUR, MGT"
+              :placeholder="$t('academic.eGItLibNurMgt')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 font-mono text-sm uppercase text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': schoolFormErrors.schoolCode }"
             />
@@ -2357,12 +2412,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              ชื่อสำนักวิชาภาษาไทย <span class="text-error">*</span>
+              {{ $t('academic.thaiSchoolName') }}
+              <span class="text-error">*</span>
             </label>
             <input
               v-model="schoolForm.nameTh"
               type="text"
-              placeholder="เช่น สำนักวิชาเทคโนโลยีสารสนเทศ"
+              :placeholder="$t('academic.eG')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': schoolFormErrors.nameTh }"
             />
@@ -2373,12 +2429,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              ชื่อสำนักวิชาภาษาอังกฤษ <span class="text-error">*</span>
+              {{ $t('academic.englishSchoolName') }}
+              <span class="text-error">*</span>
             </label>
             <input
               v-model="schoolForm.nameEn"
               type="text"
-              placeholder="เช่น School of Information Technology"
+              :placeholder="$t('academic.eGSchoolOfInformationTechnology')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': schoolFormErrors.nameEn }"
             />
@@ -2390,13 +2447,17 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="flex justify-end gap-2 border-t border-default pt-4">
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('academic.cancel')"
               variant="outline"
               @click="isSchoolModalOpen = false"
             />
             <UButton
               color="primary"
-              :label="editingSchoolId ? 'บันทึกการแก้ไข' : 'สร้างสำนักวิชา'"
+              :label="
+                editingSchoolId
+                  ? $t('academic.saveChanges')
+                  : $t('academic.createSchool')
+              "
               :loading="modalSaving"
               type="submit"
             />
@@ -2409,7 +2470,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
     <AppModal
       v-if="isProgramModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('academic.manageData')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -2429,10 +2490,14 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           class="flex items-center justify-between border-b border-default pb-4"
         >
           <h2 class="text-lg font-bold text-highlighted">
-            {{ editingProgramId ? 'แก้ไขข้อมูลหลักสูตร' : 'เพิ่มหลักสูตรใหม่' }}
+            {{
+              editingProgramId
+                ? $t('academic.editProgram2')
+                : $t('academic.addProgram2')
+            }}
           </h2>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('academic.close')"
             color="neutral"
             icon="i-lucide-x"
             size="xs"
@@ -2450,14 +2515,16 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           />
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              สำนักวิชาสังกัด <span class="text-error">*</span>
+              {{ $t('academic.school3') }} <span class="text-error">*</span>
             </label>
             <select
               v-model="programForm.schoolId"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': programFormErrors.schoolId }"
             >
-              <option value="" disabled>-- เลือกสำนักวิชา --</option>
+              <option value="" disabled>
+                {{ $t('academic.chooseASchool') }}
+              </option>
               <option
                 v-for="school in schoolsData?.items"
                 :key="school.id"
@@ -2476,12 +2543,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              รหัสหลักสูตร (Program Code) <span class="text-error">*</span>
+              {{ $t('academic.programCode') }} <span class="text-error">*</span>
             </label>
             <input
               v-model="programForm.programCode"
               type="text"
-              placeholder="เช่น SE, CS, IT, LAW"
+              :placeholder="$t('academic.eGSeCsItLaw')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 font-mono text-sm uppercase text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': programFormErrors.programCode }"
             />
@@ -2495,12 +2562,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              ชื่อหลักสูตรภาษาไทย <span class="text-error">*</span>
+              {{ $t('academic.thaiProgramName2') }}
+              <span class="text-error">*</span>
             </label>
             <input
               v-model="programForm.nameTh"
               type="text"
-              placeholder="เช่น วิศวกรรมซอฟต์แวร์"
+              :placeholder="$t('academic.eG2')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': programFormErrors.nameTh }"
             />
@@ -2511,12 +2579,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              ชื่อหลักสูตรภาษาอังกฤษ <span class="text-error">*</span>
+              {{ $t('academic.englishProgramName') }}
+              <span class="text-error">*</span>
             </label>
             <input
               v-model="programForm.nameEn"
               type="text"
-              placeholder="เช่น Software Engineering"
+              :placeholder="$t('academic.eGSoftwareEngineering')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': programFormErrors.nameEn }"
             />
@@ -2528,13 +2597,17 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="flex justify-end gap-2 border-t border-default pt-4">
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('academic.cancel')"
               variant="outline"
               @click="isProgramModalOpen = false"
             />
             <UButton
               color="primary"
-              :label="editingProgramId ? 'บันทึกการแก้ไข' : 'สร้างหลักสูตร'"
+              :label="
+                editingProgramId
+                  ? $t('academic.saveChanges')
+                  : $t('academic.createProgram')
+              "
               :loading="modalSaving"
               type="submit"
             />
@@ -2547,7 +2620,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
     <AppModal
       v-if="isCourseModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('academic.manageData')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -2567,10 +2640,14 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           class="flex items-center justify-between border-b border-default pb-4"
         >
           <h2 class="text-lg font-bold text-highlighted">
-            {{ editingCourseId ? 'แก้ไขข้อมูลรายวิชา' : 'เพิ่มรายวิชาใหม่' }}
+            {{
+              editingCourseId
+                ? $t('academic.editCourse2')
+                : $t('academic.addCourse2')
+            }}
           </h2>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('academic.close')"
             color="neutral"
             icon="i-lucide-x"
             size="xs"
@@ -2588,12 +2665,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           />
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              ชื่อวิชาภาษาไทย <span class="text-error">*</span>
+              {{ $t('academic.thaiCourseName2') }}
+              <span class="text-error">*</span>
             </label>
             <input
               v-model="courseForm.nameTh"
               type="text"
-              placeholder="เช่น ประสบการณ์วิชาชีพ, การฝึกงานวิชาชีพวิศวกรรมซอฟต์แวร์"
+              :placeholder="$t('academic.eG3')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': courseFormErrors.nameTh }"
             />
@@ -2604,12 +2682,15 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              ชื่อวิชาภาษาอังกฤษ <span class="text-error">*</span>
+              {{ $t('academic.englishCourseName') }}
+              <span class="text-error">*</span>
             </label>
             <input
               v-model="courseForm.nameEn"
               type="text"
-              placeholder="เช่น Professional Experience, Software Engineering Internship"
+              :placeholder="
+                $t('academic.eGProfessionalExperienceSoftwareEngineering')
+              "
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': courseFormErrors.nameEn }"
             />
@@ -2621,13 +2702,17 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="flex justify-end gap-2 border-t border-default pt-4">
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('academic.cancel')"
               variant="outline"
               @click="isCourseModalOpen = false"
             />
             <UButton
               color="primary"
-              :label="editingCourseId ? 'บันทึกการแก้ไข' : 'สร้างรายวิชา'"
+              :label="
+                editingCourseId
+                  ? $t('academic.saveChanges')
+                  : $t('academic.createCourse')
+              "
               :loading="modalSaving"
               type="submit"
             />
@@ -2640,7 +2725,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
     <AppModal
       v-if="isTermModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('academic.manageData')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -2661,11 +2746,11 @@ async function handleToggleTermStatus(term: AcademicTerm) {
         >
           <h2 class="text-lg font-bold text-highlighted">
             {{
-              editingTermId ? 'แก้ไขข้อมูลภาคการศึกษา' : 'เพิ่มภาคการศึกษาใหม่'
+              editingTermId ? $t('academic.editTerm2') : $t('academic.addTerm3')
             }}
           </h2>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('academic.close')"
             color="neutral"
             icon="i-lucide-x"
             size="xs"
@@ -2684,7 +2769,8 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="block text-sm font-medium text-highlighted">
-                ปีการศึกษา (Academic Year) <span class="text-error">*</span>
+                {{ $t('academic.academicYear') }}
+                <span class="text-error">*</span>
               </label>
               <input
                 v-model.number="termForm.academicYear"
@@ -2704,7 +2790,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
             <div>
               <label class="block text-sm font-medium text-highlighted">
-                ภาคการศึกษา (เทอม) <span class="text-error">*</span>
+                {{ $t('academic.term5') }} <span class="text-error">*</span>
               </label>
               <select
                 v-model="termForm.semester"
@@ -2727,21 +2813,21 @@ async function handleToggleTermStatus(term: AcademicTerm) {
                   }
                 "
               >
-                <option value="1">ภาคการศึกษาที่ 1 (เทอมหนึ่ง)</option>
-                <option value="2">ภาคการศึกษาที่ 2 (เทอมสอง)</option>
-                <option value="3">ภาคการศึกษาที่ 3 (เทอมสาม / ฤดูร้อน)</option>
+                <option value="1">{{ $t('academic.term1') }}</option>
+                <option value="2">{{ $t('academic.term22') }}</option>
+                <option value="3">{{ $t('academic.term3Summer') }}</option>
               </select>
             </div>
           </div>
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              รหัสภาคการศึกษา (Term Code) <span class="text-error">*</span>
+              {{ $t('academic.termCode') }} <span class="text-error">*</span>
             </label>
             <input
               v-model="termForm.code"
               type="text"
-              placeholder="เช่น 2026-1, 2026-2, 2026-S, 1/2566"
+              :placeholder="$t('academic.eG2026120262')"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 font-mono text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
               :class="{ 'border-error': termFormErrors.code }"
               required
@@ -2754,7 +2840,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="block text-sm font-medium text-highlighted">
-                วันที่เริ่มต้น <span class="text-error">*</span>
+                {{ $t('academic.startDate') }} <span class="text-error">*</span>
               </label>
               <input
                 v-model="termForm.startsAt"
@@ -2765,7 +2851,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
             </div>
             <div>
               <label class="block text-sm font-medium text-highlighted">
-                วันที่สิ้นสุด <span class="text-error">*</span>
+                {{ $t('academic.endDate') }} <span class="text-error">*</span>
               </label>
               <input
                 v-model="termForm.endsAt"
@@ -2781,28 +2867,32 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-sm font-medium text-highlighted">
-              สถานะ
+              {{ $t('academic.status') }}
             </label>
             <select
               v-model="termForm.status"
               class="mt-1.5 h-11 w-full rounded-lg border border-default bg-default px-3.5 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
             >
-              <option value="open">เปิดรับลงทะเบียน (Open)</option>
-              <option value="planned">ตามแผนงาน (Planned)</option>
-              <option value="closed">ปิดรับแล้ว (Closed)</option>
+              <option value="open">{{ $t('academic.open2') }}</option>
+              <option value="planned">{{ $t('academic.planned2') }}</option>
+              <option value="closed">{{ $t('academic.closed2') }}</option>
             </select>
           </div>
 
           <div class="flex justify-end gap-2 border-t border-default pt-4">
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('academic.cancel')"
               variant="outline"
               @click="isTermModalOpen = false"
             />
             <UButton
               color="primary"
-              :label="editingTermId ? 'บันทึกการแก้ไข' : 'สร้างภาคการศึกษา'"
+              :label="
+                editingTermId
+                  ? $t('academic.saveChanges')
+                  : $t('academic.createTerm')
+              "
               :loading="modalSaving"
               type="submit"
             />
@@ -2817,7 +2907,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
     <AppModal
       v-if="isSlotModalOpen"
       :open="true"
-      title="จัดการข้อมูล"
+      :title="$t('academic.manageData')"
       :ui="{
         content:
           'w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto'
@@ -2847,17 +2937,17 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               <h2 class="text-lg font-bold text-highlighted">
                 {{
                   editingSlotId
-                    ? 'แก้ไขรอบภาคการศึกษา'
-                    : 'เพิ่มรอบภาคการศึกษาในรอบปี'
+                    ? $t('academic.editTerm3')
+                    : $t('academic.addAYearlyTerm')
                 }}
               </h2>
               <p class="text-xs text-muted">
-                กำหนดรอบภาคการศึกษาที่ใช้เป็นมาตรฐานในทุกปีการศึกษา
+                {{ $t('academic.setTheStandardTermUsedEvery') }}
               </p>
             </div>
           </div>
           <UButton
-            aria-label="ปิดหน้าต่าง"
+            :aria-label="$t('academic.close')"
             color="neutral"
             icon="i-lucide-x"
             size="sm"
@@ -2870,7 +2960,8 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                ลำดับรอบที่ (Term Number) <span class="text-rose-500">*</span>
+                {{ $t('academic.termNumber') }}
+                <span class="text-rose-500">*</span>
               </label>
               <input
                 v-model.number="slotForm.termNumber"
@@ -2883,27 +2974,31 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                ประเภทภาคการศึกษา <span class="text-rose-500">*</span>
+                {{ $t('academic.termType') }}
+                <span class="text-rose-500">*</span>
               </label>
               <select
                 v-model="slotForm.type"
                 class="h-10 w-full rounded-lg border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
-                <option value="regular">ภาคปกติ (Regular)</option>
-                <option value="summer">ภาคฤดูร้อน (Summer)</option>
-                <option value="special">ภาคพิเศษ / สหกิจ (Special)</option>
+                <option value="regular">{{ $t('academic.regular') }}</option>
+                <option value="summer">{{ $t('academic.summer') }}</option>
+                <option value="special">
+                  {{ $t('academic.specialCooperative') }}
+                </option>
               </select>
             </div>
           </div>
 
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1">
-              ชื่อภาคการศึกษา (ภาษาไทย) <span class="text-rose-500">*</span>
+              {{ $t('academic.thaiTermName') }}
+              <span class="text-rose-500">*</span>
             </label>
             <input
               v-model="slotForm.nameTh"
               type="text"
-              placeholder="เช่น ภาคการศึกษาที่ 4 (สหกิจศึกษา)"
+              :placeholder="$t('academic.eG4')"
               class="h-10 w-full rounded-lg border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               required
             />
@@ -2911,12 +3006,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1">
-              ชื่อภาคการศึกษา (ภาษาอังกฤษ)
+              {{ $t('academic.englishTermName') }}
             </label>
             <input
               v-model="slotForm.nameEn"
               type="text"
-              placeholder="เช่น Fourth Semester (Co-operative Education)"
+              :placeholder="$t('academic.eGFourthSemesterCoOperative')"
               class="h-10 w-full rounded-lg border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -2924,13 +3019,13 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                รหัสย่อต่อท้าย (Code Suffix)
+                {{ $t('academic.codeSuffix2') }}
                 <span class="text-rose-500">*</span>
               </label>
               <input
                 v-model="slotForm.codeSuffix"
                 type="text"
-                placeholder="เช่น 4, S, SP"
+                :placeholder="$t('academic.eG4SSp')"
                 class="h-10 w-full rounded-lg border border-default bg-default px-3 font-mono text-sm uppercase text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 required
               />
@@ -2938,12 +3033,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
             <div>
               <label class="block text-xs font-semibold text-highlighted mb-1">
-                ช่วงเดือนมาตรฐาน
+                {{ $t('academic.standardMonths') }}
               </label>
               <input
                 v-model="slotForm.monthsRangeTh"
                 type="text"
-                placeholder="เช่น กรกฎาคม – สิงหาคม"
+                :placeholder="$t('academic.eGJulyAugust')"
                 class="h-10 w-full rounded-lg border border-default bg-default px-3 text-sm text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
@@ -2951,12 +3046,12 @@ async function handleToggleTermStatus(term: AcademicTerm) {
 
           <div>
             <label class="block text-xs font-semibold text-highlighted mb-1">
-              คำอธิบาย / เงื่อนไข
+              {{ $t('academic.descriptionConditions') }}
             </label>
             <textarea
               v-model="slotForm.description"
               rows="2"
-              placeholder="เช่น สำหรับโครงการสหกิจศึกษาภาคปฏิบัติการพิเศษ"
+              :placeholder="$t('academic.eGForASpecialCooperative')"
               class="w-full rounded-lg border border-default bg-default p-2.5 text-xs text-highlighted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -2972,20 +3067,24 @@ async function handleToggleTermStatus(term: AcademicTerm) {
               for="slot-is-active"
               class="text-xs font-medium text-highlighted cursor-pointer"
             >
-              เปิดใช้งานรอบนี้ในโครงสร้างหลัก
+              {{ $t('academic.useThisTermInTheMain') }}
             </label>
           </div>
 
           <div class="flex justify-end gap-2 border-t border-default pt-4">
             <UButton
               color="neutral"
-              label="ยกเลิก"
+              :label="$t('academic.cancel')"
               variant="outline"
               @click="isSlotModalOpen = false"
             />
             <UButton
               color="primary"
-              :label="editingSlotId ? 'บันทึกการแก้ไข' : 'เพิ่มรอบภาคการศึกษา'"
+              :label="
+                editingSlotId
+                  ? $t('academic.saveChanges')
+                  : $t('academic.addTerm2')
+              "
               type="submit"
             />
           </div>
@@ -2996,7 +3095,7 @@ async function handleToggleTermStatus(term: AcademicTerm) {
     <AppModal
       v-if="itemToDelete"
       :open="true"
-      title="ยืนยันการลบข้อมูล"
+      :title="$t('academic.confirmDeletion')"
       @update:open="
         (open) => {
           if (!open) itemToDelete = null
@@ -3015,31 +3114,32 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           </div>
           <div>
             <h2 class="text-lg font-semibold text-foreground">
-              ยืนยันการลบ{{
+              {{ $t('academic.delete')
+              }}{{
                 itemToDelete.type === 'school'
-                  ? 'สำนักวิชา'
+                  ? $t('academic.school')
                   : itemToDelete.type === 'program'
-                    ? 'หลักสูตร'
+                    ? $t('academic.program2')
                     : itemToDelete.type === 'course'
-                      ? 'รายวิชา'
-                      : 'ภาคการศึกษา'
+                      ? $t('academic.course')
+                      : $t('academic.term')
               }}
             </h2>
             <p class="text-xs text-muted">
-              ข้อมูลจะถูกเปลี่ยนสถานะเป็นเก็บถาวร (Archived)
+              {{ $t('academic.theDataWillBeArchived') }}
             </p>
           </div>
         </div>
         <p class="text-sm text-foreground">
-          คุณต้องการลบ
+          {{ $t('academic.delete2') }}
           {{
             itemToDelete.type === 'school'
-              ? 'สำนักวิชา'
+              ? $t('academic.school')
               : itemToDelete.type === 'program'
-                ? 'หลักสูตร'
+                ? $t('academic.program2')
                 : itemToDelete.type === 'course'
-                  ? 'รายวิชา'
-                  : 'ภาคการศึกษา'
+                  ? $t('academic.course')
+                  : $t('academic.term')
           }}
           <strong class="font-medium text-red-600 dark:text-red-400">{{
             itemToDelete.name
@@ -3047,18 +3147,18 @@ async function handleToggleTermStatus(term: AcademicTerm) {
           <span v-if="itemToDelete.code" class="text-xs text-muted">
             ({{ itemToDelete.code }})</span
           >
-          ใช่หรือไม่?
+          {{ $t('academic.text') }}
         </p>
         <div class="flex justify-end gap-2 pt-2 border-t border-default">
           <UButton
-            label="ยกเลิก"
+            :label="$t('academic.cancel')"
             color="neutral"
             variant="outline"
             :disabled="isDeletingItem"
             @click="itemToDelete = null"
           />
           <UButton
-            label="ยืนยันการลบ"
+            :label="$t('academic.delete')"
             color="error"
             icon="i-lucide-trash-2"
             :loading="isDeletingItem"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useI18n()
 interface LookupItem {
   readonly id: string
   readonly code?: string
@@ -107,7 +108,7 @@ const visibleItems = computed(() => {
 
 const selectedDisplayLabel = computed(() => {
   if (!props.modelValue || props.modelValue === props.emptyValue) {
-    return props.emptyLabel || `เลือก${props.label}`
+    return props.emptyLabel || t('components.chooseP0', { p0: props.label })
   }
   if (selectedItem.value && selectedItem.value.id === props.modelValue) {
     return itemLabel(selectedItem.value)
@@ -402,16 +403,16 @@ onBeforeUnmount(() => {
             <input
               ref="searchInputRef"
               v-model="search"
-              :aria-label="`${label} ค้นหา`"
+              :aria-label="$t('components.searchP0', { p0: label })"
               type="search"
-              :placeholder="`ค้นหา${label}…`"
+              :placeholder="$t('components.searchP02', { p0: label })"
               class="w-full rounded-lg border border-default bg-default pl-8 pr-7 py-1.5 text-xs text-highlighted placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <button
               v-if="search"
               type="button"
               class="absolute right-2 text-muted hover:text-highlighted p-0.5 rounded"
-              :aria-label="`ล้างการค้นหา: ${label}`"
+              :aria-label="$t('components.clearSearchP0', { p0: label })"
               @click="clearSearch"
             >
               <UIcon name="i-lucide-x" class="size-3.5" />
@@ -454,7 +455,7 @@ onBeforeUnmount(() => {
               name="i-lucide-loader-circle"
               class="size-4 animate-spin text-primary"
             />
-            <span>กำลังโหลด…</span>
+            <span>{{ $t('components.loading') }}</span>
           </div>
 
           <!-- Error state -->
@@ -463,13 +464,13 @@ onBeforeUnmount(() => {
             role="alert"
             class="p-3 text-center text-xs text-error space-y-1"
           >
-            <p>โหลดรายการไม่สำเร็จ</p>
+            <p>{{ $t('components.couldNotLoadTheList') }}</p>
             <button
               type="button"
               class="underline font-medium hover:text-primary"
               @click="loadPage"
             >
-              ลองอีกครั้ง
+              {{ $t('components.tryAgain') }}
             </button>
           </div>
 
@@ -478,7 +479,7 @@ onBeforeUnmount(() => {
             v-else-if="!visibleItems.length"
             class="py-6 text-center text-muted text-xs"
           >
-            ไม่พบข้อมูลที่ค้นหา
+            {{ $t('components.noMatchesFound') }}
           </div>
 
           <!-- Items -->
@@ -511,27 +512,31 @@ onBeforeUnmount(() => {
           class="flex items-center justify-between border-t border-default bg-muted/10 px-3 py-1.5 text-[11px] text-muted"
         >
           <span>
-            {{ pending ? 'กำลังโหลด…' : `${total.toLocaleString()} รายการ` }}
+            {{
+              pending
+                ? $t('components.loading')
+                : $t('components.p0Items', { p0: total.toLocaleString() })
+            }}
           </span>
           <div v-if="totalPages > 1" class="flex items-center gap-1.5">
             <button
               type="button"
               class="rounded border border-default px-1.5 py-0.5 disabled:opacity-40 hover:bg-muted/40 transition-colors"
               :disabled="pending || page <= 1"
-              :aria-label="`หน้าก่อนหน้า: ${label}`"
+              :aria-label="$t('components.previousPageP0', { p0: label })"
               @click.stop="page -= 1"
             >
-              ก่อนหน้า
+              {{ $t('components.previous') }}
             </button>
             <span class="tabular-nums">{{ page }}/{{ totalPages }}</span>
             <button
               type="button"
               class="rounded border border-default px-1.5 py-0.5 disabled:opacity-40 hover:bg-muted/40 transition-colors"
               :disabled="pending || page >= totalPages"
-              :aria-label="`หน้าถัดไป: ${label}`"
+              :aria-label="$t('components.nextPageP0', { p0: label })"
               @click.stop="page += 1"
             >
-              ถัดไป
+              {{ $t('components.next') }}
             </button>
           </div>
         </div>
